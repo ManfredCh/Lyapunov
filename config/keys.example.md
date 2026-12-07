@@ -69,6 +69,13 @@
 
 Tripo 目前只有开发模式直连，key 只允许当前本地进程使用；中央服务端没有 `LYAPUNOV_TRIPO_*` 配置，正式路由未开通。
 
+## Meshy 3D 开发模式
+
+- `MESHY_API_KEY`：Meshy API Key（开发直连 Meshy API v2，默认 `https://api.meshy.ai`）。
+- 可选：`MESHY_API_BASE_URL`（显式覆盖完整入口，非本机回环必须 https）、`MESHY_MODEL`（默认 `latest`）、`MESHY_TEXTURE_MODEL`（默认 `meshy-7`）、`MESHY_TEXTURE_RESOLUTION`（`2k` / `4k` / `8k`）、`MESHY_GEOMETRY_RESOLUTION`（`standard` / `2k` / `4k`）、`MESHY_PBR` / `MESHY_TEXTURE`、`MESHY_POLL_ATTEMPTS` / `MESHY_POLL_INTERVAL_MS`、`MESHY_REFERENCE_IMAGE_HOSTS`。
+
+Meshy 目前只有开发模式直连，key 只允许当前本地进程使用；正式路由未开通。
+
 ## 千问图像（阿里云百炼）开发模式
 
 - `IMAGE_API_KEY`：百炼北京地域 API Key；未设置时回落官方约定的 `DASHSCOPE_API_KEY`。

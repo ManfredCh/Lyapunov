@@ -6,7 +6,7 @@ export type {
   WorldGenerationTier, WorldGenerationRecipeId, HistoricalWorldGenerationRecipeId,
   WorldGenerationSelection, WorldGenerationRecipe,
 } from "./world-generation-contract"
-export type GenerationProduct = "marble" | "hunyuan" | "tripo" | "image"
+export type GenerationProduct = "marble" | "hunyuan" | "tripo" | "meshy" | "image"
 /** 正式产品名称与内部 product 分开；协议与审计继续使用原 product。 */
 export function generationPublicName(product: GenerationProduct): string {
   return product === "image" ? "图像生成 / Image generation" : "Pontryagin 3D"
@@ -22,7 +22,7 @@ export function generationPublicError(error: unknown, product: GenerationProduct
     GENERATION_REMOTE_JOB_LOST: `${name} 的远端作业已不存在，本次恢复停止；不再自动查询或重新提交。已有本地产物保留，重新生成须发起新请求并确认实际报价。`,
   }
   let message = code && messages[code]
-  if (!message && /tripo|dashscope|aliyuncs/i.test(original.message)) {
+  if (!message && /tripo|dashscope|aliyuncs|meshy/i.test(original.message)) {
     message = /referenceImageUri.*(?:data URL|public image URL)/i.test(original.message)
       ? `${name} 图生需要公开可访问的图片 URL，本地文件或 data URL 尚未提交。`
       : /at most 4 reference images/i.test(original.message)
@@ -124,6 +124,10 @@ export async function formalGenerationRoute(
     if (product === "tripo")
       suffix = requested.pathname.match(
         /\/api\/v1\/(?:services\/aigc\/video-generation\/3d-generation|tasks\/[^/]+)$/,
+      )?.[0]
+    if (product === "meshy")
+      suffix = requested.pathname.match(
+        /\/openapi\/v2\/(?:text-to-3d|image-to-3d|multi-image-to-3d|tasks\/[^/]+)$/,
       )?.[0]
     // image（百炼异步图像）：插件按官方形状发提交 `/api/v1/services/aigc/image-generation/generation`
     // 与查询 `/api/v1/tasks/{task_id}`；后者与 tripo **同名**，所以两者都映射到本服务产品独立的中央入口

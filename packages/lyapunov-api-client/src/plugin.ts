@@ -39,7 +39,7 @@ export function apply(ctx: Context, config: { apiUrl: string; search?: boolean }
   }
   const diagnostic=createCentralReadOnlyDiagnostic({apiUrl:config.apiUrl,sessionToken,mode:()=>env(process.env,'LYAPUNOV_MODE'),...(provider?{searchProvider:provider}:{})})
   ctx.inject(['commands'],child=>{
-    child.commands.register({name:'central_service_status',description:'Read-only formal service identity, generation quotes, or the original model/search/generation request status. Search readiness is read only when legacy search is explicitly configured. This Command does not submit generation or read usage and ledgers.',recordInput:false,input:{hint:'{"action":"me|quote|lookup","domain":"generation|model|search","product":"marble|hunyuan|tripo|image","requestId":"original request ID required for lookup"}'},handler:async invocation=>{
+    child.commands.register({name:'central_service_status',description:'Read-only formal service identity, generation quotes, or the original model/search/generation request status. Search readiness is read only when legacy search is explicitly configured. This Command does not submit generation or read usage and ledgers.',recordInput:false,input:{hint:'{"action":"me|quote|lookup","domain":"generation|model|search","product":"marble|hunyuan|tripo|meshy|image","requestId":"original request ID required for lookup"}'},handler:async invocation=>{
       requireSessionId(invocation.agent,'中央服务诊断')
       const input=JSON.parse(invocation.rawInput||'{}') as CentralReadOnlyInput
       const value=await diagnostic(input,invocation.signal)
