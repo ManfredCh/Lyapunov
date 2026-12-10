@@ -28,7 +28,7 @@ test("guest 环境不搬模型Key、账户、启动hook，HOME与env文件策略
 test("guest 装配本地owner，中央生成分享与隐藏模型provider不装配",()=>{
   const rows=runtimePluginInsert({mode:"guest",surface:"web",sceneRoot:"/fixture/guest",engine:"none",grasp:"none"}),names=rows.map(row=>row.id)
   expect(names).toContain("lyapunov-scene-kit");expect(names).toContain("lyapunov-shell");expect(names).toContain("lyapunov-desktop-lifecycle")
-  for(const name of ["lyapunov-lyapunov-api-client","lyapunov-lyapunov-share","lyapunov-generate-image","lyapunov-generate-tripo","lyapunov-generate-hunyuan","lyapunov-generate-marble"]){expect(names).not.toContain(name)}
+  for(const name of ["lyapunov-lyapunov-api-client","lyapunov-lyapunov-share","lyapunov-generate-image","lyapunov-generate-tripo","lyapunov-generate-meshy","lyapunov-generate-hunyuan","lyapunov-generate-marble"]){expect(names).not.toContain(name)}
   expect(guestModelRows("/fixture/guest/dsh")).toContainEqual({id:"agent-default-model",config:{initiallyUnconfigured:true,manualOnlyPresentation:"guest"}})
   expect(guestModelRows("/fixture/guest/dsh")).toContainEqual({id:"llm-pi-ai",disabled:false,config:{providers:{},requireCompositionPolicy:true}})
   expect(rows.find(row=>row.id==="lyapunov-policy-registry")?.config?.guest).toBe(true)

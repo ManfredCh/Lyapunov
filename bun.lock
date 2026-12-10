@@ -224,6 +224,29 @@
         "@deepseek-ai/dsh-user-questions",
       ],
     },
+    "packages/generate-meshy": {
+      "name": "@lyapunov/generate-meshy",
+      "version": "0.1.0",
+      "dependencies": {
+        "@lyapunov/api-client": "workspace:*",
+      },
+      "peerDependencies": {
+        "@deepseek-ai/cordis": "4.0.4",
+        "@deepseek-ai/dsh-agent": "0.2.0-rc.2",
+        "@deepseek-ai/dsh-credentials": "0.2.0-rc.2",
+        "@deepseek-ai/dsh-jobs": "0.2.0-rc.2",
+        "@deepseek-ai/dsh-tools": "0.2.0-rc.2",
+        "@deepseek-ai/dsh-user-questions": "0.2.0-rc.2",
+      },
+      "optionalPeers": [
+        "@deepseek-ai/cordis",
+        "@deepseek-ai/dsh-agent",
+        "@deepseek-ai/dsh-credentials",
+        "@deepseek-ai/dsh-jobs",
+        "@deepseek-ai/dsh-tools",
+        "@deepseek-ai/dsh-user-questions",
+      ],
+    },
     "packages/generate-tripo": {
       "name": "@lyapunov/generate-tripo",
       "version": "0.1.0",
@@ -643,6 +666,8 @@
     "@lyapunov/generate-image": ["@lyapunov/generate-image@workspace:packages/generate-image"],
 
     "@lyapunov/generate-marble": ["@lyapunov/generate-marble@workspace:packages/generate-marble"],
+
+    "@lyapunov/generate-meshy": ["@lyapunov/generate-meshy@workspace:packages/generate-meshy"],
 
     "@lyapunov/generate-tripo": ["@lyapunov/generate-tripo@workspace:packages/generate-tripo"],
 

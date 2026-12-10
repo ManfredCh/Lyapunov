@@ -280,7 +280,7 @@ export function runtimePluginInsert(input:RuntimePatchInput):RuntimePluginInsert
   const providerData=join(d?.cacheRoot??input.sceneRoot,"provider-jobs")
   // image（百炼千问图像）与三家生成插件同一处装配：dataDirectory 给插件自己的记录/落图目录，
   // 允许付费提交与否仍由这里统一为 false（真提交要过原生授权问答才会放行）。
-  if(input.mode!=="guest")for(const provider of ["marble","hunyuan","tripo","image"])add("generate-"+provider,{dataDirectory:join(providerData,provider),allowPaidSubmission:false})
+  if(input.mode!=="guest")for(const provider of ["marble","hunyuan","tripo","meshy","image"])add("generate-"+provider,{dataDirectory:join(providerData,provider),allowPaidSubmission:false})
   // FastGS 不再是随包算法插件：官方 fastgs/FastGS 改为包外可选工具，由 `./lyapunov fastgs`
   // 与设置里的「外部工具」按需下载/安装（见 packages/lyapunov-product-bundle/src/fastgs-external.ts）。
   // macOS 没有 CUDA；选用该原插件已提供的 CPU 分支，不改推理／模型实现。

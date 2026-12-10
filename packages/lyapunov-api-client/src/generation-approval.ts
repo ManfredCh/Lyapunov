@@ -15,12 +15,12 @@ export function canonical(value:any):any {if(Array.isArray(value))return value.m
 function requestDescription(value:any,actualModel?:string,formalProduct?:GenerationProduct):string {
  const rows:string[]=[],prompt=value?.prompt??value?.Prompt??value?.input?.prompt
  if(typeof prompt==='string'&&prompt.trim())rows.push('生成内容：\n'+prompt.split('\n').map(line=>'> '+line).join('\n'))
- const modelField:[string,unknown]=formalProduct?['生成服务',generationPublicName(formalProduct)]:actualModel?['模型（服务端固定）',actualModel]:['模型',value?.model??value?.Model]
- const fields:Array<[string,unknown]>=[['名称',value?.title],modelField,['质量',value?.quality??value?.Quality??value?.parameters?.texture_quality],['生成类型',value?.GenerateType??value?.mode??value?.input?.mode],['面数',value?.FaceCount],['材质',typeof (value?.EnablePBR??value?.parameters?.pbr)==='boolean'?((value.EnablePBR??value.parameters.pbr)?'PBR':'普通'):undefined],['纹理',typeof value?.parameters?.texture==='boolean'?(value.parameters.texture?'生成纹理':'不生成纹理'):undefined],['多边形类型',value?.PolygonType],['输出格式',value?.ResultFormat],['目标空间',value?.workspaceId]]
+ const modelField:[string,unknown]=formalProduct?['生成服务',generationPublicName(formalProduct)]:actualModel?['模型（服务端固定）',actualModel]:['模型',value?.model??value?.Model??value?.ai_model]
+ const fields:Array<[string,unknown]>=[['名称',value?.title],modelField,['质量',value?.quality??value?.Quality??value?.parameters?.texture_quality??value?.texture_resolution],['生成类型',value?.GenerateType??value?.mode??value?.input?.mode],['面数',value?.FaceCount],['材质',typeof (value?.EnablePBR??value?.parameters?.pbr??value?.enable_pbr)==='boolean'?((value.EnablePBR??value.parameters?.pbr??value.enable_pbr)?'PBR':'普通'):undefined],['纹理',typeof (value?.parameters?.texture??value?.should_texture)==='boolean'?((value.parameters?.texture??value.should_texture)?'生成纹理':'不生成纹理'):undefined],['多边形类型',value?.PolygonType],['输出格式',value?.ResultFormat],['目标空间',value?.workspaceId]]
  for(const [label,item] of fields)if(item!==undefined&&item!==null)rows.push(`${label}：${String(item)}`)
- const images=[value?.referenceImageUris,value?.ReferenceImageUris,value?.ImageUrls].find(Array.isArray) as unknown[]|undefined
+ const images=[value?.referenceImageUris,value?.ReferenceImageUris,value?.ImageUrls,value?.image_urls].find(Array.isArray) as unknown[]|undefined
  const encoded=Array.isArray(value?.ImagesBase64)?value.ImagesBase64.length:value?.ImageBase64?1:0
- const imageCount=images?.length??(value?.ImageUrl?1:encoded)
+ const imageCount=images?.length??(value?.ImageUrl||value?.image_url?1:encoded)
  if(imageCount)rows.push(`参考图像：${imageCount} 张（可在本次工具调用详情中核对输入）`)
  rows.push('完整参数保留在本次工具调用详情中。')
  return rows.join('\n\n')
@@ -56,7 +56,7 @@ export function generationAuthorizer(ctx:Context,agent:Agent|undefined,allowProm
   if(active){if(active.fingerprint!==fingerprint)throw new Error('GENERATION_REQUEST_ID_CONFLICT: 同一requestId已有不同请求等待确认');await waitForPending(active.promise,signal);return}
   const task=(async()=>{
   // 弹窗标题与问句按产品给：3D 三件套沿用原文案；图像请求不能显示"生成 3D"（出的是图不是 3D 资产）。
-  const names={marble:'World Labs Marble',hunyuan:'混元 3D',tripo:'Tripo 3D（阿里云百炼）',image:'图像生成'},titles={marble:'生成 3D',hunyuan:'生成 3D',tripo:'生成 3D',image:'生成图像'},id='generate-'+randomUUID()
+  const names={marble:'World Labs Marble',hunyuan:'混元 3D',tripo:'Tripo 3D（阿里云百炼）',meshy:'Meshy 3D',image:'图像生成'},titles={marble:'生成 3D',hunyuan:'生成 3D',tripo:'生成 3D',meshy:'生成 3D',image:'生成图像'},id='generate-'+randomUUID()
   // 计费口径与报价一致：按请求固定积分，不随本次返回的图片/资产数量变化。
   const cost=input.quote?`中央服务报价：**${input.quote.points} 点/次**（按请求固定计费，与本次返回的图片或资产数量无关）。提交后按现有流程预留，成功按该固定报价结算。`:'**无法精确报价**：当前直连供应商没有本应用可用的报价接口；本次可能产生供应商费用，金额以供应商账单为准。'
   const destination=input.mode==='developer'?`\n\n供应商入口：${new URL(input.apiUrl).origin}`:''
