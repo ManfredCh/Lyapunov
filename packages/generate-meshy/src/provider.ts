@@ -2,7 +2,7 @@ export interface CreateObjectRequest {
   input: {
     mode: "text-to-3d" | "image-to-3d"
     prompt: string
-    referenceImageUri: string
+    referenceImageUri?: string
     referenceImageUris?: string[]
   }
   quality?: string
@@ -345,7 +345,7 @@ async function inputPayload(input: CreateObjectRequest, options?: GenerateMeshOp
 
   const uris = Array.from(
     new Set(
-      [input.input.referenceImageUri, ...(input.input.referenceImageUris ?? [])]
+      [input.input.referenceImageUri ?? "", ...(input.input.referenceImageUris ?? [])]
         .map((uri) => uri.trim())
         .filter(Boolean),
     ),
