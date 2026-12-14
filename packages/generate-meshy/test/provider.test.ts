@@ -81,6 +81,19 @@ test("preflightGeneration routes single image to /openapi/v2/image-to-3d and 2-4
     "https://203.0.113.10/back.png",
   ])
 
+  const listOnly = await preflightGeneration(
+    {
+      input: {
+        mode: "image-to-3d",
+        prompt: "",
+        referenceImageUris: ["https://203.0.113.10/left.png", "https://203.0.113.10/back.png"],
+      },
+    },
+    { apiKey: "msy_test_key" },
+  )
+  expect(listOnly.submitPath).toBe("/openapi/v2/multi-image-to-3d")
+  expect(listOnly.request.image_urls).toEqual(["https://203.0.113.10/left.png", "https://203.0.113.10/back.png"])
+
   await expect(
     preflightGeneration(
       {
