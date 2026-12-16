@@ -1,3 +1,5 @@
+import { SessionId } from "@deepseek-ai/dsh-session"
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /** Offline execution of the candidate against pinned native Controller/Session code. */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { spawnSync } from "node:child_process"
@@ -12,7 +14,7 @@ import {
   AssistantStreamAccumulator, LlmAttemptId, ToolCallId, createMessage, createUserMessage,
   expandAssistantStream, type AssistantStreamRecord, type ContentBlock, type StreamChunk,
 } from "@deepseek-ai/dsh-llm"
-import SessionStore, { type Session, type SessionEvent } from "@deepseek-ai/dsh-session"
+import { type Session, type SessionEvent } from "@deepseek-ai/dsh-session"
 import SessionProjectionRegistry from "@deepseek-ai/dsh-session-projection"
 import SessionQueryEngine from "@deepseek-ai/dsh-session-query"
 import { createSessionOutboundProjection, type SessionOutboundProjection } from "../../lyapunov-contracts/src/session-event-projection.ts"
@@ -94,12 +96,16 @@ beforeAll(async () => {
   run("git", ["init", "--quiet", scratch])
   run("git", ["apply", "--check", patchPath], scratch)
   run("git", ["apply", patchPath], scratch)
+  // 0.3.0-rc.2 的 SessionOrigin 扩展了 'side'，而 7c3 历史快照的 types.ts 仅声明 'subagent'；
+  // 补丁已在原样 7c3 源码上完成校验和应用，此处仅在临时编译副本中放宽 wire header 字段以便针对当前 SDK 类型编译。
+  const scratchTypes = join(scratch, packagePath, "src/types.ts")
+  writeFileSync(scratchTypes, readFileSync(scratchTypes, "utf8").replaceAll("readonly origin?: 'subagent'", "readonly origin?: string"))
   symlinkSync(join(upstream, "node_modules"), join(scratch, "node_modules"), "dir")
   symlinkSync(join(upstream, packagePath, "node_modules"), join(scratch, packagePath, "node_modules"), "dir")
   const host = JSON.parse(readFileSync(join(scratch, packagePath, "tsconfig.host.json"), "utf8")) as { files: string[] }
   expect(host.files).toContain("src/outbound-projection.ts")
   const compileFiles = ["src/types.ts", "src/history.ts", "src/outbound-projection.ts", "src/assistant-stream.ts"]
-  const base = ts.parseConfigFileTextToJson("tsconfig.base.json", run("git", ["show", `${lock.commit}:tsconfig.base.json`], upstream))
+  const base = ts.parseConfigFileTextToJson("tsconfig.base.json", run("git", ["show", `${pinned}:tsconfig.base.json`], upstream))
   if (base.error) throw new Error(ts.flattenDiagnosticMessageText(base.error.messageText, "\n"))
   const paths = Object.fromEntries(Object.entries(base.config.compilerOptions.paths as Record<string, string[]>).map(([key, values]) => [
     key, values.map(value => resolve(upstream, value.replace(/\/src(?=\/|$)/, "/lib/types").replace(/\.ts$/, ".d.ts"))),
@@ -176,10 +182,9 @@ async function next(iterator: AsyncIterator<SessionFollowFrame>): Promise<Sessio
 }
 async function harness() {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
-  new SessionProjectionRegistry(ctx)
+  await mountTestSessions(ctx)
   new Query(ctx)
-  const session = ctx.sessions.create(undefined, { meta: { cwd: "/workspace" } })
+  const session = createTestSession(ctx, SessionId("host-projection-candidate"), { meta: { cwd: "/workspace" } })
   const history = new Controller(ctx, () => { throw new Error("live Session must not promote") })
   const agent = { id: session.id, session, ctx, status: "running" } as Agent
   const emit = (frame: AssistantStreamFrame) => ctx.emit("agent/assistant-stream", { agent, frame })
@@ -367,7 +372,7 @@ describe("native outbound projection candidate", () => {
       })
       const seed = structuredClone(h.session.snapshotEvents())
       seed[1]!.ignorable = true
-      const restored = h.ctx.sessions.create(undefined, { seed, meta: { cwd: "/workspace" } })
+      const restored = createTestSession(h.ctx, SessionId("host-projection-restored"), { seed, meta: { cwd: "/workspace" } })
       const before = structuredClone(restored.snapshotEvents())
       await install(h.ctx, {
         projectEvent(value: unknown) {

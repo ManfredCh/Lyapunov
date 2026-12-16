@@ -1,3 +1,4 @@
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /**
  * Offline startup orchestration tests: actual startTerminalSession, native Cordis,
  * in-memory Sessions, and the native model-selection projection. Typed injected
@@ -10,15 +11,18 @@ import { describe, expect, test } from 'bun:test'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import type { Agent } from '@deepseek-ai/dsh-agent'
+import { AgentModel, modelSelectionProjectionDefinition, type Agent, type ModelSelectionProjectionState } from '@deepseek-ai/dsh-agent'
 import type {
-  ModelCatalog, ModelSelection, ModelSelectionProjectionState,
+  ModelSelection,
   SessionSelectModelRequest,
 } from '@deepseek-ai/dsh-api-session-controller'
+import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller/types'
+import type {} from '@deepseek-ai/dsh-api-settings-controller'
 import type {} from '@deepseek-ai/dsh-api-workspace-controller'
-import { installModelSelectionProjection } from '@deepseek-ai/dsh-api-session-controller/src/model-selection-projection.ts'
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId, type Session } from '@deepseek-ai/dsh-session'
+import { buildForkSeed, SessionId, SessionLogOffset, type Session } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import {
@@ -41,7 +45,7 @@ type ExistingDisposition = Exclude<TerminalStartupResult['disposition'], 'create
 type SavedState = 'lastUsed' | 'pending'
 type StartupController = Pick<
   Context['sessionController'],
-  'create' | 'resolveAgent' | 'list' | 'fork' | 'modelCatalog' | 'selectModel'
+  'create' | 'resolveAgent' | 'list' | 'fork' | 'selectModel'
 >
 
 const EXISTING_DISPOSITIONS: readonly ExistingDisposition[] = ['resumed', 'continued', 'forked']
@@ -78,9 +82,10 @@ function unexpectedAgentWork(): never {
   throw new Error('startup model-selection tests must not drive an Agent')
 }
 
-function inertAgent(ctx: Context, session: Session): Agent {
+function inertAgent(ctx: Context, session: Session, stateOf: () => ModelSelectionProjectionState): Agent {
+  const model = new AgentModel(stateOf, session, {})
   return {
-    id: session.id, session, ctx, options: {}, status: 'idle',
+    id: session.id, session, ctx, options: {}, status: 'idle', model,
     inbox: {
       nextTurn: [], nextStep: [], clear: unexpectedAgentWork,
       append: unexpectedAgentWork, prepend: unexpectedAgentWork,
@@ -92,10 +97,16 @@ function inertAgent(ctx: Context, session: Session): Agent {
   }
 }
 
-function installFixture(ctx: Context, cwd: string) {
+async function installFixture(ctx: Context, cwd: string) {
+  new MemorySessionDataService(ctx)
   const sessions = new SessionStore(ctx)
   const projections = new SessionProjectionRegistry(ctx)
-  installModelSelectionProjection(ctx)
+  await projections.register(modelSelectionProjectionDefinition)
+  const modelState = (s: Session): ModelSelectionProjectionState =>
+    s.snapshotEvents().reduce(
+      (acc, ev) => modelSelectionProjectionDefinition.apply(acc, ev),
+      modelSelectionProjectionDefinition.init(s.header, s.inheritedEventCount),
+    )
   const actions: string[] = []
   const selections: SessionSelectModelRequest[] = []
   let serverDefault = INITIAL_DEFAULT
@@ -111,19 +122,20 @@ function installFixture(ctx: Context, cwd: string) {
       actions.push(request.sessionId === undefined ? 'create' : 'attach')
       if (request.workspaceId !== WORKSPACE_ID) throw new Error('unexpected fixture workspace')
       const created = request.sessionId === undefined
-        ? sessions.create(CREATED_ID, { meta: { cwd } })
+        ? createTestSession(ctx, CREATED_ID, { meta: { cwd } })
         : session(request.sessionId)
       return { sessionId: created.id }
     },
     async resolveAgent(id) {
       actions.push('resolve')
-      return { agent: inertAgent(ctx, session(id)) }
+      const found = session(id)
+      return { agent: inertAgent(ctx, found, () => modelState(found)) }
     },
     async list(_request, signal) {
       signal.throwIfAborted()
       actions.push('list')
       return {
-        items: sessions.list().map(item => ({
+        items: sessions.list().map((item: Session) => ({
           sessionId: item.id, cwd: item.header.cwd,
           updatedAt: item.header.createdAt, running: false, blank: item.seq === 0, agentAvailable: true,
         })),
@@ -134,18 +146,26 @@ function installFixture(ctx: Context, cwd: string) {
       const source = session(request.sessionId)
       const boundary = source.snapshotEvents().findLast(event => event.type === 'turn/end')
       if (boundary === undefined) throw new Error('fixture fork requires a completed turn')
-      return { sessionId: sessions.fork(source, boundary.seq, CHILD_ID).id }
-    },
-    async modelCatalog() {
-      actions.push('catalog')
-      return { default: serverDefault, groups: GROUPS, routableProviders: ['server', 'saved', 'cli'], failures: [] }
+      const seed = buildForkSeed(source.snapshotEvents(), boundary.seq)
+      const child = createTestSession(ctx, CHILD_ID, { seed, meta: { cwd, isSeeded: true }, inheritedEventCount: SessionLogOffset(boundary.seq + 1) })
+      return { sessionId: child.id }
     },
     async selectModel(request) {
       actions.push('select')
       selections.push({ ...request })
       const { sessionId, ...selected } = request
-      session(sessionId).append('model/selection', selected)
+      session(sessionId).append('model/selection', {
+        provider: selected.provider,
+        model: selected.model,
+        ...(selected.reasoningEffort === undefined ? {} : { reasoningEffort: ReasoningEffortId(selected.reasoningEffort) }),
+      })
       return { selected }
+    },
+  }
+  const modelController: Pick<Context['modelController'], 'catalog'> = {
+    async catalog() {
+      actions.push('catalog')
+      return { default: serverDefault, groups: GROUPS, routableProviders: ['server', 'saved', 'cli'], failures: [] }
     },
   }
   const workspaceController: Pick<Context['workspaceController'], 'create'> = {
@@ -170,11 +190,12 @@ function installFixture(ctx: Context, cwd: string) {
   // Cordis permits partial service injection; each fixture above is checked
   // against the exact production methods rather than cast to a full service.
   ctx.provide('sessionController', controller)
+  ctx.provide('modelController', modelController)
   ctx.provide('workspaceController', workspaceController)
   ctx.provide('agentDefaultModel', defaults)
 
   function seed(saved: SavedState): Session {
-    const source = sessions.create(SOURCE_ID, { meta: { cwd } })
+    const source = createTestSession(ctx, SOURCE_ID, { meta: { cwd } })
     source.append('turn/start', { turn: 1 })
     source.append('request/header', {
       header: {
@@ -186,7 +207,11 @@ function installFixture(ctx: Context, cwd: string) {
       reason: 'initial',
     })
     // A selection made during the completed turn is included in a fork prefix.
-    if (saved === 'pending') source.append('model/selection', PENDING)
+    if (saved === 'pending') source.append('model/selection', {
+      provider: PENDING.provider,
+      model: PENDING.model,
+      ...(PENDING.reasoningEffort === undefined ? {} : { reasoningEffort: ReasoningEffortId(PENDING.reasoningEffort) }),
+    })
     source.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
     return source
   }
@@ -197,14 +222,14 @@ function installFixture(ctx: Context, cwd: string) {
   }
 }
 
-type Fixture = ReturnType<typeof installFixture>
+type Fixture = Awaited<ReturnType<typeof installFixture>>
 
 async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<void> {
   // macOS 的 /tmp 是 /private/tmp 的符号链接：startup 经 realpath 规范化路径，夹具也要用真实路径比较。
   const cwd = await realpath(await mkdtemp('/tmp/lyapunov-startup-model-'))
   const ctx = new Context()
   try {
-    await run(installFixture(ctx, cwd))
+    await run(await installFixture(ctx, cwd))
   } finally {
     try {
       // SessionStore owns every in-memory Session through Cordis effects.
@@ -220,7 +245,9 @@ function savedSelection(saved: SavedState): ModelSelection {
 }
 
 function savedProjection(saved: SavedState): ModelSelectionProjectionState {
-  return { lastUsed: LOGGED, pending: saved === 'pending' ? PENDING : null }
+  const logged = { provider: LOGGED.provider, model: LOGGED.model, reasoningEffort: ReasoningEffortId('low') }
+  const pending = { provider: PENDING.provider, model: PENDING.model, reasoningEffort: ReasoningEffortId('medium') }
+  return { lastUsed: logged, pending: saved === 'pending' ? pending : null }
 }
 
 describe('startTerminalSession model selection (offline injected controllers, native Session projection)', () => {
@@ -260,7 +287,9 @@ describe('startTerminalSession model selection (offline injected controllers, na
           'resolve', 'workspace', 'attach',
         ])
         if (disposition === 'forked') {
-          expect(h.session(expectedId).header.parentSession).toBe(SOURCE_ID)
+          // DSH 0.2.2-rc.5 (b096659245) 使普通 fork 成为独立会话（isSeeded=true，不写 parentSession）。
+          expect(h.session(expectedId).header.isSeeded).toBe(true)
+          expect(h.session(expectedId).header.parentSession).toBeUndefined()
           expect([...h.session(expectedId).snapshotEvents().slice(0, originalEvents.length)]).toEqual([...originalEvents])
         }
       }))

@@ -75,6 +75,7 @@ import {SceneLightPanel} from "./scene-light-panel.tsx"
 import {renderControlDiagnostic} from "./render-control-diagnostics.ts"
 import type {SceneLight} from "../../viewer/src/scene-light.ts"
 import {WorkSurface,type WorkbenchRenderSlot} from "./work-surface.tsx"
+import {ToolRail} from "./tool-rail.tsx"
 import {PanelPage,PanelSection,ListRow,FieldRow,FooterActions,EmptyState} from "./panel-chrome.tsx"
 import {surfaceDisposition,useWorkbenchUI,migrateToolId,TOOL_PANEL_WIDTH,viewerReservedWidth,type ToolId} from "./workbench-ui.ts"
 // openResource 回执判据（与宿主 `plugin.ts` 共用同一份纯函数，防两边漂移出假成功）。
@@ -461,8 +462,10 @@ function useViewportWidth(){
 export function shouldAutoFocusScene(input:{visible:boolean;hasScene:boolean;focusAvailable:boolean;focusActive:boolean;width:number;attempted:boolean}):boolean{
  return input.visible&&input.hasScene&&input.focusAvailable&&!input.focusActive&&!input.attempted&&input.width>=768&&input.width<=1100
 }
-export function Workbench({sessionId,t,renderSlot,visible=true,revealScene,openFiles,openTerminal,openResource,openHistorySession,insertViewerReference,sceneFocus,sceneFocusActive=false}:{
+export function Workbench({sessionId,t,renderSlot,showToolRail=false,visible=true,revealScene,openFiles,openTerminal,openResource,openHistorySession,insertViewerReference,sceneFocus,sceneFocusActive=false,uploadGlb}:{
  sessionId?:string
+ showToolRail?:boolean
+ uploadGlb?:(file:File,signal:AbortSignal)=>Promise<string>
  insertViewerReference?:InsertViewerReference
  /** 原生公开分栏全屏动作；只由 SceneTab 用 ctx.sidebarRight.toggleFullscreen 接线。 */
  sceneFocus?:()=>void
@@ -482,13 +485,13 @@ export function Workbench({sessionId,t,renderSlot,visible=true,revealScene,openF
   */
  openResource?:(path:string,target:"preview"|"source")=>Promise<{opened:boolean;visible:boolean;address:string|null;kind:string|null}>
  visible?:boolean
- /** 注册方声明的子槽位 `renderSlot`（授权函数由框架经注册项传入）。 */
- renderSlot:WorkbenchRenderSlot
+ /** 注册方声明的子槽位 `renderSlot`（授权函数由框架经注册项传入）；独立插件模式可省略。 */
+ renderSlot?:WorkbenchRenderSlot
  /** 原生输入插入动作（注册项经 inject 传入）：把请求追加到**指定会话**的原生输入框草稿。 */
 }){
  const tr:Translate=(cn,en)=>t("open")==="Scene workbench"?en:cn,api=useMemo(()=>workbenchAPI(sessionId??""),[sessionId]),cacheKey="lyapunov.workbench."+sessionId
  const cameraTranslateRef=useRef(tr);cameraTranslateRef.current=tr
- const {state:engineState}=useEnginePreference(sessionId)
+ const {state:engineState,switchEngine}=useEnginePreference(sessionId)
  const ui=useWorkbenchUI(),uiState=ui.getSnapshot()
  // 旧版本把终端放在底部抽屉；升级后把同一状态平稳转成 DSH 原生侧栏终端标签，不再渲染空白抽屉。
  // 后台窗口保留迁移值，等它成为可见工作面时再打开自己的原生标签，避免替前台会话抢终端。
@@ -523,7 +526,7 @@ export function Workbench({sessionId,t,renderSlot,visible=true,revealScene,openF
  const [replayHost,setReplayHost]=useState<HTMLDivElement|null>(null)
  // V10：资源详情的只读模型预览挂到主画布宿主（Main Viewer 的兄弟），右栏只留身份/详情/Add。
  const [resourcePreviewHost,setResourcePreviewHost]=useState<HTMLDivElement|null>(null)
- const nativeControlCancel=useRef<(()=>ControlGestureDisplay|undefined)|undefined>()
+ const nativeControlCancel=useRef<(()=>ControlGestureDisplay|undefined)|undefined>(undefined)
  // 用户显式关闭过的 world：`worldRef.current` 为空既可能是后台轮询的瞬时缺口，也可能是用户关闭/
  // 重置。这里只记录显式关闭这一事实，供迟到回执核对，不把"句柄为空"当成"仍是同一次操作"。
  const closedWorldsRef=useRef(new Set<string>())
@@ -627,7 +630,7 @@ export function Workbench({sessionId,t,renderSlot,visible=true,revealScene,openF
  const [pickedSourceMount,setPickedSourceMount]=useState<RobotSourceMount|undefined>()
  const [attachCheck,setAttachCheck]=useState<RobotAssemblyCheckResult|undefined>()
  // V10-33：安装预览是临时显示；显式框选前记住原视角，取消/退出时恢复，不与主 Scene 抢镜头。
- const attachPreviewView=useRef<ViewerViewState>()
+ const attachPreviewView=useRef<ViewerViewState | undefined>(undefined)
  // Apply 已落盘但物理待同步时的原生读回登记：同一 Scene/实体/目标 world 代次，等 world owner 采纳
  // 当前场景版本后自动收口；不靠固定延时，也不把旧代次的 STALE 永久留在面板上。
  const [attachPending,setAttachPending]=useState<{sceneId:string;entityId:string;worldId?:string;generation:number}|undefined>()
@@ -635,7 +638,7 @@ export function Workbench({sessionId,t,renderSlot,visible=true,revealScene,openF
  const [parkingPickActive,setParkingPickActive]=useState(false)
  const [parkingPickPoint,setParkingPickPoint]=useState<[number,number,number]>()
  const parkingPickRef=useRef(false);parkingPickRef.current=parkingPickActive
- const parkingPickControllerRef=useRef<AssemblyParkingPickController>()
+ const parkingPickControllerRef=useRef<AssemblyParkingPickController | undefined>(undefined)
  const [replacePick,setReplacePick]=useState<Record<string,string>>({})
  // Replace 草稿：旧件 + 新件身份；进入同一 Attach 预览（源=新件、目标=旧件安装位），确认时一次 CAS。
  const [replaceDraft,setReplaceDraft]=useState<{oldEntityId:string;newEntityId:string}|undefined>()
@@ -651,7 +654,7 @@ export function Workbench({sessionId,t,renderSlot,visible=true,revealScene,openF
  useEffect(()=>{setLocalPolicyImport(undefined)},[sessionId,worldHostEpoch])
  const [orientationCheckId,setOrientationCheckId]=useState<string>()
  const [orientationStopTarget,setOrientationStopTarget]=useState<{sceneId:string;revision:number}>()
- const orientationStopRef=useRef<{sceneId:string;revision:number;requested:boolean;checkId?:string}>()
+ const orientationStopRef=useRef<{sceneId:string;revision:number;requested:boolean;checkId?:string} | undefined>(undefined)
  const localImportBusy=useRef(false)
  const [dropTarget,setDropTarget]=useState<"scene"|"library">()
  const [duration,setDuration]=useState(1),[path,setPath]=useState(""),[notice,setNotice]=useState(""),[error,setError]=useState(""),[providerAvailable,setProviderAvailable]=useState(false),[reconnecting,setReconnecting]=useState(false),[actions,setActions]=useState<RecentAction[]>([])
@@ -737,9 +740,9 @@ export function Workbench({sessionId,t,renderSlot,visible=true,revealScene,openF
  const selectionSequence=useRef(0)
  /** 显式选场景的单调序号：只有**最后一次**显式选择自己的响应能落进视图（见 refreshState 的归属判据）。 */
  const sceneLoadSeq=useRef(0)
- const pendingFocus=useRef<{sceneId:string;entityId:string}>()
- const presentedScene=useRef<{viewer:SceneViewer;sceneId:string}>(),assetRewiring=useRef<AssetLocatorRewiring>()
- const container=useRef<HTMLDivElement>(null),viewer=useRef<SceneViewer>(),viewState=useRef<ViewerViewState>(),hostId=useRef<string>(),sceneRef=useRef(scene),worldRef=useRef(world),selectedRef=useRef(selected),descriptionsRef=useRef(descriptions),targetsRef=useRef(targets),apiRef=useRef(api),loadVersion=useRef(0),sceneIntent=useRef<string>()
+ const pendingFocus=useRef<{sceneId:string;entityId:string} | undefined>(undefined)
+ const presentedScene=useRef<{viewer:SceneViewer;sceneId:string} | undefined>(undefined),assetRewiring=useRef<AssetLocatorRewiring | undefined>(undefined)
+ const container=useRef<HTMLDivElement>(null),viewer=useRef<SceneViewer | undefined>(undefined),viewState=useRef<ViewerViewState | undefined>(undefined),hostId=useRef<string | undefined>(undefined),sceneRef=useRef(scene),worldRef=useRef(world),selectedRef=useRef(selected),descriptionsRef=useRef(descriptions),targetsRef=useRef(targets),apiRef=useRef(api),loadVersion=useRef(0),sceneIntent=useRef<string | undefined>(undefined)
  const mounted=useRef(true)
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[])
  const currentAPI=(requestAPI=api)=>mounted.current&&apiRef.current===requestAPI
@@ -768,7 +771,7 @@ export function Workbench({sessionId,t,renderSlot,visible=true,revealScene,openF
  const cameraReadOnlyRef=useRef(readOnly||replayActive);cameraReadOnlyRef.current=readOnly||replayActive
  // 只创建一次的提交回调：viewer 的 commitEdit 不再随权限变化而换引用。
  const commitEditRef=useRef<((input:{sceneId:string;expectedRevision:number;entityId:string;transform:Transform})=>Promise<SceneSnapshot>)|undefined>(undefined)
- const projectedScene=useRef<string|undefined>()
+ const projectedScene=useRef<string|undefined>(undefined)
  const entity=scene?.entities.find(value=>value.entityId===selected),description=selected?descriptions[selected]:undefined,observation=frame?.entities.find(value=>value.entityId===selected)
  const ready=Boolean(sessionId&&!replayActive&&!reconnecting&&world&&["ready","running","paused"].includes(world.status)&&world.appliedSceneRevision===scene?.revision)
  const sceneWritePort={identity:()=>({sceneId:sceneRef.current?.sceneId,revision:sceneRef.current?.revision}),applyScene:(value:unknown)=>{sceneRef.current=value as SceneSnapshot;setScene(value as SceneSnapshot)}}
@@ -2184,7 +2187,7 @@ viewer.current?.setPlacementMode(true)
  const sceneHistory=<details><summary>{tr("场景版本","Scene versions")} {scene?`· rev ${scene.revision}`:""}</summary><div className="lya-row"><span className="lya-help">{scene?tr(`${scene.sceneId} 的完整快照版本；恢复使用当前版本校验。`,`Complete snapshots for ${scene.sceneId}; restore checks the current revision.`):tr("先选择场景。","Select a scene first.")}</span><button disabled={!scene||historyLoading} onClick={()=>perform(()=>refreshHistory(scene?.sceneId))}>{historyLoading?tr("读取中…","Loading…"):tr("刷新历史","Refresh history")}</button></div>{versions.length===0&&<p className="lya-help">{tr("暂无可读历史版本。","No readable history versions yet.")}</p>}{versions.map(version=><div className="lya-row" key={`${version.sceneId}-${version.revision}`}><span className={version.current?"lya-badge lya-live":"lya-badge"}>{`rev ${version.revision} · ${version.entityCount} ${tr("个实体","entities")}`}{version.current?` · ${tr("当前","current")}`:""}</span><button disabled={readOnly||!scene||version.current||historyLoading} onClick={()=>perform(()=>restoreVersion(version.revision))}>{tr("恢复","Restore")}</button></div>)}</details>
  const importUsage=importUsageChoice??localImportUsageDefault(uiState.tool==='object'?'object':'environment')
  const importPurposeControl=<ImportPurposeChoice value={importUsage} disabled={importBusy} onChange={setImportUsageChoice} tr={tr}/>
- const importLocalPaths=async(paths:string[],target:"scene"|"library")=>{
+ const importLocalPaths=async(paths:string[],target:"scene"|"library",files?:Map<string,File>)=>{
   if(!sessionId)throw new Error("先选择一个任务，再导入本地文件。")
   if(localImportBusy.current||importBusy)throw new Error("正在导入，请等当前文件处理完成。")
   if(target==="scene"&&(readOnly||replayActive))throw new Error("当前场景为只读，请切到可编辑场景，或拖入素材库。")
@@ -2208,6 +2211,15 @@ viewer.current?.setPlacementMode(true)
      return receipt
     },
     command:async<T,>(name:string,input:unknown)=>{
+     if(files&&uploadGlb&&name==='scene_import'){
+      const {path,...options}=input as {path:string}
+      const file=files.get(path)
+      if(!file)throw Error('GLB_UPLOAD_REQUIRED')
+      const signal=AbortSignal.timeout(300000)
+      const uploadReceipt=await uploadGlb(file,signal)
+      if(!current())throw Error('SCENE_IMPORT_CONTEXT_CHANGED')
+      input={...options,uploadReceipt}
+     }
      const result=await api.command<T>(name,input,{sceneId:targetScene,worldId:worldRef.current?.worldId})
      if((name==="scene_create"||name==="scene_open"||name==="scene_package_import")&&current()){
       const value=await api.state({sceneId:(result as SceneSnapshot).sceneId})
@@ -2264,6 +2276,12 @@ viewer.current?.setPlacementMode(true)
    }
   }finally{localImportBusy.current=false;if(apiRef.current===api)setImportBusy(false)}
  }
+ const importBrowserFiles=async(files:File[],target:"scene"|"library")=>{
+  if(files.some(file=>!/\.glb$/i.test(file.name)))throw Error(tr('浏览器导入支持单文件 GLB。其他格式请使用宿主上的模型路径。','Browser import accepts self-contained GLB files. Use a host path for other formats.'))
+  const byName=new Map(files.map(file=>[file.name,file]))
+  if(byName.size!==files.length)throw Error(tr('请分开导入同名文件。','Import files with the same name separately.'))
+  if(byName.size)await importLocalPaths([...byName.keys()],target,byName)
+ }
  const receiveOrientationStop=(target:{sceneId:string;revision:number;requested:boolean;checkId?:string},face:{checkId:string;attempts:number;turnStop?:"requested"|"confirmed"|"ended"|"shared"})=>{
   if(orientationStopRef.current!==target)return
   target.checkId=face.checkId
@@ -2299,6 +2317,11 @@ viewer.current?.setPlacementMode(true)
   window.dispatchEvent(new Event("dragend"))
   const desktop=window.lyapunovDesktop as DesktopBridge|undefined
   perform(async()=>{
+   if(!desktop?.getDroppedFilePaths&&uploadGlb){
+    if(!files.length)throw Error(tr('请选择单文件 GLB。','Choose a self-contained GLB file.'))
+    await importBrowserFiles(files,library?"library":"scene")
+    return
+   }
    if(!desktop?.getDroppedFilePaths)throw new Error("此入口需要新版桌面客户端；也可在素材库填写本地文件路径。")
    const paths=desktop.getDroppedFilePaths(files)
    if(!paths.length||paths.some(path=>!path))throw new Error("无法取得本地文件或目录路径，请从系统文件管理器拖入，或在素材库填写本地路径。")
@@ -2315,6 +2338,7 @@ viewer.current?.setPlacementMode(true)
   * 因此各域不会串到别的域；原件保留，随后由用户显式“加入场景”。
   */
  const domainImportControl=assetImportOpen&&<form className="lya-library-import-section" data-testid="domain-import" onSubmit={event=>{event.preventDefault();perform(importToLibrary)}}>
+  {uploadGlb&&<label className="lya-field-label">{tr('选择 GLB 文件','Choose GLB files')}<input type="file" multiple accept=".glb" disabled={importBusy} onChange={event=>{const files=Array.from(event.currentTarget.files??[]);event.currentTarget.value='';perform(()=>importBrowserFiles(files,'library'))}}/></label>}
   <label className="lya-field-label">{tr("本地模型路径","Local model path")}<input autoFocus className="lya-wide" aria-label={tr("导入素材路径","Asset import path")} placeholder="/path/to/model.glb" value={assetPath} onChange={event=>setAssetPath(event.target.value)}/></label>
   <p className="lya-help">{tr("导入后进入本类资源列表，原件保留；再点“加入场景”放置。","The asset is added to this category's list and the original is preserved; use Add to scene to place it.")}</p>
   <div className="lya-row"><button className="lya-primary" type="submit" disabled={importBusy||!assetPath.trim()}>{importBusy?tr("导入中…","Importing…"):tr("导入素材","Import asset")}</button><button type="button" onClick={()=>setAssetImportOpen(false)}>{tr("取消","Cancel")}</button></div>
@@ -2698,7 +2722,7 @@ viewer.current?.setPlacementMode(true)
  // R-012 二级页面：进入 Attach/Replace 后右栏只显示该任务；原概览保持挂载但隐藏，返回后草稿与组件 owner 不丢。
  const attachBase=entity&&robotEntity(entity)?entity:robotInstances[0]
  const robotPanel=<>
-  <div className="lya-panel-seat" data-testid="robot-overview" hidden={attachOpen} {...attachOpen?{inert:''}:{}} style={attachOpen?{display:'none'}:undefined}>{robotOverview}</div>
+  <div className="lya-panel-seat" data-testid="robot-overview" hidden={attachOpen} {...attachOpen?{inert:true}:{}} style={attachOpen?{display:'none'}:undefined}>{robotOverview}</div>
   {attachOpen&&attachBase&&<div className="lya-attach-page" data-testid="assembly-attach-page">{attachPageFor(attachBase)}</div>}
  </>
 
@@ -2706,7 +2730,7 @@ viewer.current?.setPlacementMode(true)
  // 读的就是场景快照里的那条组件（写回后下一轮轮询/提交返回的 rev 就是它），所以另一个窗口存的那台、
  // 或者用 scene_edit 直接改文档的，界面里立刻就是同一个列表；模型侧按名字应用它们走同一个读函数。
  const [rigSpec,setRigSpec]=useState<any>(),[rigVisible,setRigVisible]=useState(false),[lensFocal,setLensFocal]=useState("24"),[lensSensor,setLensSensor]=useState("36"),[recordCameraKey,setRecordCameraKey]=useState<string|undefined>()
- const rigSpecRef=useRef<any>()
+ const rigSpecRef=useRef<any | undefined>(undefined)
  const nativeCameras=useNativeCameraList({api,scene,world,active:!replayActive&&(uiState.tool==="camera"||uiState.tool==="capture"||uiState.tool==="recording")})
  const unavailableCameraNames:string[]=(nativeCameras.receipt?.cameras??[]).filter((row:any)=>row.available===false).map((row:any)=>row.cameraName)
  const cameraSpecs=projectSceneCameraRigs(scene,world,frame,cameraRigSpecs(nativeCameras.receipt?.cameras),unavailableCameraNames)
@@ -3054,6 +3078,7 @@ viewer.current?.setPlacementMode(true)
   {administrator&&<div className="lya-help lya-wb-admin" aria-label={tr("超级管理员模型调用","Super administrator model billing")}>{administrator.username} · {tr("超级管理员 · 自有 Key 直连，不扣平台积分","Super administrator · own key, no platform points")}</div>}
   <div className="lya-wb-body">
    <WorkSurface revealScene={revealScene} openTerminal={openTerminal} active={visible} panelSuppressed={Boolean(placingAsset)||attachPick||parkingPickActive} sessionId={sessionId} tr={tr} renderSlot={renderSlot} centre={canvas} panel={uiState.tool?panels[uiState.tool]:null} retainedPanel={(objectInspector||objectAdd)&&objectEditor?{tool:'object',hidden:!objectInspector||componentsView,children:<div className="lya-panel-seat" hidden={componentsView} style={componentsView?{display:'none'}:undefined}>{objectEditor}</div>}:undefined} deliverables={deliverables}/>
+   {showToolRail&&<ToolRail tr={tr} nativeSceneActive={true} revealScene={revealScene} openFiles={openFiles} openTerminal={openTerminal} engine={engineState.engine??undefined} preference={engineState.preference??undefined} onSwitchEngine={switchEngine}/>}
   </div>
   {importTextureWarnings.length>0&&<div className="lya-wb-status" role="status" aria-label={tr("现有材质导入损失","Available material import losses")}><WorkbenchMessage kind="warning" summary={importTextureWarnings.length===1?importTextureWarnings[0]:tr(`${importTextureWarnings.length} 个文件已导入，部分材质依赖缺失。`,`${importTextureWarnings.length} files imported with missing material dependencies.`)} message={(importTextureDetails.length?importTextureDetails:importTextureWarnings).join('\n')} tr={tr} onDismiss={()=>{setImportTextureWarnings([]);setImportTextureDetails([])}}/></div>}
   {(scene||error||notice||replayActive||orientationStopTarget)&&<footer className="lya-wb-status" role="status">{scene&&!replayActive&&<SceneWorldStatus compact state={worldLifecycle} tr={tr} retry={()=>perform(startWorld)} cancel={()=>automaticWorld.cancel()} disabled={readOnly||!providerAvailable}/>}<WorkbenchMessage key={error?'error':replayActive?'replay':'notice'} kind={error?'error':'notice'} message={error||(replayActive?tr("回放只读取录制帧、不发送动作，也不暂停实时世界。","Replay only reads recorded frames and sends no actions; it does not pause the live world."):notice)} tr={tr} onDismiss={error?()=>setError(""):!replayActive&&notice?()=>setNotice(""):undefined}/><span className="lya-spacer"/>{orientationStopTarget&&<button type="button" className="lya-stop" data-testid="orientation-stop" disabled={orientationStopRef.current?.requested} onClick={()=>void stopOrientationCheck()}>{tr("停止方向检查","Stop orientation check")}</button>}{(scene||frame)&&!replayActive&&<details className="lya-status-meta" data-testid="workbench-status-meta"><summary title={tr("场景版本与运行步进","Scene revision and runtime step")}>{tr("运行信息","Runtime")}</summary><div className="lya-status-meta-body">{scene&&<span className="lya-revision">rev {scene.revision}</span>}{frame&&<span data-testid="world-step">{frame.simTime.toFixed(2)} s · {frame.stepIndex}</span>}</div></details>}</footer>}

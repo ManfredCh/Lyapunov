@@ -6,7 +6,7 @@ let viewerFactory:(...args:unknown[])=>any=()=>({})
 mock.module('@lyapunov/viewer/client',()=>({createViewer:(...args:unknown[])=>viewerFactory(...args),projectSceneCameraRigs,WebGLUnavailableError:class extends Error{}}))
 
 test('打开拍摄面板会从当前世界读取相机清单',async()=>{
- const req=createRequire(new URL('../../../.upstream/deepseek-harness-0.2.0-rc.2/package.json',import.meta.url)),{JSDOM}=req('jsdom')
+ const req=createRequire(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json',import.meta.url)),{JSDOM}=req('jsdom')
  const dom=new JSDOM('<div id="root"></div>',{url:'http://fixture.invalid',pretendToBeVisual:true}),saved=new Map<string,PropertyDescriptor|undefined>()
  for(const key of ['window','document','HTMLElement','Node','navigator','localStorage','sessionStorage','requestAnimationFrame','cancelAnimationFrame','IS_REACT_ACT_ENVIRONMENT']){
   saved.set(key,Object.getOwnPropertyDescriptor(globalThis,key));const value=key==='IS_REACT_ACT_ENVIRONMENT'?true:typeof (dom.window as any)[key]==='function'&&key.includes('AnimationFrame')?(dom.window as any)[key].bind(dom.window):(dom.window as any)[key];Object.defineProperty(globalThis,key,{configurable:true,value})

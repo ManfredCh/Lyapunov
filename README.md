@@ -44,6 +44,7 @@ Lyapunov builds on [DSH](https://github.com/deepseek-ai/deepseek-harness)'s “e
 
 ## Release channels
 
+- **[Lyapunov 0.3.0 发布说明](docs/releases/0.3.0.md)** · 升级底座至官方 DSH `0.3.0-rc.2`，推出可安装到官方 DSH 的标准插件包 [`@lyapunov/dsh-plugin`](distribution/dsh-plugin/README.md)，并接入内置原生 Computer Use。
 - **[Lyapunov 0.2.7 发布说明](docs/releases/0.2.7.md)** · Linux x64、Windows WSL2 和 macOS Apple Silicon。新增机器人配对评测、腕相机纠偏和可选 SOMA 动作补间。
 - **[下载安装](https://vorynel.com/lyapunov/)** · 官网提供各平台当前安装包、版本清单和安装命令。
 - **Previous release — [0.2.3](docs/releases/0.2.3.md):** first Apple Silicon release, with crowd, exit/recovery and platform compatibility updates.
@@ -313,7 +314,7 @@ Lyapunov 将 Agent、文件与代码、三维场景、机器人仿真和相机�
 
 开发版可从工作台右侧工具栏打开「扩展市场」，也可从「设置 → 集成 → 发现扩展」进入。顶部可按 MCP、Skill、软件、模型、DSH 插件和人物筛选；「全部」按同样的类别分组。点卡片或加号查看说明、来源和本机状态，确认后提交安装或下载。公开目录候选提供来源详情。
 
-机器人任务可从 `robotics-composition` 技能组合相机定位、避障规划、资产审计、原生抓放及评测。当前支持的运行时、验证范围和产物见 [0.2.7 发布说明](docs/releases/0.2.7.md)。
+机器人任务可从 `robotics-composition` 技能组合相机定位、避障规划、资产审计、原生抓放及评测。当前版本的 DSH `0.3.0-rc.2` 底座、官方插件包、原生 Computer Use 与验证范围见 [0.3.0 发布说明](docs/releases/0.3.0.md) 与 [0.2.7 发布说明](docs/releases/0.2.7.md)。
 
 人体创建、合法蒙皮角色导入与物理时间动作见 [人体创建与运动](docs/HUMAN_CROWD.md)。MuJoCo支持运动学分段碰撞、有界固定Z平面绕障、拥堵解除与原生ragdoll受力；Isaac CPU/none支持同世界原生USD资产+运动学人体、基础路径、原生停障与停止。稳定平衡/恢复控制器、Isaac高级ragdoll/A*与RTX人体成像尚未完成。
 

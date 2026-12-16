@@ -3,6 +3,7 @@
  * sim/scene 两个替身按各自契约给出确定读数（替身不是被测对象）。
  * 断言执行序：schema 校验 → 谓词形状校验 → 世界/代次 → spec 门 → 帧级评估。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { describe, expect, test, beforeEach, afterEach } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -79,7 +80,7 @@ const inBox = { kind: 'entity-in-box', entityId: 'cube', center: [0, 0, 0.03], h
 const jointInRange = { kind: 'joint-in-range', entityId: 'arm', jointName: 'j1' }
 
 async function callTool(args: Record<string, unknown>): Promise<{ isError: boolean; text: string }> {
-  const result = await ctx.tools.execute({ callId: ToolCallId(`stc-${Math.random().toString(36).slice(2)}`), name: 'sim_task_check', arguments: args, signal: new AbortController().signal, agent })
+  const result = await executeToolCall(ctx, { callId: ToolCallId(`stc-${Math.random().toString(36).slice(2)}`), name: 'sim_task_check', arguments: args, signal: new AbortController().signal, agent })
   return { isError: result.isError === true, text: (result.content ?? []).map((block: any) => block.text ?? '').join('') }
 }
 
@@ -205,7 +206,7 @@ describe('sim_task_check 工具/命令面', () => {
       execute: async () => ({ actionId: 'act-1', status: 'completed', generation: 2, startStep: 0, endStep: 4, taskAchieved: false }),
     }))
     // 1) 谓词满足：taskAchieved 从 false 升为 true
-    const passRes = await ctx.tools.execute({
+    const passRes = await executeToolCall(ctx, {
       callId: ToolCallId('m-pass'), name: 'robot_move',
       arguments: { input: { worldId: WORLD_ID, action: { expectedGeneration: 2 }, predicates: inBox } },
       signal: new AbortController().signal, agent,
@@ -215,7 +216,7 @@ describe('sim_task_check 工具/命令面', () => {
 
     // 2) 谓词不满足：taskAchieved=false 且附带具名 reasonCode
     frame = observed([cube(0.5)])
-    const failRes = await ctx.tools.execute({
+    const failRes = await executeToolCall(ctx, {
       callId: ToolCallId('m-fail'), name: 'robot_move',
       arguments: { input: { worldId: WORLD_ID, action: { expectedGeneration: 2 }, predicates: inBox } },
       signal: new AbortController().signal, agent,

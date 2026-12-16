@@ -1,3 +1,5 @@
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /**
  * 地图工具的**产品入口**测试：`lyapunov-scene` 插件在 `config.mapTool` 打开时注册 `map_geojson_to_local`，
  * 关闭时不注册；依赖（系统 PROJ 命令行）不可用时装配照常成功，但工具调用会明确报 MAP_PROJ_UNAVAILABLE。
@@ -7,13 +9,14 @@
  * 真实公开数据在 map-constraints-real-data.test.ts）。
  * 运行：`bun test packages/scene-kit/test/map-tool-registration.test.ts`
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { Context } from "@deepseek-ai/cordis"
 import type { Agent } from "@deepseek-ai/dsh-agent"
 import Commands from "@deepseek-ai/dsh-commands"
 import FsLocal from "@deepseek-ai/dsh-fs-local"
 import { ToolCallId } from "@deepseek-ai/dsh-llm"
-import Sessions, { SessionId } from "@deepseek-ai/dsh-session"
+import { SessionId } from "@deepseek-ai/dsh-session"
 import SystemPrompt from "@deepseek-ai/dsh-system-prompt"
 import Tools, { type ToolExecutionResult } from "@deepseek-ai/dsh-tools"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
@@ -46,19 +49,19 @@ afterEach(async () => { await rm(base, { recursive: true, force: true }) })
 /** 真装配：与产品里同一套插件（插件、工具、会话、命令、fs 都是真的）。 */
 async function mount(config: { mapTool?: boolean }): Promise<{ ctx: Context; agent: Agent }> {
   const ctx = new Context()
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(Tools)
-  await ctx.plugin(Sessions)
+  mountTestSessions(ctx); await ctx.plugin(SystemPrompt)
+  await ctx.plugin(Tools); await ctx.plugin(NativeToolRegistry)
+  await mountTestSessions(ctx)
   await ctx.plugin(Commands)
   await ctx.plugin(FsLocal, { cwd: base })
   await ctx.plugin(scenePlugin, { dataRoot: join(base, "data"), productRoot: join(base, "no-bundled-product"), ...config })
   // 会话工作目录 = 工作区（原生 agent 的 exec.agent.session.header.cwd 就是它）
-  const session = ctx.sessions.create(SessionId(`map-tool-${++calls}`), { meta: { cwd: workspace } })
+  const session = createTestSession(ctx, SessionId(`map-tool-${++calls}`), { meta: { cwd: workspace } })
   return { ctx, agent: { id: session.id, session } as Agent }
 }
 
 async function call(ctx: Context, agent: Agent, input: unknown, name = TOOL): Promise<ToolExecutionResult> {
-  return await ctx.tools.execute({ callId: ToolCallId(`map-tool-${++calls}`), name, arguments: { input }, signal, agent })
+  return await executeToolCall(ctx, { callId: ToolCallId(`map-tool-${++calls}`), name, arguments: { input }, signal, agent })
 }
 
 describe("scene 插件里的可选地图工具（config.mapTool）", () => {

@@ -25,7 +25,7 @@ function AccountApp({api}:{api:DesktopBridge}){
   const [locale,setLocale]=useState<AccountLocale>(()=>readPreference("lyapunov-language","lyaup-language",validLocale,navigator.language.startsWith("zh")?"zh":"en") as AccountLocale)
   const [theme,setTheme]=useState<"system"|"light"|"dark">(()=>readPreference("lyapunov-theme","lyaup-theme",validTheme,"system") as "system"|"light"|"dark")
   const t=accountLocales[locale]
-  const stateEpoch=useRef(0),commerceEpoch=useRef(0),identityRef=useRef<string>(),readyRef=useRef(false)
+  const stateEpoch=useRef(0),commerceEpoch=useRef(0),identityRef=useRef<string | undefined>(undefined),readyRef=useRef(false)
   const identity=accountIdentity(state)
   identityRef.current=identity
   readyRef.current=state.status==="ready"

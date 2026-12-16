@@ -1,5 +1,6 @@
 /** Node 真实公开工具/Jobs 验收；Bun 1.3 的 node:util 缺 getSystemErrorMessage，不能拿 mock 补成通过。
  * 命令：node --experimental-strip-types 本文件 <独立输出目录> <实际算法 Python>。 */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -34,7 +35,7 @@ const detach = ctx.jobs.attachController('pointcloud-tool-fixture')
 fibers.push(await ctx.plugin({ name: 'pointcloud-asset-bake', inject: plugin.inject, apply: (scoped: Context) => plugin.apply(scoped, { python }) } as never, undefined as never))
 const request = { sourcePath: source, outputDirectory: join(output, 'foreground'), sourceUpAxis: 'Z', metersPerUnit: 1, strategy: 'auto', usage: 'environment', voxelSizeM: .1 }
 let n = 0
-const call = (outputDirectory: string, background: boolean) => ctx.tools.execute({ name: 'asset_bake', arguments: { request_json: JSON.stringify({ ...request, outputDirectory }), background }, signal: new AbortController().signal, callId: ToolCallId('pointcloud-tool-fixture-' + ++n) })
+const call = (outputDirectory: string, background: boolean) => executeToolCall(ctx, { name: 'asset_bake', arguments: { request_json: JSON.stringify({ ...request, outputDirectory }), background }, signal: new AbortController().signal, callId: ToolCallId('pointcloud-tool-fixture-' + ++n) })
 try {
   const foreground = await call(request.outputDirectory, false)
   assert.equal(foreground.isError, false, JSON.stringify(foreground.content))

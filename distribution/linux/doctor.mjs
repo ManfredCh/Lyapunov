@@ -7,12 +7,13 @@ import {resolveSdkPython} from '../../packages/lyapunov-product-bundle/src/sdk-p
 const root=resolve(import.meta.dirname,'../..'),selection=process.argv[2],managed=process.argv[3]==='--managed-sdk'
 if(process.argv.length>4||process.argv[3]&&!managed||selection&&!['version','desktop','mujoco','isaac','newton'].includes(selection)||managed&&!['mujoco','isaac','newton'].includes(selection)){console.error('用法：./lyapunov doctor [desktop|mujoco|isaac|newton] [--managed-sdk]');process.exit(2)}
 const manifestPath=join(root,'RELEASE.json')
+const pluginMuJoCo=managed&&selection==='mujoco'&&Boolean(process.env.LYAPUNOV_PLUGIN_DATA_ROOT)
 // 只有带源码打包器的检出可以跳过桌面检查，缺清单的发行目录必须明确阻断。
 const devCheckout=!existsSync(manifestPath)&&existsSync(join(root,'script/package-linux.ts'))
 let manifest
 try{
-  manifest=devCheckout?{product:'Lyapunov(开发检出)',version:null,platform:process.platform,electron:null,upstreamCommit:null}:JSON.parse(readFileSync(manifestPath,'utf8'))
-  if(!manifest||typeof manifest!=='object'||Array.isArray(manifest)||typeof manifest.product!=='string'||!devCheckout&&typeof manifest.version!=='string')throw Error('发行清单缺少 product/version')
+  if(!pluginMuJoCo)manifest=devCheckout?{product:'Lyapunov(开发检出)',version:null,platform:process.platform,electron:null,upstreamCommit:null}:JSON.parse(readFileSync(manifestPath,'utf8'))
+  if(!pluginMuJoCo&&(!manifest||typeof manifest!=='object'||Array.isArray(manifest)||typeof manifest.product!=='string'||!devCheckout&&typeof manifest.version!=='string'))throw Error('发行清单缺少 product/version')
 }catch(error){console.log(JSON.stringify({status:'BLOCKED',code:existsSync(manifestPath)?'RELEASE_MANIFEST_INVALID':'RELEASE_MANIFEST_MISSING',manifest:manifestPath,message:'无法读取发行清单，请重新完整解包：'+error.message}));process.exit(2)}
 if(selection==='version'){
   console.log(JSON.stringify({product:manifest.product,version:manifest.version,platform:manifest.platform,node:process.version,electron:manifest.electron,sourceCommit:manifest.sourceCommit??null,sourceCommitMatchesPayload:manifest.sourceCommitMatchesPayload??null,upstreamCommit:manifest.upstreamCommit}));process.exit(0)
@@ -43,6 +44,10 @@ for(const name of selection==='desktop'?[]:selection?[selection]:process.platfor
   providers[name].exitCode=result.status
   providers[name].python=python
   providers[name].pythonSource=resolved.source
+}
+if(pluginMuJoCo){
+  console.log(JSON.stringify(providers.mujoco))
+  process.exit(providers.mujoco.status==='AVAILABLE'?0:2)
 }
 // 桌面检查必须区分“桌面二进制缺失 / ldd 不可用或失败 / 缺共享库”与确认可用；只有 ldd 确认成功才可能是 AVAILABLE。
 const desktopBinary=join(root,process.platform==='darwin'?'runtime/electron/Lyapunov.app/Contents/MacOS/Electron':'runtime/electron/lyapunov-desktop')

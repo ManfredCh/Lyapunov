@@ -12,6 +12,7 @@
  * campaign 落盘根取真实 `session.header.cwd`（tmp 目录），不注入 workDirFor——
  * 与产品装配同一归属路径。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -33,8 +34,8 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
 import * as SpawnInProcess from '@deepseek-ai/dsh-subagent-spawn-in-process'
 import SessionQuery from '@deepseek-ai/dsh-session-query'
-import JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
-import { MockAdapter, textResponse, toolCallResponse } from '../../../.upstream/deepseek-harness-0.2.0-rc.2/packages/core/agent-loop/tests/mock-adapter.ts'
+import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
+import { MockAdapter, textResponse, toolCallResponse } from '../../../.upstream/deepseek-harness-0.3.0-rc.2/packages/core/agent-loop/tests/mock-adapter.ts'
 import * as agentGraphPlugin from '../src/plugin.ts'
 import { applySkillTools } from '../../policy-registry/src/skill-tools.ts'
 import type { Campaign, CampaignRun, RunCallArtifact, SkillProposal } from '../../lyapunov-contracts/src/agent-graph.ts'
@@ -82,7 +83,7 @@ async function boot(script: ConstructorParameters<typeof MockAdapter>[0] = []) {
     }))
     let seq = 0
     const call = (name: string, input: unknown, owner: Agent = agent): Promise<ToolExecutionResult> =>
-      ctx.tools.execute({ name, arguments: { input }, callId: ToolCallId(`e2e-${++seq}`), signal: AbortSignal.timeout(10_000), agent: owner })
+      executeToolCall(ctx, { name, arguments: { input }, callId: ToolCallId(`e2e-${++seq}`), signal: AbortSignal.timeout(10_000), agent: owner })
     return { ctx, agent, call, seenArguments, close: () => ctx.fiber.dispose() }
   } catch (error) {
     await ctx.fiber.dispose()
@@ -112,12 +113,13 @@ describe('原生一次性子会话结束后的run收尾', () => {
     try {
       await host.ctx.plugin(JsonlSessionPersistence, { root: join(workDir, 'sessions') })
       await host.ctx.plugin(SessionQuery, [])
+      host.ctx.provide('workingDirectory', { get: (s: { header: { cwd?: string } }) => s.header.cwd ?? workDir, ensure: async (a: { session: { header: { cwd?: string } } }) => a.session.header.cwd ?? workDir, set: async () => {}, host: () => undefined } as never)
       await host.ctx.plugin(SubagentRuntime)
       await host.ctx.plugin(SpawnInProcess, { providerName: 'spawn' })
       valueOf(await host.call('campaign_init', { campaignId, tasks: TASKS, budget: BUDGET }))
       const ended = Promise.withResolvers<void>()
       host.ctx.on('subagent/end', () => ended.resolve())
-      const child = await host.ctx.subagents.startContinuable({ provider: 'spawn', label: '续接反例', request: { parent: host.agent, prompt: [{ type: 'text', text: '驱动原续接生命周期' }] }, signal: AbortSignal.timeout(2000) })
+      const child = await host.ctx.subagents.startActivation({ provider: 'spawn', label: '续接反例', delivery: 'parent', parent: host.agent, prompt: [{ type: 'text', text: '驱动原续接生命周期' }], signal: AbortSignal.timeout(2000) })
       await ended.promise
       // 原生命周期监听器异步查询descriptor；留出有界落盘窗口后读原owner状态。
       await new Promise(resolve => setTimeout(resolve, 50))
@@ -138,15 +140,16 @@ describe('原生一次性子会话结束后的run收尾', () => {
       toolCallResponse('native-probe', 'e2e_probe', { input: {} }),
       cancellation ? 'hang' : textResponse('接口夹具结束，故意不调用record_run'),
     ])
-    let run: Awaited<ReturnType<typeof host.ctx.subagents.start>> | undefined
+    let run: Awaited<ReturnType<typeof host.ctx.subagents.startActivation>> | undefined
     try {
       await host.ctx.plugin(SessionQuery, [])
+      host.ctx.provide('workingDirectory', { get: (s: { header: { cwd?: string } }) => s.header.cwd ?? workDir, ensure: async (a: { session: { header: { cwd?: string } } }) => a.session.header.cwd ?? workDir, set: async () => {}, host: () => undefined } as never)
       await host.ctx.plugin(SubagentRuntime)
       await host.ctx.plugin(SpawnInProcess, { providerName: 'spawn' })
       valueOf(await host.call('campaign_init', { campaignId, tasks: [...TASKS, { taskId: 'parent-dev', sceneId: 'parent-scene', partition: 'dev', goal: { kind: 'settled' } }], budget: BUDGET }))
       const parentRun = valueOf<{ runId: string }>(await host.call('campaign_transition', { campaignId, taskId: 'parent-dev', to: 'exploring', role: 'coordinator' }))
       const controller = new AbortController()
-      run = await host.ctx.subagents.start('spawn', { parent: host.agent, prompt: [{ type: 'text', text: '只驱动原生生命周期接口夹具' }], signal: controller.signal })
+      run = await host.ctx.subagents.startActivation({ provider: 'spawn', label: '生命周期夹具', delivery: 'caller', parent: host.agent, prompt: [{ type: 'text', text: '只驱动原生生命周期接口夹具' }], signal: controller.signal })
       const until = async (predicate: () => boolean) => {
         const deadline = Date.now() + 2000
         while (!predicate()) {
@@ -158,7 +161,7 @@ describe('原生一次性子会话结束后的run收尾', () => {
         const task = campaignOf(campaignId).tasks.find(task => task.taskId === 'dev-1')!
         return task.workerRunIds.length === 1 && callsOf(campaignId, task.workerRunIds[0]!).length === 1
       })
-      if (cancellation) controller.abort()
+      if (cancellation) { controller.abort(); await run.dispose() }
       const result = await run.result
       expect(result.stopReason).toBe(cancellation ? 'aborted' : 'completed')
       const childRunId = campaignOf(campaignId).tasks.find(task => task.taskId === 'dev-1')!.workerRunIds[0]!
@@ -182,13 +185,14 @@ describe('原生一次性子会话结束后的run收尾', () => {
       toolCallResponse('native-close', 'campaign_record_run', { input: { campaignId, taskId: 'dev-1', role: 'worker', summary: { outcome: 'failed', notes: '原Owner显式结果' } } }),
       textResponse('已记账'),
     ])
-    let run: Awaited<ReturnType<typeof host.ctx.subagents.start>> | undefined
+    let run: Awaited<ReturnType<typeof host.ctx.subagents.startActivation>> | undefined
     try {
       await host.ctx.plugin(SessionQuery, [])
+      host.ctx.provide('workingDirectory', { get: (s: { header: { cwd?: string } }) => s.header.cwd ?? workDir, ensure: async (a: { session: { header: { cwd?: string } } }) => a.session.header.cwd ?? workDir, set: async () => {}, host: () => undefined } as never)
       await host.ctx.plugin(SubagentRuntime)
       await host.ctx.plugin(SpawnInProcess, { providerName: 'spawn' })
       valueOf(await host.call('campaign_init', { campaignId, tasks: TASKS, budget: BUDGET }))
-      run = await host.ctx.subagents.start('spawn', { parent: host.agent, prompt: [{ type: 'text', text: '按原owner显式记账' }], signal: new AbortController().signal })
+      run = await host.ctx.subagents.startActivation({ provider: 'spawn', label: '显式记账夹具', delivery: 'caller', parent: host.agent, prompt: [{ type: 'text', text: '按原owner显式记账' }], signal: new AbortController().signal })
       await run.result
       const id = campaignOf(campaignId).tasks[0]!.workerRunIds[0]!
       expect(runOf(campaignId, id).summary).toEqual({ outcome: 'failed', toolCalls: 1, simSteps: 4, notes: '原Owner显式结果' })
@@ -411,7 +415,7 @@ test('场景准备工具复用原生 Jobs 与 campaign 留痕', async () => {
     for (const name of ['asset_prepare_usd', 'nurec_evaluate', 'lab_mimic_run', 'simfoundry_match_poses']) {
       expect(host.ctx.tools.get(name)).toBeDefined()
     }
-    const capabilities = await host.ctx.tools.execute({ name: 'scene_workflow_capabilities', arguments: {}, callId: ToolCallId('offline-capabilities'), signal: AbortSignal.timeout(5000), agent: host.agent })
+    const capabilities = await executeToolCall(host.ctx, { name: 'scene_workflow_capabilities', arguments: {}, callId: ToolCallId('offline-capabilities'), signal: AbortSignal.timeout(5000), agent: host.agent })
     expect(valueOf<{ workflows: unknown[] }>(capabilities).workflows).toContainEqual({ tool: 'asset_prepare_usd', interpreter: true })
     expect(valueOf<{ workflows: unknown[] }>(capabilities).workflows).toContainEqual({ tool: 'nurec_evaluate', interpreter: false })
     expect(valueOf<{ workflows: unknown[] }>(capabilities).workflows).toContainEqual({ tool: 'robotics_lab', interpreter: true })
@@ -423,7 +427,7 @@ test('场景准备工具复用原生 Jobs 与 campaign 留痕', async () => {
     const started = valueOf<{ jobId: string; outputDir: string }>(await host.call('asset_prepare_usd', input))
     const settled = await host.ctx.jobs.wait(JobId(started.jobId), 5_000, host.agent.id)
     expect(settled.status).toBe('completed')
-    const output = valueOf<{ text: string }>(await host.ctx.tools.execute({ name: 'job_output', arguments: { job_id: started.jobId }, callId: ToolCallId('offline-output'), signal: AbortSignal.timeout(5000), agent: host.agent }))
+    const output = valueOf<{ text: string }>(await executeToolCall(host.ctx, { name: 'job_output', arguments: { job_id: started.jobId }, callId: ToolCallId('offline-output'), signal: AbortSignal.timeout(5000), agent: host.agent }))
     expect(JSON.parse(output.text)).toMatchObject({ outputDir: started.outputDir, usdPath: join(started.outputDir, 'usd', 'asset.usd'), summary: { mass: 0.25 } })
     const missingRuntime = await host.call('nurec_evaluate', { stagePath: 'scene.usdz', referenceDir: 'refs', camera: 'cam' })
     expect(missingRuntime.isError && missingRuntime.error.message).toContain('OFFLINE_RUNTIME_UNAVAILABLE')

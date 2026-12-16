@@ -1,9 +1,24 @@
 import { Context } from "@deepseek-ai/cordis"
-import { Session, SessionId, SessionLogOffset, SESSION_FORMAT_VERSION } from "@deepseek-ai/dsh-session"
-import type { SessionEvent, SessionHeader } from "@deepseek-ai/dsh-session"
+import { checkSessionLog, SessionId, SessionLogOffset, SESSION_FORMAT_VERSION } from "@deepseek-ai/dsh-session"
+import type { SessionEvent, SessionHeader, SessionSeedEventState } from "@deepseek-ai/dsh-session"
+import { ArraySessionData, SessionDataService } from "@deepseek-ai/dsh-session-data"
+import { Session } from "@deepseek-ai/dsh-session-store"
+
+class MigrationSessionDataService extends SessionDataService {
+  constructor(ctx: Context) { super(ctx) }
+  protected override createData(): never { throw new Error("not used") }
+  override open(): never { throw new Error("not used") }
+}
+const migrationDataService = new MigrationSessionDataService(new Context())
+function createMigrationSession(header: SessionHeader): Session {
+  return Session.fromData(new ArraySessionData(checkSessionLog(header.id, header, [], SessionLogOffset(0), "detached"), migrationDataService), { mode: "create" })
+}
+function restoreMigrationSession(header: SessionHeader, events: readonly SessionEvent[], inheritedEventCount: SessionLogOffset = SessionLogOffset(0), eventState: SessionSeedEventState = "detached"): Session {
+  return Session.fromData(new ArraySessionData(checkSessionLog(header.id, header, events, inheritedEventCount, eventState), migrationDataService), { mode: "restore" })
+}
 import { freezeMessage, MessageId, ToolCallId } from "@deepseek-ai/dsh-llm"
 import type { ContentBlock } from "@deepseek-ai/dsh-llm"
-import JsonlSessionPersistence from "@deepseek-ai/dsh-session-persistence-jsonl"
+import * as JsonlSessionPersistence from "@deepseek-ai/dsh-session-persistence-jsonl"
 import { LocalAttachmentStore } from "@deepseek-ai/dsh-attachment-local"
 import type { AttachmentStore } from "@deepseek-ai/dsh-attachment"
 import { access, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises"
@@ -158,7 +173,7 @@ export async function migrateLegacy(options: MigrationOptions) {
         // 缺失时回退 Project，令 DSH WorkspaceRegistry 能在重开时按 cwd
         // 自动重建同一工作区；两者都没有才使用当前目录作为最后的历史兼容值。
         const header: SessionHeader = { version: SESSION_FORMAT_VERSION, id: SessionId(id), createdAt: Number(old.time_created ?? Date.now()), isSeeded: false, delegationDepth: 0, cwd: legacyCwd, ...(old.parent_id ? { parentSession: SessionId(ledger.sessions[old.parent_id]?.id ?? stableId(options.accountKey, options.sourceLabel, old.parent_id)) } : {}) }
-        const session = Session.create(SessionId(id), undefined, header)
+        const session = createMigrationSession(header)
         const times: number[] = []
         const append = (type: any, data: any, time: number, surface = false) => {
           ;(session.append as any)(type, clean(data), ...(surface ? [{ surfaceOp: "append" }] : []))
@@ -210,8 +225,8 @@ export async function migrateLegacy(options: MigrationOptions) {
           } else missing.push({ kind: "message", id: row.id, reason: `UNSUPPORTED_ROLE: ${info.role}` })
         }
         closeTurn(Number(old.time_updated ?? Date.now()))
-        const events = session.snapshotEvents().map((event, i) => ({ ...structuredClone(event), time: times[i]! })) as SessionEvent[]
-        Session.fromRestore(SessionId(id), events, header, SessionLogOffset(0), "detached")
+        const events = session.snapshotEvents().map((event: SessionEvent, i: number) => ({ ...structuredClone(event), time: times[i]! })) as SessionEvent[]
+        restoreMigrationSession(header, events, SessionLogOffset(0), "detached")
         let handle
         try { handle = await ctx.sessionPersistence.create(header) } catch (error) {
           // 中途崩溃可能已落盘但还没写ledger；读取并核对完整导入前缀，不重复创建。
@@ -318,7 +333,7 @@ async function repairExistingSession(
   try {
     const { events, eventState } = await handle.read()
     let workingEvents = [...events]
-    let session = Session.fromRestore(handle.id, workingEvents, handle.header, handle.inheritedEventCount, eventState)
+    let session = restoreMigrationSession(handle.header, workingEvents, handle.inheritedEventCount, eventState)
     const failures: Missing[] = []
     const repairedAttachmentIds = new Set<string>()
     const partsByMessage = new Map<string, SourcePart[]>()
@@ -355,7 +370,7 @@ async function repairExistingSession(
       // Session.fromRestore performs the same surface and JSON validation as
       // Session.append, while letting this repair omit its synthetic
       // session/end-seed marker from the durable append batch.
-      const validated = Session.fromRestore(handle.id, [...workingEvents, candidate], handle.header, handle.inheritedEventCount, eventState)
+      const validated = restoreMigrationSession(handle.header, [...workingEvents, candidate], handle.inheritedEventCount, eventState)
       const replacement = validated.snapshotEvents()[seq]!
       workingEvents = [...workingEvents, replacement]
       session = validated

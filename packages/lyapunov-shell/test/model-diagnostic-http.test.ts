@@ -25,7 +25,7 @@ async function harness(handler:(response:ServerResponse,n:number)=>void,mode:'no
  releases.push(async()=>{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()))})
  const ctx=new Context();releases.push(()=>ctx.fiber.dispose())
  await mountAgentLoopTestDependencies(ctx);await ctx.plugin(JobsLocal);await ctx.plugin(ToolJobs,{completionDelivery:'quiet'})
- await ctx.plugin(AgentLoop,{agents:[]});await ctx.plugin(Retry)
+ await ctx.plugin(AgentLoop);await ctx.plugin(Retry)
  await ctx.plugin(PiAi,{providers:{'lyapunov-plans':{api:'openai-completions',apiKeyEnv:keyName,baseURL:`http://127.0.0.1:${address.port}/v1`,compat:{supportsStore:false,supportsUsageInStreaming:true},retryPolicy:mode==='always'?{mode:'always'}:{mode:'normal',maxRetries:5,requestPhaseTimeoutMs:600,backoff:{initialDelayMs:1,maxDelayMs:1,jitterRatio:0}},models:[{id:'peiri',name:'Peiri',input:['text'],contextWindow:262144,maxTokens:64}]}}})
  const read=applyExecutionGraph(ctx,'http-fixture')
  const agent=await ctx.agentLoop.create(SessionId('model-http'),{provider:'lyapunov-plans',model:'peiri',maxTokens:32})

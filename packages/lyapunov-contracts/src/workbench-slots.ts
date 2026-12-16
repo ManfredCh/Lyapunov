@@ -35,6 +35,8 @@ export interface WorkbenchReveal {
 export interface WorkbenchSessionOwnerProps extends WorkbenchSurfaceOwnerProps {
   /** 工作台自己的中央视图 + 产物抽屉：占用者必须原样渲染（透传，不复制）。 */
   children?: ReactNode
+  /** DSH 0.2.2 `ui-renderer` 在 single 槽位会以 JSX `{undefined}` 覆盖 `ownerProps.children`，故同步经 `content` 透传。 */
+  content?: ReactNode
   /** 占用者提供的工作面当前是否在屏（据实决定是否加载目录，不猜）。 */
   exposed?: boolean
   /** 开合请求（见 WorkbenchReveal）。 */

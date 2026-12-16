@@ -179,6 +179,7 @@ import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import ConfigEditor from '@deepseek-ai/dsh-config-editor'
 import Settings from '@deepseek-ai/dsh-settings'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as NativeMcp from '@deepseek-ai/dsh-mcp-client'
 import NativeSkills from '@deepseek-ai/dsh-skill'
@@ -186,7 +187,7 @@ import {createScope} from '@deepseek-ai/dsh-scope'
 import {createServer} from 'node:http'
 import type {AddressInfo} from 'node:net'
 import { initProfile, mountRootInclude, readProfilePatches, type ProfileContext } from '@deepseek-ai/dsh-app-boot'
-import { mkdir, mkdtemp, readFile, writeFile, rm, realpath } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile, rm, realpath, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -207,6 +208,7 @@ async function preferencesFixture(input: { legacy?: string; overrides?: object[]
  const dir = join(home, 'profile'), bundle = join(dir, 'node_modules', 'test-preferences-bundle')
  initProfile(dir, ['test-preferences-bundle'])
  await mkdir(bundle, { recursive: true })
+ await symlink(resolve(import.meta.dirname, '../../../node_modules'), join(home, 'node_modules'), 'dir')
  await writeFile(join(home, 'package.json'), '{"name":"test-preferences-installation"}\n')
  await writeFile(join(bundle, 'package.json'), JSON.stringify({ name: 'test-preferences-bundle', version: '1.0.0', dsh: { bundle: { patch: 'cordis.patch.yml' } } }))
  await writeFile(join(bundle, 'cordis.patch.yml'), JSON.stringify([{ insert: [
@@ -218,7 +220,7 @@ async function preferencesFixture(input: { legacy?: string; overrides?: object[]
  await writeFile(join(dir, 'cordis.yml'), '[]\n')
  await writeFile(join(dir, 'cordis.patch.yml'), JSON.stringify(input.overrides ?? []))
  if (input.legacy !== undefined) await writeFile(join(home, 'settings.yaml'), input.legacy)
- const profile: ProfileContext = { name: 'test-preferences', startedBundles: ['test-preferences-bundle'], dir, patchPath: join(dir, 'cordis.patch.yml'), installAnchor: join(home, 'package.json'), cwd: home, home, overlays: [], telemetryDisabledEnv: undefined }
+ const profile: ProfileContext = { name: 'test-preferences', startedBundles: ['test-preferences-bundle'], dir, patchPath: join(dir, 'cordis.patch.yml'), installAnchor: join(home, 'package.json'), cwd: home, home, overlayPaths: [], telemetryDisabledEnv: undefined }
  const start = async () => {
   const ctx = new NativeContext()
   ownedContexts.push(ctx)
@@ -254,12 +256,12 @@ test('原生静态MCP新增与已有更新真实事务，旧revision与跨profil
  await new Promise<void>(r=>server.listen(0,'127.0.0.1',r))
  const url=`http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`,h=await preferencesFixture()
  h.ctx.provide('systemPrompt',{tools:()=>()=>{},section:()=>()=>{},getSectionOrder:()=>0} as never)
- await h.ctx.plugin(ToolRuntime)
+ await h.ctx.plugin(ToolRuntime); await h.ctx.plugin(NativeToolRegistry)
  await h.ctx.plugin(NativeSkills)
  const removeSkill=h.ctx.skills.register({name:'fixture-skill',description:'A native registered skill',content:'Not loaded by this test',source:'runtime',provider:'test-owned'})
  try{
   await saveExternalMcp(h.ctx,{serverName:'fixture',transport:'streamable-http',url,expectedRevision:null})
-  expect(h.ctx.tools.schemas().map(v=>v.name)).toContain('mcp__fixture__read_fixture')
+  expect(h.ctx.tools.getAll().map(v=>v.name)).toContain('mcp__fixture__read_fixture')
   const actual=await externalToolsState(h.ctx)
   expect(actual.mcp.find(v=>v.serverName==='fixture')).toMatchObject({status:'connected',tools:['mcp__fixture__read_fixture'],detail:null,currentScope:true,owner:'Native profile / 原生 profile',configLocation:h.profile.patchPath})
   expect(actual.skills).toContainEqual({name:'fixture-skill',description:'A native registered skill',provider:'test-owned',source:'runtime',path:null,modelInvocable:true,userInvocable:true,toolVisible:false,currentScope:false})
@@ -285,13 +287,13 @@ test('原生静态MCP新增与已有更新真实事务，旧revision与跨profil
   await h.ctx.plugin(NativeMcp,{transport:'streamable-http',serverName:'duplicate',url,toolCallTimeoutMs:1000,headers:{},failOnStartupError:false})
   await expect(saveExternalMcp(h.ctx,{serverName:'duplicate',transport:'streamable-http',url,expectedRevision:null})).rejects.toThrow()
   expect(await readFile(h.profile.patchPath,'utf8')).toBe(persisted)
-  expect(h.ctx.tools.schemas().map(v=>v.name)).toContain('mcp__fixture__read_fixture')
+  expect(h.ctx.tools.getAll().map(v=>v.name)).toContain('mcp__fixture__read_fixture')
   // A real native scoped MCP shadows the profile name. The agent below is
   // only a scope identity fixture, not a running model or an AgentLoop claim.
   const agent:any={},scope=createScope(h.ctx,agent);Object.assign(agent,{ctx:scope.ctx,session:{header:{cwd:h.profile.cwd}}})
   h.ctx.provide('agents',{get:()=>agent} as never)
-  const scoped=await scope.ctx.plugin(NativeMcp,{transport:'streamable-http',serverName:'fixture',url,toolCallTimeoutMs:1000,headers:{},failOnStartupError:false})
-  await NativeMcp.connectionHandleOf(scoped.ctx)!.ready
+  const host=new NativeMcp.McpClientHost(scope.ctx.isolate('mcpClientHost'))
+  await host.mount(NativeMcp.Config({transport:'streamable-http',serverName:'fixture',url,toolCallTimeoutMs:1000,headers:{},failOnStartupError:false})).ready
   const scopedRead=await externalToolsState(h.ctx,'scope-identity-fixture')
   expect(scopedRead.mcp.find(v=>v.id===row.id)).toMatchObject({status:'configured',currentScope:false,tools:[]})
   expect(scopedRead.mcp.find(v=>v.transport==='scope-owned'&&v.serverName==='fixture')).toMatchObject({status:'connected',currentScope:true,tools:['mcp__fixture__read_fixture'],owner:'Current native scope / 当前原生作用域'})
@@ -393,7 +395,7 @@ describe('插件市场只委托原生启用与真实scope读数',()=>{
  })
  test('MCP public projection保留来源和明确端口，秘密env/header/URL查询不外发；无server不伪connected',async()=>{
   const ctx=new NativeContext();ownedContexts.push(ctx)
-  ctx.provide('systemPrompt',{tools:()=>()=>{},section:()=>()=>{},getSectionOrder:()=>0} as never);await ctx.plugin(ToolRuntime)
+  ctx.provide('systemPrompt',{tools:()=>()=>{},section:()=>()=>{},getSectionOrder:()=>0} as never);await ctx.plugin(ToolRuntime);await ctx.plugin(NativeToolRegistry)
   const config={serverName:'blender',transport:'stdio',command:'/tools/mcp-for-blender',args:['--token','super-private-arg'],env:{PRIVATE_TOKEN:'secret-body',BLENDER_PORT:'9991'},headers:{Authorization:'Bearer super-secret'},url:'https://example.test/mcp?token=url-secret'}
   ctx.provide('configEditor',{entries:()=>[{id:'include:native-blender',disabled:false,options:{id:'native-blender',name:'@deepseek-ai/dsh-mcp-client',config}}]} as never)
   ctx.provide('profileContext',{patchPath:'/not-existing-profile/cordis.patch.yml'} as never)
@@ -434,13 +436,13 @@ test('自然语言原生catalog工具复用实际版本探测的软件，不开U
  const binary=join(home,'blender');await writeFile(binary,'#!/bin/sh\nprintf "Blender test-version\\n"\n',{mode:0o755})
  const old=process.env.BLENDER_EXECUTABLE;process.env.BLENDER_EXECUTABLE=binary
  const ctx=new NativeContext();ownedContexts.push(ctx)
- ctx.provide('systemPrompt',{tools:()=>()=>{},section:()=>()=>{},getSectionOrder:()=>0} as never);await ctx.plugin(ToolRuntime);await ctx.plugin(NativeJobs)
+ ctx.provide('systemPrompt',{tools:()=>()=>{},section:()=>()=>{},getSectionOrder:()=>0} as never);await ctx.plugin(ToolRuntime);await ctx.plugin(NativeToolRegistry);await ctx.plugin(NativeJobs)
  const id=SessionId('native-catalog-session'),agent={id,ctx};ctx.jobs.attachController('native-catalog-fixture');ctx.provide('agents',{get:(value:unknown)=>String(value)===String(id)?agent:undefined} as never)
  ctx.provide('connection',{fetch:{register:()=>()=>{}}} as never)
  let spawned=0;ctx.provide('subprocess',{resolveExecutable:async()=>null,spawn:()=>{spawned++;throw Error('Unexpected acquisition')}} as never)
  try{
   applyExternalToolsHost(ctx)
-  expect(ctx.tools.schemas().some(v=>v.name==='external_tool_management')).toBe(true);expect(JSON.stringify(ctx.tools.schemas().find(v=>v.name==='external_tool_management'))).toContain('unity-mcp')
+  expect(ctx.tools.getAll().some(v=>v.name==='external_tool_management')).toBe(true);expect(JSON.stringify(ctx.tools.getAll().find(v=>v.name==='external_tool_management'))).toContain('unity-mcp')
   const result=await externalToolManagement(ctx,{action:'acquire',id:'blender'},String(id)) as any
   expect(result).toMatchObject({status:'existing-software',installationComplete:true,mcpComplete:false,software:{id:'blender',installed:true,version:'Blender test-version',location:binary}})
   expect(spawned).toBe(0);expect(ctx.jobs.list(id)).toHaveLength(0)
@@ -467,7 +469,7 @@ test('已装计算机MCP通过真实原生profile事务追加桌面env，重复�
  const {associateInstalledKnownMcp}=await import('../src/external-tools-host.ts')
  const h=await preferencesFixture()
  h.ctx.provide('systemPrompt',{tools:()=>()=>{},section:()=>()=>{},getSectionOrder:()=>0} as never)
- await h.ctx.plugin(ToolRuntime)
+ await h.ctx.plugin(ToolRuntime); await h.ctx.plugin(NativeToolRegistry)
  const defaults=[{kind:'computer-use-linux' as const,command:'/missing-test-only/computer-use-linux',args:['mcp'],env:{HOME:'/real-desktop-user',DISPLAY:':7',XDG_STATE_HOME:'/real-desktop-user/.local/state'}}]
  await associateInstalledKnownMcp(h.ctx,defaults)
  const before=await readFile(h.profile.patchPath,'utf8')

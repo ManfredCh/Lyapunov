@@ -1,4 +1,4 @@
-import type {Context} from '@deepseek-ai/cordis'
+import {Context} from '@deepseek-ai/cordis'
 import type {Agent} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-user-questions'
 import {credentialKey} from '@deepseek-ai/dsh-credentials'
@@ -50,8 +50,9 @@ export function generationAuthorizer(ctx:Context,agent:Agent|undefined,allowProm
   if(prior?.kind==='grant'&&(prior.payload as any)?.fingerprint===fingerprint&&(prior.payload as any)?.decision==='submit')return
   if(!allowPrompt)throw new Error('GENERATION_CONFIRMATION_CHANGED: 报价或请求已变更，请重新在前台确认，后台未提交')
   if(!agent||!questions)throw new Error('GENERATION_USER_QUESTIONS_UNAVAILABLE: 需要原生用户问题交互，尚未提交')
-  let pending=pendingByHost.get(ctx.root)
-  if(!pending){pending=new Map();pendingByHost.set(ctx.root,pending)}
+  const hostRoot=ctx[Context.root]??ctx
+  let pending=pendingByHost.get(hostRoot)
+  if(!pending){pending=new Map();pendingByHost.set(hostRoot,pending)}
   const active=pending.get(key)
   if(active){if(active.fingerprint!==fingerprint)throw new Error('GENERATION_REQUEST_ID_CONFLICT: 同一requestId已有不同请求等待确认');await waitForPending(active.promise,signal);return}
   const task=(async()=>{

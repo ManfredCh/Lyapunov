@@ -1,3 +1,5 @@
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 import {expect,test} from 'bun:test'
 import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises'
 import {join} from 'node:path'
@@ -58,9 +60,9 @@ test('机器人库新增状态按当前语言投影，未知技术值和原始�
 })
 
 test('坏可选供给不拒绝原Scene命令；同owner刷新单次重试，修复后登记并重开去重',async()=>{
- const {Context}=await import('@deepseek-ai/cordis'),{default:SystemPrompt}=await import('@deepseek-ai/dsh-system-prompt'),{default:Tools}=await import('@deepseek-ai/dsh-tools'),{default:Sessions,SessionId}=await import('@deepseek-ai/dsh-session'),{default:Commands}=await import('@deepseek-ai/dsh-commands'),scenePlugin=await import('../../scene-kit/src/plugin.ts')
+ const {Context}=await import('@deepseek-ai/cordis'),{default:SystemPrompt}=await import('@deepseek-ai/dsh-system-prompt'),{default:Tools}=await import('@deepseek-ai/dsh-tools'),{SessionId}=await import('@deepseek-ai/dsh-session'),{default:Commands}=await import('@deepseek-ai/dsh-commands'),scenePlugin=await import('../../scene-kit/src/plugin.ts')
  const root=await mkdtemp(join(tmpdir(),'optional-default-scene-')),product=join(root,'product'),dataRoot=join(root,'data'),sessionKey='optional-default-fixture',signal=new AbortController().signal
- const mount=async()=>{const ctx=new Context();await ctx.plugin(SystemPrompt);await ctx.plugin(Tools);await ctx.plugin(Sessions);await ctx.plugin(Commands);await ctx.plugin(scenePlugin,{dataRoot,productRoot:product});return ctx}
+ const mount=async()=>{const ctx=new Context();mountTestSessions(ctx); await ctx.plugin(SystemPrompt);await ctx.plugin(Tools); await ctx.plugin(NativeToolRegistry);await mountTestSessions(ctx);await ctx.plugin(Commands);await ctx.plugin(scenePlugin,{dataRoot,productRoot:product});return ctx}
  try{
   await mkdir(join(product,'packs/franka_panda/asset'),{recursive:true})
   const registry=JSON.parse(await readFile(new URL('../../../packs/registry.json',import.meta.url),'utf8')),roster=JSON.parse(await readFile(new URL('../../../packs/t0-roster.json',import.meta.url),'utf8'))
@@ -70,7 +72,7 @@ test('坏可选供给不拒绝原Scene命令；同owner刷新单次重试，修�
   const path=join(product,'packs/franka_panda/asset/robot.xml');await writeFile(path,'<mujoco><worldbody><body><joint name="axis"/><geom type="sphere" size="0.1" mass="1"/></body></worldbody></mujoco>')
   const identity=await hashFile(path)
   await writeFile(join(product,'packs/default-t0-supply.json'),JSON.stringify({models:[{packId:'franka_panda',modelEntry:'asset/robot.xml',license:'MIT',bytes:identity.bytes,files:[{path:'robot.xml',bytes:identity.bytes,sha256:identity.sha256}]}]}))
-  const ctx=await mount(),session=ctx.sessions.create(SessionId(sessionKey),{meta:{cwd:root}}),agent={id:session.id,session} as import('@deepseek-ai/dsh-agent').Agent,operations=ctx.scene.forSession(sessionKey)
+  const ctx=await mount(),session=createTestSession(ctx, SessionId(sessionKey),{meta:{cwd:root}}),agent={id:session.id,session} as import('@deepseek-ai/dsh-agent').Agent,operations=ctx.scene.forSession(sessionKey)
   await operations.create({sceneId:'existing-scene'})
   const blocked=await ctx.scene.initializeDefaults!(sessionKey)
   expect(blocked).toMatchObject({status:'BLOCKED',code:'DEFAULT_ROBOT_LIBRARY_BLOCKED',registered:[]});expect(blocked.blocked[0]?.detail).toBeTruthy()

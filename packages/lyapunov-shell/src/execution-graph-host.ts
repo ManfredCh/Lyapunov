@@ -1,10 +1,11 @@
 /** Shell在原生hook上的观察、只读恢复与有界交接；工具内容及取消均留给原owner。 */
 import type {Context} from '@deepseek-ai/cordis'
 import type {Agent,AssistantStreamFrame} from '@deepseek-ai/dsh-agent'
+import type {} from '@deepseek-ai/dsh-tool-registry-ptc'
 import type {} from '@deepseek-ai/dsh-goal'
 import type {} from '@deepseek-ai/dsh-llm-retry'
 import {createUserMessage,type ContentBlock} from '@deepseek-ai/dsh-llm'
-import {SessionId,type Session} from '@deepseek-ai/dsh-session'
+import {SessionId,type Session,type SessionEventMap} from '@deepseek-ai/dsh-session'
 import type {ToolExecution,ToolExecutionResult} from '@deepseek-ai/dsh-tools'
 import {defineTool} from '@deepseek-ai/dsh-tools'
 import {z} from 'zod'
@@ -19,7 +20,11 @@ declare module '@deepseek-ai/dsh-llm' {
 }
 
 const object=(value:unknown):Record<string,unknown>=>value!==null&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{}
-export interface GraphConfig {recoveryBudget?:number;maxNodes?:number}
+export interface GraphConfig {
+ recoveryBudget?:number
+ maxNodes?:number
+ appendSessionRecord?:<K extends keyof SessionEventMap & `lyapunov/${string}`>(session:Session,type:K,data:SessionEventMap[K])=>void
+}
 export interface ModelProgress {attemptId:string;turn:number;step:number;phase:'request'|'stream'|'retry-wait'|'terminal'|'abandoned';phaseStartedAt:number;startedAt:number;lastProgressAt:number;chunks:number;textChars:number;argumentChars:number;partialTools:string[];finishCode:string|null;phaseFailureCode:string|null;usagePresent:boolean;retry:number;maxRetries:number|null;upstreamStatus:number|null;requestId:string|null;diagnostic:PublicDiagnostic|null}
 
 /** 单次副作用观察从最终结果派生；不改变原ContentBlock或读Job输出。 */
@@ -56,6 +61,7 @@ function nativeStatusObservation(exec:Readonly<ToolExecution>,result:Readonly<To
 
 /** @param ctx - 已装配原生Session/Loop/Tools的Shell。 @param hostInstanceId - 本Shell Host代次。 @param config - 部署恢复预算及图裁剪。 @returns 同owner的只读诊断读取函数。 */
 export function applyExecutionGraph(ctx:Context,hostInstanceId:string,config:GraphConfig={}){
+ const appendRecord:NonNullable<GraphConfig['appendSessionRecord']>=config.appendSessionRecord??((session,type,data)=>{session.append(type as Extract<keyof SessionEventMap,`lyapunov/${string}`>,data,{ignorable:true})})
  const budget=config.recoveryBudget??3,maxNodes=config.maxNodes??400
  if(!Number.isSafeInteger(budget)||budget<1||!Number.isSafeInteger(maxNodes)||maxNodes<10||maxNodes>5000)throw Error('INVALID_GRAPH_CONFIGURATION')
  const registry=ctx.get('sessionProjections')
@@ -66,12 +72,21 @@ export function applyExecutionGraph(ctx:Context,hostInstanceId:string,config:Gra
  const diagnosticSchema=z.object({code:z.string(),stage:z.string().nullable(),fieldPath:z.string().nullable(),retryable:z.boolean().nullable(),effect:z.enum(['none','committed','released','reserved','charged','unknown']),requestId:z.string().nullable(),upstreamHttpStatus:z.number().int().min(100).max(599).optional(),upstreamFailureCode:z.string().max(128).optional()}).strict().nullable()
  const requestSchema=z.object({turn:z.number(),step:z.number(),provider:z.string(),model:z.string(),messageCount:z.number(),imageCount:z.number(),toolCount:z.number(),toolsBytes:z.number(),toolsHash:z.string().length(64),contexts:z.array(contextSchema),basis:z.literal('harness-before-adapter')}).strict()
  const schema=z.object({version:z.literal(1),sessionId:z.string(),asOfSeq:z.number(),turn:z.number(),step:z.number(),omittedNodes:z.number(),nodes:z.array(z.object({id:z.string(),parent:z.string().nullable(),kind:z.string(),label:z.string(),seq:z.number(),at:z.number(),status:z.enum(['running','success','failed','cancelled','unknown','waiting']),code:z.string().nullable(),images:z.number(),facts:factsSchema,diagnostic:diagnosticSchema}).strict()).max(maxNodes),jobs:z.array(jobSchema).max(128),request:requestSchema.nullable(),recovery:z.object({userSeq:z.number(),stagnant:z.number(),waitingQueries:z.number(),factsHash:z.string(),factsSeen:z.array(z.string().length(64)).max(128).optional(),goalBest:z.record(z.string().length(64),z.number().finite()).optional(),goalError:z.number().nullable(),lastCode:z.string().nullable(),handoffSeq:z.number().nullable(),unknown:z.array(z.object({callId:z.string(),argumentsHash:z.string(),name:z.string(),seq:z.number()}).strict()).max(128)}).strict()}).strict()
- ctx.effect(()=>registry.register({key:'lyapunovGraph',stateVersion:5,stateSchema:schema,init:header=>emptyExecutionGraph(header),apply:(state,event,checkout)=>{
+ type ExecutionGraphState=ReturnType<typeof emptyExecutionGraph>
+ let handle:{stateOf:(session:Session)=>ExecutionGraphState;dispose:()=>Promise<void>|void}|undefined
+ let disposed=false
+ ctx.effect(()=>()=>{disposed=true;const current=handle;handle=undefined;void current?.dispose()},'执行图投影清理')
+ void registry.register({key:'lyapunovGraph',stateVersion:5,stateSchema:schema,init:header=>emptyExecutionGraph(header),apply:(state:ExecutionGraphState,event,checkout)=>{
   if(event.type==='session/history-checkout'&&checkout)return rebuildExecutionGraph({id:SessionId(state.sessionId)},checkout,maxNodes)
   return foldExecutionGraph(state,event,maxNodes)
- }}),'执行图投影注册')
+ }}).then(registered=>{
+  if(disposed){void registered.dispose();return}
+  handle=registered
+ },error=>{
+  if(!disposed)ctx.logger.warn('执行图投影注册失败',error)
+ })
  const modelProgress=new WeakMap<Agent,ModelProgress>()
- const graphOf=(session:Session)=>{const value=registry.stateOf(session,'lyapunovGraph');if(!value)throw Error('GRAPH_PROJECTION_REQUIRED');return value}
+ const graphOf=(session:Session):ExecutionGraphState=>{const value=handle?.stateOf(session)??(registry.stateOf(session,'lyapunovGraph') as ExecutionGraphState|undefined);if(!value)throw Error('GRAPH_PROJECTION_REQUIRED');return value}
  const snapshot=(agent:Agent)=>{
   const graph=graphOf(agent.session),progress=modelProgress.get(agent),currentJobs=ctx.jobs.list(agent.id)
   return {graph,hostInstanceId,jobs:reconcileJobs(graph.jobs,currentJobs),model:progress?{...progress,noProgressWaitMs:Math.max(0,Date.now()-progress.lastProgressAt),basis:'native-stream' as const}:null,
@@ -81,7 +96,7 @@ export function applyExecutionGraph(ctx:Context,hostInstanceId:string,config:Gra
   const graph=graphOf(agent.session)
   if(graph.recovery.handoffSeq!==null)return
   const code=waiting?'ASYNC_WAIT_PENDING':'RECOVERY_NO_PROGRESS'
-  agent.session.append('lyapunov/recovery-handoff',{turn,step,code,stagnant:graph.recovery.stagnant,waiting},{ignorable:true})
+  appendRecord(agent.session,'lyapunov/recovery-handoff',{turn,step,code,stagnant:graph.recovery.stagnant,waiting})
   agent.session.append('user/message',createUserMessage({content:[{type:'text',text:waiting?'The Job is still running. Repeated polling has stopped. Read the terminal result using the original Job identity; do not resubmit an operation with unconfirmed effects.':`Automatic recovery stopped (${graph.recovery.lastCode??'NO_NEW_FACTS'}). Read the current state from the original resource, world, or Job owner, then continue from new facts within the existing authorization.`}],source:{kind:'lyapunov-recovery',form:'notice',summary:waiting?'Job waiting':'Recovery handoff'}}),{surfaceOp:'append'})
   // disarm只撤自动续轮，不改变Goal phase或伪造完成；工具/Jobs/Sim各自清理。
   ctx.get('goals')?.disarm(agent)
@@ -112,11 +127,11 @@ export function applyExecutionGraph(ctx:Context,hostInstanceId:string,config:Gra
   if(!exec.agent)return
   const value=exec.name==='execution_status'?nativeStatusObservation(exec,result,ctx,graphOf(exec.agent.session)):toolObservation(exec,result,hostInstanceId,ctx)
   if(!value)return
-  exec.agent.session.append('lyapunov/tool-observation',value,{ignorable:true})
+  appendRecord(exec.agent.session,'lyapunov/tool-observation',value)
  })
  ctx.on('llm/stream',async function*(request,next){
   const agent=request.sessionId?ctx.agents.get(SessionId(String(request.sessionId))):undefined
-  if(agent){const graph=graphOf(agent.session);agent.session.append('lyapunov/request-diagnostics',requestDiagnostics(request,graph.turn,graph.step),{ignorable:true})}
+  if(agent){const graph=graphOf(agent.session);appendRecord(agent.session,'lyapunov/request-diagnostics',requestDiagnostics(request,graph.turn,graph.step))}
   yield* next()
  })
  ctx.on('agent/assistant-stream',({agent,frame})=>{

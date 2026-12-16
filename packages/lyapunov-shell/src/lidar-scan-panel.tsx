@@ -204,7 +204,7 @@ export function LidarScanPanel({api,scene,world,identity,ready,cameraName,camera
  /** 立刻采一帧 RGB-D；返回 undefined 表示本次作废。明确 LiDAR-only 时不传入口。 */
  captureCamera?:()=>Promise<CameraCaptureRef|undefined>
  /** V8-21：画布内自有浮层宿主；缺省时退化到面板内隐藏的同一份结构（SSR/测试），不做第二套数据。 */
- compareOverlayHost?:RefObject<HTMLElement>
+ compareOverlayHost?:RefObject<HTMLElement | null>
 }){
  const [channels,setChannels]=useState('16'),[samples,setSamples]=useState('360'),[rangeM,setRangeM]=useState('20'),[vertical,setVertical]=useState('-15 15')
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[result,setResult]=useState<any>()

@@ -44,8 +44,9 @@ Lyapunov 基于 [DSH](https://github.com/deepseek-ai/deepseek-harness) 的“万
 
 ## 版本通道
 
-- **Linux x64 / Windows WSL2 当前发行版为 [0.2.5](docs/releases/0.2.5.md)。** 工作台使用原生场景、文件与终端标签，碰撞显示沿用物理引擎拓扑。
-- **macOS Apple Silicon** 的当前版本见[官网安装页](https://vorynel.com/lyapunov/)。
+- **[Lyapunov 0.3.0](docs/releases/0.3.0.md)**（源码与官方 DSH 插件大版本）：升级底座至官方 DSH `0.3.0-rc.2`，推出可安装到未修改官方 DSH 的 [`@lyapunov/dsh-plugin`](distribution/dsh-plugin/README.md) 插件包，并接入内置原生 Computer Use。
+- **[Lyapunov 0.2.7](docs/releases/0.2.7.md)**：机器人配对评测、腕相机纠偏与可选 SOMA 动作补间。
+- **Linux x64 / Windows WSL2 历史安装包说明见 [0.2.5](docs/releases/0.2.5.md) 与[官网安装页](https://vorynel.com/lyapunov/)。**
 - **上一版 [0.2.3](docs/releases/0.2.3.md)** 首次提供 Apple Silicon 包，完善人群、退出恢复及平台兼容。
 - **[0.2.2](docs/releases/0.2.2.md)** 保留人物与人群、USD 与 SimReady 一等资产及 NVIDIA 渲染的历史发行。
   - **人物与人群：**随包 12 个 Rocketbox 真人角色，默认创建 20 人、四种外观混合；支持路线、遇障停步和固定平面自动绕障。

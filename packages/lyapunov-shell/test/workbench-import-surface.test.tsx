@@ -48,7 +48,7 @@ test("漫游帮助写明Q下降/E上升及Shift倍率，视角中心与模型平
 
 
 test("原Workbench同Scene重建与旧promise隔离；右键当帧批注跨布局仍建marker并保存",async()=>{
- const {createRequire}=await import('node:module'),req=createRequire(new URL('../../../.upstream/deepseek-harness-0.2.0-rc.2/package.json',import.meta.url)),{JSDOM}=req('jsdom')
+ const {createRequire}=await import('node:module'),req=createRequire(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json',import.meta.url)),{JSDOM}=req('jsdom')
  const dom=new JSDOM('<div id="root"></div>',{url:'http://fixture.invalid',pretendToBeVisual:true}),saved=new Map<string,PropertyDescriptor|undefined>()
  for(const key of ['window','document','HTMLElement','Node','navigator','localStorage','sessionStorage','requestAnimationFrame','cancelAnimationFrame','IS_REACT_ACT_ENVIRONMENT']){saved.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{configurable:true,value:key==='IS_REACT_ACT_ENVIRONMENT'?true:typeof dom.window[key]==='function'&&key.includes('AnimationFrame')?dom.window[key].bind(dom.window):dom.window[key]})}
  saved.set('ResizeObserver',Object.getOwnPropertyDescriptor(globalThis,'ResizeObserver'));Object.defineProperty(globalThis,'ResizeObserver',{configurable:true,value:class{observe(){}disconnect(){}}})
@@ -93,7 +93,7 @@ test("原Workbench同Scene重建与旧promise隔离；右键当帧批注跨布�
 },10000)
 
 test("原环境/材质/面积灯面板提交真实补丁；空数值不写0，重置恢复源引用",async()=>{
- const {createRequire}=await import('node:module'),req=createRequire(new URL('../../../.upstream/deepseek-harness-0.2.0-rc.2/package.json',import.meta.url)),{JSDOM}=req('jsdom')
+ const {createRequire}=await import('node:module'),req=createRequire(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json',import.meta.url)),{JSDOM}=req('jsdom')
  const dom=new JSDOM('<div id="controls"></div>',{url:'http://fixture.invalid',pretendToBeVisual:true}),saved=new Map<string,PropertyDescriptor|undefined>()
  for(const key of ['window','document','HTMLElement','Node','navigator','IS_REACT_ACT_ENVIRONMENT']){saved.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{configurable:true,value:key==='IS_REACT_ACT_ENVIRONMENT'?true:dom.window[key]})}
  dom.window.HTMLElement.prototype.attachEvent=()=>{};dom.window.HTMLElement.prototype.detachEvent=()=>{}
@@ -162,10 +162,10 @@ test("原环境/材质/面积灯面板提交真实补丁；空数值不写0，�
 
 // 真实SDK jsdom + 原素材库/放置条，继续使用已发布放置基准开关，不是原生窗口点击验收。
 test('原生USD素材库真实DOM按源原点进入scene_mount，明确选择底面对齐与取消仍走原放置条',async()=>{
- const sdkRequire=createRequire(new URL('../../../.upstream/deepseek-harness-0.2.0-rc.2/package.json',import.meta.url)),{JSDOM}=sdkRequire('jsdom')
+ const sdkRequire=createRequire(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json',import.meta.url)),{JSDOM}=sdkRequire('jsdom')
  const dom=new JSDOM('<div id="native-placement"></div>',{url:'http://fixture.invalid'}),previous=new Map<string,PropertyDescriptor|undefined>()
  for(const key of ['window','document','navigator','HTMLElement','Event','MouseEvent','Node','IS_REACT_ACT_ENVIRONMENT']){previous.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value:key==='IS_REACT_ACT_ENVIRONMENT'?true:dom.window[key],configurable:true,writable:true})}
- const React=await import('react'),{createRoot}=await import('react-dom/client'),{Simulate}=await import('react-dom/test-utils'),root=createRoot(document.getElementById('native-placement')!)
+ const React=await import('react'),{createRoot}=await import('react-dom/client'),{Simulate}=await import('../../lyapunov-contracts/src/test-dom.ts'),root=createRoot(document.getElementById('native-placement')!)
  const asset:AssetRecord={name:'Water',folder:'',tags:[],ref:{resourceId:'water',version:1,original:{uri:'file:///water.usda',mimeType:'model/vnd.usd'}},parsed:{kind:'source'}}
  const commands:unknown[]=[],noop=()=>{}
  function Harness(){
@@ -219,7 +219,7 @@ test("放置预览 A 慢/B 快：旧回调只清自己的 token，B 的 ghost �
 
 test("放置确认单飞：双击 Place 只提交一次 scene_mount，确认中禁用；取消零写由原放置条用例保留", async () => {
   const {createRequire} = await import('node:module')
-  const req = createRequire(new URL('../../../.upstream/deepseek-harness-0.2.0-rc.2/package.json', import.meta.url))
+  const req = createRequire(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json', import.meta.url))
   const {JSDOM} = req('jsdom') as {JSDOM: new (html: string, options?: {url?: string; pretendToBeVisual?: boolean}) => {window: Window & typeof globalThis}}
   const dom = new JSDOM('<div id="root"></div>', {url: 'http://fixture.invalid', pretendToBeVisual: true})
   const saved = new Map<string, PropertyDescriptor | undefined>()

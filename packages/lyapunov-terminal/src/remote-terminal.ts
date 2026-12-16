@@ -277,7 +277,7 @@ export async function runRemoteTerminal(options: TerminalRemoteOptions & { start
   tasks.push((async () => { for await (const item of control) {
     const frame = item.value
     if (frame.type === 'baseline') { item.accept(); for (const [sessionId, projection] of Object.entries(frame.value.projections)) { const view = views.get(SessionId(sessionId)); if (view) view.projections = { ...projection.values } } }
-    else if (frame.type === 'projection') { const view = views.get(frame.sessionId); if (view) view.projections[frame.key] = frame.value }
+    else if (frame.type === 'projection') { const view = views.get(frame.sessionId); if (view) for (const change of frame.changes) view.projections[change.key] = change.val }
   } })().catch(reason => { if (!closing) error(reason) }))
   const removeApproval = remote.$on('approval/request', (request, next) => {
     const sessionId = request.agent ? linked.sessionIdOf(request.agent) : undefined
@@ -325,7 +325,7 @@ export async function runRemoteTerminal(options: TerminalRemoteOptions & { start
   const chooseModel = async (sessionId: SessionId, startup: TerminalStartupConfig, fresh: boolean, signal = lifetime.signal) => {
     signal.throwIfAborted()
     if (!fresh && !startup.provider && !startup.model && !startup.reasoningEffort) return
-    const catalog = value(await remote.session.modelCatalog()), existing = views.get(sessionId)?.projections.modelSelection as { next?: { provider: string; model: string } } | undefined
+    const catalog = value(await remote.models.catalog()), existing = views.get(sessionId)?.projections.modelSelection as { next?: { provider: string; model: string } } | undefined
     const route = startup.provider && startup.model ? { provider: startup.provider, model: startup.model } : existing?.next ?? catalog.default
     if(!route)throw new Error("MODEL_NOT_CONFIGURED: 当前工作台未配置模型，终端手动命令仍可用")
     signal.throwIfAborted()
@@ -400,7 +400,7 @@ export async function runRemoteTerminal(options: TerminalRemoteOptions & { start
       return
     }
     if (text === ':commands') { line(value(await remote.commands.list(sessionId)).map(row => '/' + row.name + ' ' + row.description).join('\n')); return }
-    if (text === ':models') { line(JSON.stringify(value(await remote.session.modelCatalog()), null, 2)); return }
+    if (text === ':models') { line(JSON.stringify(value(await remote.models.catalog()), null, 2)); return }
     if (text.startsWith(':model ')) { const [, provider, model, reasoningEffort] = text.split(/\s+/); if (!provider || !model) throw new Error(':model <provider> <model> [effort]'); await chooseModel(sessionId, { provider, model, reasoningEffort }, false, signal); line('[模型选择已更新]'); return }
     if (text === ':status') { const row = value(await remote.session.list({}, signal)).items.find(row => row.sessionId === sessionId); line(JSON.stringify({ sessionId, status: row?.running ? 'running' : 'idle', seq: views.get(sessionId)?.cursor, modelSelection: views.get(sessionId)?.projections.modelSelection, remote: linked.origin })); return }
     if (text.startsWith(':rename ')) { line(JSON.stringify(value(await remote.session.rename({ sessionId, title: text.slice(8) })))); return }

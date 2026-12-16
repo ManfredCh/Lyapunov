@@ -447,12 +447,12 @@ async function mcpAssemblyChecks(checks: Check[]): Promise<void> {
     const extras = await import("../../packages/lyapunov-mcp-extras/src/plugin.ts")
 
     const ctx = new Context()
-    new SystemPrompt(ctx, { includeHarnessIdentity: false, includeRuntimeContext: false })
+    new SystemPrompt(ctx, SystemPrompt.Config({}))
     new ToolRuntime(ctx)
     new CommandRuntime(ctx)
     extras.apply(ctx)
 
-    const schemas = ctx.tools.schemas()
+    const schemas = ctx.tools.getAll()
     const names = schemas.map(schema => schema.name).sort()
     const expected = [
       "get_mcp_prompt", "list_mcp_prompts", "list_mcp_resource_templates", "list_mcp_resources",

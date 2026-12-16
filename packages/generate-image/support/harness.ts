@@ -11,6 +11,7 @@ import CredentialsLocal from "@deepseek-ai/dsh-credentials-local"
 import UserQuestions from "@deepseek-ai/dsh-user-questions"
 import { SessionId } from "@deepseek-ai/dsh-session"
 import { ToolCallId } from "@deepseek-ai/dsh-llm"
+import { executeToolCall } from "../../lyapunov-contracts/src/tool-input.ts"
 import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from "@deepseek-ai/dsh-agent-loop-testkit"
 import type { Agent } from "@deepseek-ai/dsh-agent"
 import { mkdtemp, rm } from "node:fs/promises"
@@ -139,13 +140,12 @@ export async function createHarness(options: HarnessOptions): Promise<Harness> {
     } as never,
     undefined as never,
   )
-  const tools = ctx.get("tools") as { execute(input: unknown): Promise<ToolCall> }
   const loop = await mountAgentLoopTestHarness(ctx)
   let sequence = 0
   const createAgent = async (id: string, cwd?: string): Promise<Agent> => await loop.create(SessionId(id), {}, cwd === undefined ? {} : { cwd })
   const agent = await createAgent("generate-image-test", options.cwd)
   const run = async (caller: Agent, args: Record<string, unknown>, signal?: AbortSignal): Promise<ToolCall> =>
-    await tools.execute({ signal: signal ?? new AbortController().signal, callId: ToolCallId(`image-test-${++sequence}`), name: "generate_image", agent: caller, arguments: args })
+    await executeToolCall(ctx, { signal: signal ?? new AbortController().signal, callId: ToolCallId(`image-test-${++sequence}`), name: "generate_image", agent: caller, arguments: args }) as unknown as ToolCall
   const inbox = (target: Agent) => (target as unknown as { inbox: { nextStep: InboxMessage[]; nextTurn: InboxMessage[] } }).inbox
   return {
     ctx,

@@ -124,7 +124,7 @@ export function rebuildExecutionGraph(header:Pick<SessionHeader,'id'>,events:rea
 /** 折叠原生提交事件；同seq幂等，history checkout由调用者给准确前缀重建。 */
 export function foldExecutionGraph(state:ExecutionGraph,event:SessionEvent,maxNodes=400):ExecutionGraph{
  if(event.seq<=state.asOfSeq)return state
- const data=object(event.data),at=event.time,seq=Number(event.seq),type=String(event.type)
+ const data=object(event.data),at=event.time,seq=Number(event.seq),type=String(event.type).replace(/^plugin:/,'')
  let next={...state,asOfSeq:seq},node:GraphNode|undefined
  const add=(id:string,parent:string|null,kind:string,label:string,status:GraphNode['status']='success',code:string|null=null,facts:Record<string,PublicFact>={},images=0,diagnostic:PublicDiagnostic|null=null)=>{node={id,parent,kind,label,seq,at,status,code,facts,images,diagnostic}}
  const stepId=`step:${data.turn??next.turn}:${data.step??next.step}`
@@ -139,7 +139,7 @@ export function foldExecutionGraph(state:ExecutionGraph,event:SessionEvent,maxNo
   const text=content.flatMap(part=>part.type==='text'?[part.text]:[]).join('\n'),timeout=text.match(/\[timed out after (\d+)ms\]/),signal=text.match(/\[killed by signal: (SIG[A-Z0-9]+)\]/),exit=text.match(/\[exit code: (-?\d+)\]/)
   const processFacts={...prior?.facts,...timeout?{timedOut:true,timeoutMs:Number(timeout[1])}:{},...signal?{killedSignal:signal[1]}:{},...exit?{exitCode:Number(exit[1])}:{}}
   add(id,prior?.parent??stepId,'tool',prior?.label??'tool',timeout||signal?'unknown':message.isError===true||exit&&Number(exit[1])!==0?'failed':'success',timeout?'PROCESS_TIMEOUT':code,processFacts,imageFacts(content).length,prior?.diagnostic??null)
-  const legacyJob=content.flatMap(part=>part.type==='text'?[part.text]:[]).map(text=>text.match(/^started background job ([A-Za-z]+-\d+)$/)?.[1]).find(Boolean)
+  const legacyJob=content.flatMap(part=>part.type==='text'?[part.text]:[]).map(text=>text.match(/^started background job ([A-Za-z0-9][A-Za-z0-9_-]*)$/)?.[1]).find(Boolean)
   if(legacyJob&&!next.jobs.some(job=>job.callId===callId))next.jobs=[...next.jobs,{jobId:legacyJob,registryId:null,hostInstanceId:null,startedAt:null,callId,callSeq:prior?.seq??null,seq,status:'unknown'}].slice(-128)
   if((code==='TOOL_OUTCOME_UNKNOWN'||(prior?.label==='bash'&&(timeout||signal)))&&prior?.facts.argumentsHash)next.recovery={...next.recovery,unknown:[...next.recovery.unknown.filter(row=>row.callId!==callId),{callId,argumentsHash:String(prior.facts.argumentsHash),name:prior.label,seq}].slice(-128)}
  }

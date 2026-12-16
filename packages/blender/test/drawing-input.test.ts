@@ -14,6 +14,7 @@
  *   LYAPUNOV_CAD_PYTHON=<venv>/bin/python LYAPUNOV_TEST_DWG2DXF=<libredwg>/bin/dwg2dxf \
  *     node --test packages/blender/test/drawing-input.test.ts
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { after, before, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -84,7 +85,7 @@ async function callTool(
   scope?: { cwd: string },
   signal?: AbortSignal,
 ): Promise<ToolExecutionResult> {
-  return await ctx.tools.execute({
+  return await executeToolCall(ctx, {
     callId: ToolCallId(`drawing-test:${name}:${String(args.path)}:${scope?.cwd ?? ''}`),
     name,
     arguments: args,

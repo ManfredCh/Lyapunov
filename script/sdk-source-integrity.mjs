@@ -3,11 +3,11 @@ import {createHash} from 'node:crypto'
 import {join,relative} from 'node:path'
 import {spawnSync} from 'node:child_process'
 
-/** 自有fork的完整已验证快照；官方RC2祖先另由版本锁保留。 */
-export const SDK_BASE_COMMIT='54312dc5a8c4a63b60b3b92f51109f7bd1c1e852'
+/** 官方 dsh-v0.3.0-rc.2 固定基线提交；产品差异由签名补丁完整重放。 */
+export const SDK_BASE_COMMIT='3c8592f5417a5cb74e52832ac656260f3a3b58ee'
 export const LEGACY_SDK_BASE_COMMIT='7c3f05885033aa3aed74904d59a94692d12a47f7'
-export const RC2_PRODUCT_PATCH='script/patches/dsh-v0.2.0-rc.2-product.patch'
-export const RC2_INTEGRITY_MANIFEST='script/sdk-source-integrity-rc2.json'
+export const RC2_PRODUCT_PATCH='script/patches/dsh-v0.3.0-rc.2-product.patch'
+export const RC2_INTEGRITY_MANIFEST='script/sdk-source-integrity-0.3.0-rc.2.json'
 /** 只选择当前RC2或明确旧基线；没有版本匹配的签名时拒绝，不回退旧registry。 */
 export function sdkIntegrityRecord(root,baseCommit){
   const lock=JSON.parse(readFileSync(join(root,'UPSTREAM_LOCK.json'),'utf8'))

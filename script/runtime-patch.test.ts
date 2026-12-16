@@ -9,13 +9,13 @@ import { pathToFileURL } from "node:url"
 import { createRequire } from "node:module"
 import { Context } from "@deepseek-ai/cordis"
 import Web from "@deepseek-ai/dsh-web"
-import {applyEntryPatches,entryListSchema,type PatchOptions} from "@deepseek-ai/cordis-plugin-include"
+import {applyEntryPatches,parseEntryYaml,type PatchOptions} from "@deepseek-ai/cordis-plugin-include"
 import {interpolate,type EntryOptions} from "@deepseek-ai/cordis-plugin-loader"
 import { Config as PiAiSchema, type Options as PiAiOptions } from '@deepseek-ai/dsh-llm-pi-ai'
 import { formalModelRows } from "../packages/lyapunov-product-bundle/src/account/formal.ts"
 import { runtimePaths } from "../packages/lyapunov-product-bundle/src/runtime-paths.ts"
 import { backendEnvironment } from "./profile.ts"
-import { PRODUCT_LINK_SWITCH_AUDIT, INSTALLATION_MIRROR_AUDIT, censusModuleLinkScope, isaacRuntimeOptions, linkProductBundleSlot, migrateLegacyProfileAndReport, productLinkSwitchNotice, reconcileAndReportInstallationMirror, reconcileAndReportProductLinks, runtimePatch, runtimePluginInsert, publicChooserHome, hostDesktopAvailable } from "./runtime-patch.ts"
+import { PRODUCT_LINK_SWITCH_AUDIT, INSTALLATION_MIRROR_AUDIT, censusModuleLinkScope, isaacRuntimeOptions, linkProductBundleSlot, migrateLegacyProfileAndReport, productLinkSwitchNotice, reconcileAndReportInstallationMirror, reconcileAndReportProductLinks, runtimePatch, runtimePluginInsert, publicChooserHome, hostDesktopAvailable, usesNativeBuiltInComputerUse } from "./runtime-patch.ts"
 
 test('Gauntlet 仿真扰动只在显式开发装配启用', () => {
   const base = { surface: 'web', sceneRoot: '/tmp/gauntlet-dev-fixture', engine: 'mujoco' as const }
@@ -187,10 +187,9 @@ test("formal/local/guest消费旧Peiri Profile后清默认搜索，模型与客�
       expect(text).not.toContain("legacy-server-fetch")
       expect(text).not.toContain("- id: web-fetch-http\n  disabled: true");expect(text).not.toContain("DEEPSEEK_API_KEY")
       // 真实Include替换config语义＋Loader !!js求值；不能只看YAML文字就称清掉SDK默认选路。
-      const yaml=createRequire(import.meta.resolve('@deepseek-ai/cordis-plugin-include'))('js-yaml') as {load(text:string,options:{schema:unknown}):unknown}
-      const patches=yaml.load(text,{schema:entryListSchema}) as PatchOptions[],relevant=patches.filter(row=>row.id==='web'||row.id==='web-search-deepseek')
+      const patches=parseEntryYaml(text) as PatchOptions[],relevant=patches.filter(row=>row.id==='web'||row.id==='web-search-deepseek')
       for(const legacySearch of ['deepseek-official','peiri']){
-        const effective=applyEntryPatches([{id:'web',config:{searchProvider:legacySearch,fetchProvider:'legacy-server-fetch'}},{id:'web-search-deepseek'}] as EntryOptions[],relevant,()=>{throw Error('相关配置必须匹配实际row')})
+        const effective=applyEntryPatches([{id:'web',config:{searchProvider:legacySearch,fetchProvider:'legacy-server-fetch'}},{id:'web-search-deepseek'}] as EntryOptions[],relevant,()=>{throw Error('相关配置必须匹配实际row')}).data
         const config=interpolate({},effective.find(row=>row.id==='web')!.config)
         expect(config).toEqual({searchProvider:undefined,fetchProvider:'http'});expect(effective.find(row=>row.id==='web-search-deepseek')?.disabled).toBe(true)
         const ctx=new Context();try{await ctx.plugin(Web,config);ctx.web.registerSearchProvider({id:'explicit-own',available:()=>true,async search(){return {sources:[],truncated:false}}});expect(await ctx.web.search({query:'fixture'})).toEqual({sources:[],truncated:false})}finally{await ctx.fiber.dispose()}
@@ -769,7 +768,7 @@ test('实际web补丁禁首用自动默认工程，只保存chooser公共起点�
     const file=await runtimePatch({dir,mode:'guest',surface:'web',sceneRoot:join(box,'scene'),engine:'none',grasp:'none',sdkEnvironment:{HOME:'/home/customer',LYAPUNOV_UNITY_MCP_COMMAND:unityCommand}})
     const yaml=await import('yaml'),patches=yaml.parse(await readFile(file,'utf8')) as PatchOptions[]
     const existing:EntryOptions[]=[{id:'workspace-controller',name:'@deepseek-ai/dsh-api-workspace-controller',config:{documentsDirectory:'/declared/existing-documents'}},{id:'directory-picker',name:'original-native-picker'}]
-    const effective=applyEntryPatches(existing,patches,()=>{})
+    const effective=applyEntryPatches(existing,patches,()=>{}).data
     expect(effective.find(row=>row.id==='workspace-controller')?.config).toEqual({autoInitializeDefault:false})
     expect(effective.find(row=>row.id==='lyapunov-directory-browse')?.config).toEqual({homeDirectory:'/home/customer'})
     expect(patches.some(row=>typeof row.config==='object'&&row.config!==null&&('cwd'in row.config||'permissionMode'in row.config))).toBe(false)
@@ -853,15 +852,23 @@ test('Unity发行缓存无需distribution，三个pins损坏明确拒绝而不�
  }finally{await rm(box,{recursive:true,force:true})}
 })
 
-test('桌面兼容叶识别macOS WindowServer与Linux图形会话，实际插件仍由原DSH提供',()=>{
+test('桌面兼容叶识别macOS WindowServer与Linux图形会话，macOS/Windows复用DSH内置原生Computer Use且不重复挂载实验驱动',()=>{
  expect(hostDesktopAvailable({},'darwin')).toBe(true)
  expect(hostDesktopAvailable({},'linux')).toBe(false)
  expect(hostDesktopAvailable({DISPLAY:':1'},'linux')).toBe(true)
  expect(hostDesktopAvailable({WAYLAND_DISPLAY:'wayland-1'},'linux')).toBe(true)
  expect(hostDesktopAvailable({},'win32')).toBe(false)
+ expect(usesNativeBuiltInComputerUse('darwin')).toBe(true)
+ expect(usesNativeBuiltInComputerUse('win32')).toBe(true)
+ expect(usesNativeBuiltInComputerUse('linux')).toBe(false)
+ const darwinRows=runtimePluginInsert({mode:'developer',surface:'web',sceneRoot:'/fixture',engine:'none',sdkEnvironment:{LYAPUNOV_COMPUTER_USE:'1'}},'darwin')
+ expect(darwinRows.some(row=>row.id==='lyapunov-computer-use'||row.id==='lyapunov-computer-use-cua-native')).toBe(false)
+ const winRows=runtimePluginInsert({mode:'developer',surface:'web',sceneRoot:'/fixture',engine:'none',sdkEnvironment:{LYAPUNOV_COMPUTER_USE:'1'}},'win32')
+ expect(winRows.some(row=>row.id==='lyapunov-computer-use'||row.id==='lyapunov-computer-use-cua-native')).toBe(false)
+ const linuxRows=runtimePluginInsert({mode:'developer',surface:'web',sceneRoot:'/fixture',engine:'none',sdkEnvironment:{DISPLAY:':1',LYAPUNOV_COMPUTER_USE:'1'}},'linux')
+ expect(linuxRows.find(row=>row.id==='lyapunov-computer-use-cua-native')?.name).toContain('/experimental/computer-use-cua-driver-native/lib/index.js')
  const rows=runtimePluginInsert({mode:'developer',surface:'web',sceneRoot:'/fixture',engine:'none',sdkEnvironment:{LYAPUNOV_COMPUTER_USE:'1'}})
  if(process.platform==='darwin'){
-  expect(rows.find(row=>row.id==='lyapunov-computer-use-cua-native')?.name).toContain('/experimental/computer-use-cua-driver-native/lib/index.js')
   const browser=rows.find(row=>row.id==='lyapunov-browser-use-chrome-devtools-mcp')
   expect(browser?.config).toMatchObject({mode:'launch',headless:false})
   expect(String(browser?.config?.executablePath)).toMatch(/^\/Applications\/(Microsoft Edge|Google Chrome)\.app\//)

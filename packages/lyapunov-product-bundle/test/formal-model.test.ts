@@ -44,9 +44,10 @@ test('正式模型保留原生idle默认与有界重试，不对持续有进度�
   const ctx=new Context()
   try{
   await ctx.plugin(Llm)
+  ctx.provide('credentials',{resolve:async(ref:string)=>ref==='LYAPUNOV_ACCOUNT_TOKEN'?{value:'fixture-account-token'}:undefined} as never)
   const fiber=ctx.plugin(PiAi,raw)
   await fiber
-  const config:PiAi.Config=fiber.config
+  const config=PiAi.Config(fiber.config as PiAi.Options)
   const provider=config.providers.get()['lyapunov-plans']!
   expect(ctx.llm.listProviders().find(provider=>provider.id==='lyapunov-plans')?.name).toBe('Peiri')
   expect((await ctx.llm.listModels('lyapunov-plans')).map(model=>({id:model.id,name:model.name}))).toEqual([{id:'peiri',name:'Peiri'}])

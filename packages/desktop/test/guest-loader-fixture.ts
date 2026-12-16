@@ -31,7 +31,7 @@ export async function bootGuestFixture(root:string):Promise<Context>{
     ctx.baseUrl=pathToFileURL(root).href+"/"
     await ctx.plugin(Loader)
     Object.assign(ctx.loader.builtins,{include:Include,"guest-test-llm":Llm,"guest-test-credentials":GuestCredentials,"guest-test-pi-ai":PiAi,"guest-test-default-model":DefaultModel})
-    const profile:ProfileContext={name:"test-guest",startedBundles:["test-guest-bundle"],dir,patchPath:join(dir,"cordis.patch.yml"),installAnchor:join(root,"package.json"),cwd:root,home:root,overlays:[],telemetryDisabledEnv:undefined}
+    const profile:ProfileContext={name:"test-guest",startedBundles:["test-guest-bundle"],dir,patchPath:join(dir,"cordis.patch.yml"),installAnchor:join(root,"package.json"),cwd:root,home:root,overlayPaths:[],telemetryDisabledEnv:undefined}
     ctx.provide("profileContext",profile)
     await ctx.plugin(ConfigEditor)
     await ctx.plugin(Settings)

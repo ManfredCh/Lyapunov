@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { benchmarkToolParameters } from './tool-schema.ts'
 import type {} from '@deepseek-ai/dsh-commands'
 import type {} from '../../sim-contract/src/index.ts'
@@ -109,7 +110,7 @@ LIBERO 当前前三维是 world-frame Cartesian delta 的归一化输入 [-1,1]�
   // 官方世界只通知发起会话切换视口；其它会话不得从全局world列表自动认领它。
   const revealLoadedWorld = async (value: any, execution: any) => {
     if (!value?.worldId || !value?.sceneId || !execution?.agent || !ctx.tools.get('ui_action', execution.agent)) return
-    const result = await ctx.tools.execute({ name: 'ui_action', arguments: { input: { action: 'selectScene', sceneId: value.sceneId } }, callId: ToolCallId('benchmark-view-' + crypto.randomUUID()), agent: execution.agent, signal: execution.signal })
+    const result = await executeToolCall(ctx, { name: 'ui_action', arguments: { input: { action: 'selectScene', sceneId: value.sceneId } }, callId: ToolCallId('benchmark-view-' + crypto.randomUUID()), agent: execution.agent, signal: execution.signal })
     if (result.isError) console.warn('官方世界已载入，但会话视口选择未排队')
   }
   for (const [toolName, operation] of Object.entries(operations)) {

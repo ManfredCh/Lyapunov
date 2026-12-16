@@ -1,3 +1,5 @@
+import { mountTestSessions } from "../../lyapunov-contracts/src/test-session.ts"
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
 /**
  * W4 · 引擎面板的"可解释性"回归（W2 条件 D + W5/DEV-008 的能力范围文本）。
  *
@@ -87,7 +89,7 @@ async function boot() {
   ctx.provide("sessionQuery", { observeSession: async () => undefined })
   ctx.provide("commands", { register: (definition: { name: string; input?: { hint?: string } }) => { definitions.set(definition.name, definition); return () => definitions.delete(definition.name) }, execute: async () => undefined })
   ctx.provide("attachments", { saveImage: async () => ({}), readImage: async () => ({ data: new Uint8Array() }) })
-  await ctx.plugin(SystemPrompt as never, { personaPrefix: "", personaSuffix: "" } as never)
+  mountTestSessions(ctx); await ctx.plugin(SystemPrompt as never, { personaPrefix: "", personaSuffix: "" } as never)
   await ctx.plugin(ToolRuntime as never)
 
   const installerIsolation = isolateProviderInstaller(workspace)

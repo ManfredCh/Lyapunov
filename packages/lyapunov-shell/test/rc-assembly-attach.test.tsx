@@ -22,7 +22,7 @@ const tr = (_zh: string, en: string) => en
 
 function withDom(run: (root: ReturnType<typeof createRoot>, flush: (ms?: number) => Promise<void>) => Promise<void>) {
   return async () => {
-    const {JSDOM} = createRequire(new URL('../../../.upstream/deepseek-harness-0.2.0-rc.2/package.json', import.meta.url))('jsdom') as {JSDOM: new (html: string, options?: {url?: string; pretendToBeVisual?: boolean}) => {window: Window & typeof globalThis}}
+    const {JSDOM} = createRequire(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json', import.meta.url))('jsdom') as {JSDOM: new (html: string, options?: {url?: string; pretendToBeVisual?: boolean}) => {window: Window & typeof globalThis}}
     const dom = new JSDOM('<div id="root"></div>', {url: 'http://fixture.invalid', pretendToBeVisual: true})
     const saved = new Map<string, PropertyDescriptor | undefined>()
     for (const key of ['window', 'document', 'HTMLElement', 'HTMLCanvasElement', 'Node', 'navigator', 'localStorage', 'sessionStorage', 'requestAnimationFrame', 'cancelAnimationFrame', 'IS_REACT_ACT_ENVIRONMENT']) {
@@ -252,7 +252,7 @@ test('Replace 模式：目标=旧件安装位、新件 sourceMount 参与预览�
   expect(byTestId('assembly-attach-result-parking')!.textContent).toContain('0.400')
   // 用户改停放位（离开安装位），确认时提交的就是新件预览 base + 该停放位。
   const parkingX = byTestId('assembly-attach-parking')!.querySelector('input[aria-label="parking X"]') as HTMLInputElement
-  await act(async () => { const {Simulate} = await import('react-dom/test-utils'); Simulate.change(parkingX, {target: {value: '0.7'}} as never) })
+  await act(async () => { const {Simulate} = await import('../../lyapunov-contracts/src/test-dom.ts'); Simulate.change(parkingX, {target: {value: '0.7'}} as never) })
   await flush()
   expect(parkingX.value).toBe('0.7')
   expect(parking.at(-1)).toMatchObject({positionM: [0.7, 0.1, 0.2]})

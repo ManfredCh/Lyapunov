@@ -143,8 +143,10 @@ export async function linkUpstream(root = resolve(import.meta.dirname, ".."), op
         if (targets.has(name)) { names.add(name); continue }
         const info = await lstat(destination)
         const previous = info.isSymbolicLink() ? await readlink(destination) : undefined
-        if (scope === "@deepseek-ai" && previous !== undefined && !existsSync(destination)
-          && contains(upstream, canonicalTargetPath(resolve(dirname(destination), previous)))) {
+        const previousTarget = previous === undefined ? undefined : canonicalTargetPath(resolve(dirname(destination), previous))
+        if (scope === "@deepseek-ai" && previous !== undefined && previousTarget !== undefined
+          && ((!existsSync(destination) && contains(upstream, previousTarget))
+            || (options.replaceOwned && !contains(upstream, previousTarget) && await ownedPrevious(root, name, previousTarget, registered)))) {
           changes.push({ kind: "prune", destination, previous })
           continue
         }
@@ -180,7 +182,7 @@ export async function linkUpstream(root = resolve(import.meta.dirname, ".."), op
     }
     if (await readlink(change.destination) !== change.previous) throw new Error(`UPSTREAM_LINK_CONFLICT: 链接在更新期间改变 ${change.destination}`)
     if (change.kind === "prune") {
-      if (existsSync(change.destination)) throw new Error(`UPSTREAM_LINK_CONFLICT: 悬空链接在更新期间恢复 ${change.destination}`)
+      if (!options.replaceOwned && existsSync(change.destination)) throw new Error(`UPSTREAM_LINK_CONFLICT: 悬空链接在更新期间恢复 ${change.destination}`)
       await unlink(change.destination); pruned++; continue
     }
     const temporary = change.destination + ".upstream-next-" + randomUUID()

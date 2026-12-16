@@ -1,5 +1,5 @@
 /** 外部工具设置的薄层：读原生 MCP/Tools，写原生 profile；不另建连接或作业注册表。 */
-import type {Context} from '@deepseek-ai/cordis'
+import {Context} from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-config-editor'
 import type {} from '@deepseek-ai/dsh-settings'
 import type {} from '@deepseek-ai/dsh-jobs'
@@ -18,7 +18,9 @@ import {scopeOf,scopeChainOf,scopeTarget,type ScopeKey} from '@deepseek-ai/dsh-s
 import {readProfilePatches,reconcileProfilePatches,composeEntries,loadProfileDirectory} from '@deepseek-ai/dsh-app-boot'
 import type {PatchOptions} from '@deepseek-ai/cordis-plugin-include'
 import {withFileLock,writeFileAtomic} from '@deepseek-ai/dsh-atomic-write'
-import {Config as NativeMcpConfig,connectionHandleOf} from '@deepseek-ai/dsh-mcp-client'
+import * as NativeMcp from '@deepseek-ai/dsh-mcp-client'
+const NativeMcpConfig=NativeMcp.Config
+const connectionHandleOf=(NativeMcp as unknown as {connectionHandleOf?:(ctx:Context)=>{ready:Promise<{error?:unknown}|undefined>}|undefined}).connectionHandleOf
 import Schema from '@deepseek-ai/schemastery'
 import {parseDocument,isSeq} from 'yaml'
 import {readFile,stat} from 'node:fs/promises'
@@ -137,8 +139,9 @@ export async function saveExternalMcp(ctx:Context,input:ExternalMcpInput,ownedEn
   const effective=flatten(composeEntries([patches])).find(row=>row.id===id)
   if(!effective||effective.disabled||object(effective.config).serverName!==input.serverName)throw Error('MCP_CONFIG_SHADOWED: 配置被上层覆盖；请用原生文档处理。 / A higher profile layer shadows this entry.')
   await writeFileAtomic(profile.patchPath,String(doc),{mode:0o600})
-  try{await reconcileProfilePatches(ctx.root,patches,'dsh',[id])}
-  catch(e){await writeFileAtomic(profile.patchPath,before,{mode:0o600});await reconcileProfilePatches(ctx.root,beforePatches,'dsh');throw e}
+  const rootCtx=ctx[Context.root]??ctx
+  try{await reconcileProfilePatches(rootCtx,patches,'dsh',[id])}
+  catch(e){await writeFileAtomic(profile.patchPath,before,{mode:0o600});await reconcileProfilePatches(rootCtx,beforePatches,'dsh');throw e}
  })
  const hmr=ctx.get('hmr');await (hmr?hmr.runExclusive(run):run())
 }
@@ -155,7 +158,7 @@ async function softwareVersion(command:string,id:'blender'|'unity'):Promise<stri
 export async function externalToolsState(ctx:Context,sessionId?:string,signal:AbortSignal=new AbortController().signal):Promise<ExternalToolsState>{
  const agent=sessionId?ctx.get('agents')?.get(SessionId(sessionId)):undefined
  if(sessionId&&!agent)throw Error('SESSION_NOT_LIVE: 只读取已经打开的会话。 / Only an already-open session can be inspected.')
- const target=agent?.ctx??ctx,tools=ctx.tools.schemas(agent as unknown as ScopeKey|undefined).map(v=>v.name)
+ const target=agent?.ctx??ctx,tools=ctx.tools.getAll(agent as unknown as ScopeKey|undefined).map(v=>v.name)
  // Preserve the exact nearest native owner so a same-name child server cannot
  // make a profile-global configuration look callable in that child's scope.
  const scope=scopeOf(target),visible=new Map<string,{serverName:string;status:string;ownerScope:object|undefined}>()
@@ -170,7 +173,7 @@ export async function externalToolsState(ctx:Context,sessionId?:string,signal:Ab
  const nativeManaged=await ctx.get('pluginManager')?.listPlugins().catch(()=>[])??[]
  const mcp:ExternalMcpRow[]=await Promise.all(entries.filter(e=>e.options.name===MCP_PLUGIN).map(async e=>{
   const c=object(e.options.config),serverName=String(c.serverName??''),live=servers.find(v=>v.serverName===serverName&&v.ownerScope===scopeOf(e.fiber?.ctx??ctx))
-  const connection=e.fiber?connectionHandleOf(e.fiber.ctx):undefined
+  const connection=e.fiber&&connectionHandleOf?connectionHandleOf(e.fiber.ctx):undefined
   // ready是原生首次启动结果，读它不会重试或创建另一连接；与当前掉线状态明确区分。
   const initial=live?.status!=='connected'&&connection?await Promise.race([connection.ready,new Promise<undefined>(r=>{const timer=setTimeout(()=>r(undefined),100);timer.unref?.()})]):undefined
   const detail=live?.status==='connected'?null:initial?.error!==undefined?'首次启动失败 / Initial startup failed: '+errorText(initial.error):live?'当前连接不可用；原生客户端管理重连。 / Connection unavailable; inspect native reconnection diagnostics.':'该配置尚无活动连接实例。 / No active native connection instance.'

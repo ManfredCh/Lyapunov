@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@deepseek-ai/dsh-client-ui-primitives": ["./.upstream/deepseek-harness-0.3.0-rc.2/packages/client/ui-primitives/src/client/index.ts"],
+      "@deepseek-ai/dsh-client-ui-primitives/client": ["./.upstream/deepseek-harness-0.3.0-rc.2/packages/client/ui-primitives/src/client/index.ts"],
+      "@deepseek-ai/dsh-client-ui-slots": ["./.upstream/deepseek-harness-0.3.0-rc.2/packages/client/ui-slots/src/client/index.ts"],
+      "@deepseek-ai/dsh-client-ui-slots/client": ["./.upstream/deepseek-harness-0.3.0-rc.2/packages/client/ui-slots/src/client/index.ts"]
+    }
+  }
+}

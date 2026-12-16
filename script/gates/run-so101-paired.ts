@@ -11,6 +11,7 @@ import Jobs from '@deepseek-ai/dsh-jobs-local'
 import Subprocess from '@deepseek-ai/dsh-subprocess-local'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { executeToolCall } from '../../packages/lyapunov-contracts/src/tool-input.ts'
 import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { Quaternion as ThreeQuaternion, Vector3 } from 'three'
 import type { CaptureOptions, SimAction, WorldEvaluation } from '../../packages/sim-contract/src/index.ts'
@@ -135,7 +136,7 @@ const sim = factory.forSession(agent.id)
 const ops = ctx.scene.forSession(agent.id)
 let counter = 0
 async function tool<T>(name: string, input: unknown): Promise<T> {
-  const result = await ctx.tools.execute({ name, arguments: { input }, agent, callId: ToolCallId(`so101-${++counter}`), signal: AbortSignal.timeout(90_000) })
+  const result = await executeToolCall(ctx, { name, arguments: { input }, agent, callId: ToolCallId(`so101-${++counter}`), signal: AbortSignal.timeout(90_000) })
   if (result.isError) throw new Error(`${name}: ${result.error.message}`)
   return result.value as T
 }

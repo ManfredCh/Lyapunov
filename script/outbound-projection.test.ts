@@ -1,10 +1,12 @@
+import { SessionId } from "@deepseek-ai/dsh-session"
+import { mountTestSessions, createTestSession } from "../packages/lyapunov-contracts/src/test-session.ts"
 /** Native Cordis/Session behavior for the compiled, isolated outbound patch. */
 import {test, expect, describe} from 'bun:test'
 import {spawnSync} from 'node:child_process'
 import {join, resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {Context} from '@deepseek-ai/cordis'
-import SessionStore, {type Session, type SessionEvent} from '@deepseek-ai/dsh-session'
+import {type Session, type SessionEvent} from '@deepseek-ai/dsh-session'
 import SessionQueryEngine from '@deepseek-ai/dsh-session-query'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import {AssistantStreamAccumulator, expandAssistantStream, createMessage, createUserMessage, ToolCallId, LlmAttemptId, type StreamChunk, type AssistantStreamRecord} from '@deepseek-ai/dsh-llm'
@@ -37,8 +39,15 @@ if (!compiled) {
     page(request: SessionPageRequest, signal: AbortSignal): Promise<SessionPage>
     follow(request: SessionFollowRequest, signal: AbortSignal): AsyncIterable<SessionFollowFrame>
   }
-  const {SessionHistoryController} = await import(pathToFileURL(join(compiled, 'history.js')).href) as {
-    SessionHistoryController: new (ctx: Context, promote: () => void) => History
+  const {HistoryController} = await import(pathToFileURL(join(compiled, 'history/controller.js')).href) as {
+    HistoryController: new (ctx: Context) => {
+      events(request: SessionPageRequest, signal: AbortSignal): Promise<SessionPage>
+    }
+  }
+  const {WebController} = await import(pathToFileURL(join(compiled, 'web/controller.js')).href) as {
+    WebController: new (ctx: Context, history: InstanceType<typeof HistoryController>, promote: () => void) => {
+      follow(request: SessionFollowRequest, signal: AbortSignal): AsyncIterable<SessionFollowFrame>
+    }
   }
   class Query extends SessionQueryEngine {
     override searchSessions(): Promise<never> { return Promise.reject(new Error('search is not used')) }
@@ -82,19 +91,19 @@ if (!compiled) {
   }
   async function harness() {
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
-    new SessionProjectionRegistry(ctx)
+    await mountTestSessions(ctx)
     new Query(ctx)
-    const session = ctx.sessions.create(undefined, {meta: {cwd: '/workspace'}})
-    const history = new SessionHistoryController(ctx, () => { throw new Error('live Session must not promote') })
+    const session = createTestSession(ctx, SessionId('outbound-projection-main'), {meta: {cwd: '/workspace'}})
+    const history = new HistoryController(ctx)
+    const web = new WebController(ctx, history, () => { throw new Error('live Session must not promote') })
     const agent = {id: session.id, session, ctx, status: 'running'} as Agent
     const emit = (frame: AssistantStreamFrame) => ctx.emit('agent/assistant-stream', {agent, frame})
     const address = {kind: 'session' as const, sessionId: session.id}
-    const page = () => history.page({address, throughSeq: session.seq - 1}, new AbortController().signal)
+    const page = () => history.events({address, throughSeq: session.seq - 1}, new AbortController().signal)
     const follows: {abort: AbortController; iterator: AsyncIterator<SessionFollowFrame>}[] = []
     async function follow(assistantStream = true) {
       const abort = new AbortController()
-      const iterator = history.follow({address, ...assistantStream ? {assistantStream: true as const} : {}}, abort.signal)[Symbol.asyncIterator]()
+      const iterator = web.follow({address, ...assistantStream ? {assistantStream: true as const} : {}}, abort.signal)[Symbol.asyncIterator]()
       follows.push({abort, iterator})
       const first = await iterator.next()
       if (first.done || first.value.type !== 'snapshot') throw new Error('missing initial snapshot')
@@ -235,7 +244,7 @@ if (!compiled) {
         // Seed an ignorable extension via native restore/create, preserving its envelope.
         const seed = structuredClone(h.session.snapshotEvents())
         seed[1]!.ignorable = true
-        const other = h.ctx.sessions.create(undefined, {seed, meta: {cwd: '/workspace'}})
+        const other = createTestSession(h.ctx, SessionId('outbound-projection-other'), {seed, meta: {cwd: '/workspace'}})
         const before = structuredClone(other.snapshotEvents())
         await install(h.ctx, {
           projectEvent(value) {
@@ -247,7 +256,7 @@ if (!compiled) {
           },
           projectBlock(value) { return value },
         })
-        const page = await h.history.page({address: {kind: 'session', sessionId: other.id}, throughSeq: other.seq - 1}, new AbortController().signal)
+        const page = await h.history.events({address: {kind: 'session', sessionId: other.id}, throughSeq: other.seq - 1}, new AbortController().signal)
         expect(page.records.map(record => envelope(record.event))).toEqual(before.map(envelope))
         expect(page.records.every(record => wireText(record.event.data) === '{"redacted":true}')).toBe(true)
         expect(other.snapshotEvents()).toEqual(before)

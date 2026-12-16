@@ -1,3 +1,4 @@
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 import { expect, test } from "bun:test"
 import { AttachmentId } from "@deepseek-ai/dsh-attachment"
 import type { JsonValue } from "@deepseek-ai/dsh-util-values"
@@ -18,7 +19,7 @@ test("renderResource 把文本和图片附件都放进内容块", () => {
 })
 
 import {Context} from '@deepseek-ai/cordis'
-import SessionStore,{SessionId} from '@deepseek-ai/dsh-session'
+import {SessionId} from '@deepseek-ai/dsh-session'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import {createScope} from '@deepseek-ai/dsh-scope'
@@ -28,10 +29,10 @@ import * as McpExtras from '../src/plugin.ts'
 /** 实际原生命令分派和Session事件；MCP内容供应是只读元数据夹具，不冒充编辑器在线。 */
 async function nativeCommandFixture(){
  const ctx=new Context()
- await ctx.plugin(SessionStore);await ctx.plugin(CommandRuntime)
+ await mountTestSessions(ctx);await ctx.plugin(CommandRuntime)
  ctx.provide('systemPrompt',{tools:()=>()=>{},section:()=>()=>{},getSectionOrder:()=>0} as never)
  await ctx.plugin(ToolRuntime);await ctx.plugin(McpExtras,{guest:true})
- const session=ctx.sessions.create(SessionId('native-json-whitespace')),agent={id:session.id,session} as Agent
+ const session=createTestSession(ctx, SessionId('native-json-whitespace')),agent={id:session.id,session} as Agent
  const scope=createScope(ctx,agent);Object.assign(agent,{ctx:scope.ctx})
  return {ctx,session,agent,execute:(line:string)=>ctx.commands.execute(agent,line,[],new AbortController().signal)}
 }

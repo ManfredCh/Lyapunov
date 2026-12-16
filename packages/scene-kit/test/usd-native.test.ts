@@ -1,10 +1,12 @@
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /** envgate：需要本地usd-core；不联网，不启动物理引擎。按清单显式纳入后运行。 */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import {test,expect} from 'bun:test'
 import {Context} from '@deepseek-ai/cordis'
 import type {Agent} from '@deepseek-ai/dsh-agent'
 import Commands from '@deepseek-ai/dsh-commands'
 import {ToolCallId} from '@deepseek-ai/dsh-llm'
-import Sessions,{SessionId} from '@deepseek-ai/dsh-session'
+import {SessionId} from '@deepseek-ai/dsh-session'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import Tools from '@deepseek-ai/dsh-tools'
 import * as scenePlugin from '../src/plugin.ts'
@@ -188,9 +190,9 @@ test('真实ToolRegistry与CommandRegistry的USD入口同路；只读预览不�
  const root=await mkdtemp(join(tmpdir(),'usd-tool-')),ctx=new Context(),signal=new AbortController().signal
  try{
   execFileSync(usdPython(),[join(import.meta.dir,'fixtures/usd/make_fixture.py'),join(root,'source')])
-  await ctx.plugin(SystemPrompt);await ctx.plugin(Tools);await ctx.plugin(Sessions);await ctx.plugin(Commands);await ctx.plugin(scenePlugin,{dataRoot:join(root,'catalog'),productRoot:join(root,'no-builtin')})
-  const session=ctx.sessions.create(SessionId('usd-test'));const agent={id:session.id,session} as Agent;let n=0
-  const call=async(name:string,input:unknown)=>{const result=await ctx.tools.execute({callId:ToolCallId('usd-'+(++n)),name,arguments:{input},signal,agent});if(result.isError)throw Error(result.error.message);return result.value as any}
+  await ctx.plugin(SystemPrompt);await ctx.plugin(Tools);await mountTestSessions(ctx);await ctx.plugin(Commands);await ctx.plugin(scenePlugin,{dataRoot:join(root,'catalog'),productRoot:join(root,'no-builtin')})
+  const session=createTestSession(ctx, SessionId('usd-test'));const agent={id:session.id,session} as Agent;let n=0
+  const call=async(name:string,input:unknown)=>{const result=await executeToolCall(ctx, {callId:ToolCallId('usd-'+(++n)),name,arguments:{input},signal,agent});if(result.isError)throw Error(result.error.message);return result.value as any}
   await call('scene_create',{sceneId:'scene'})
   const imported=await call('scene_import',{path:join(root,'source/prop.usda'),sceneId:'scene',entityId:'prop',physicalize:false})
   const listed=await call('asset_list',{}),count=listed.length
@@ -201,7 +203,7 @@ test('真实ToolRegistry与CommandRegistry的USD入口同路；只读预览不�
   expect(command?.result.kind).toBe('success')
   const changed=await call('scene_inspect',{sceneId:'scene'});expect(changed.entities.find((row:any)=>row.entityId==='prop').components.usd.variants['/Prop'].shape).toBe('large')
   const before=(await call('asset_list',{})).length
-  const stale=await ctx.tools.execute({callId:ToolCallId('stale'),name:'scene_usd_instance',arguments:{input:{sceneId:'scene',entityId:'prop',expectedRevision:scene.revision,variants:{'/Prop':{shape:'small'}}}},signal,agent})
+  const stale=await executeToolCall(ctx, {callId:ToolCallId('stale'),name:'scene_usd_instance',arguments:{input:{sceneId:'scene',entityId:'prop',expectedRevision:scene.revision,variants:{'/Prop':{shape:'small'}}}},signal,agent})
   expect(stale.isError).toBe(true);expect((await call('asset_list',{})).length).toBe(before)
  }finally{await rm(root,{recursive:true,force:true})}
 },120000)

@@ -20,13 +20,13 @@ jobs:
 
       - uses: pnpm/action-setup@v4
         with:
-          version: 11.7.0
+          version: 11.28.5
 
-      # setup-node 的 Node 下载在本环境不稳定,改用 npmmirror 官方镜像直装 Node 24(与 package.json engines>=24 一致)。
+      # setup-node 的 Node 下载在本环境不稳定,改用 npmmirror 官方镜像直装 Node 24(满足 DSH 0.3.0-rc.2 engines: ^24.22.3 || >=26.13.1)。
       - name: Install Node 24 (npmmirror tarball)
         run: |
           set -eu
-          curl -fsSL --retry 3 -o /tmp/node.tar.xz https://npmmirror.com/mirrors/node/v24.20.0/node-v24.20.0-linux-x64.tar.xz
+          curl -fsSL --retry 3 -o /tmp/node.tar.xz https://npmmirror.com/mirrors/node/v24.24.0/node-v24.24.0-linux-x64.tar.xz
           sudo tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1
           node --version
           npm --version
@@ -43,20 +43,21 @@ jobs:
           test -x "$bun_path"
           echo "TESTCI_BUN=$bun_path" >> "$GITHUB_ENV"
 
-      # 固定自有fork完整RC2快照；保留官方祖先与隔离7c3源码fixture，不安装旧底座。
-      - name: Seed exact owned RC2 fork snapshot and historical source objects
+      # 固定官方 dsh-v0.3.0-rc.2 基线；保留 639ed015 祖先与隔离 7c3 源码 fixture，产品差异由签名补丁完整重放。
+      - name: Seed exact official dsh-v0.3.0-rc.2 base and historical source objects
         run: |
           set -eu
           dir=$(node -p "JSON.parse(require('fs').readFileSync('UPSTREAM_LOCK.json','utf8')).directory")
           commit=$(node -p "JSON.parse(require('fs').readFileSync('UPSTREAM_LOCK.json','utf8')).commit")
           repo=$(node -p "JSON.parse(require('fs').readFileSync('UPSTREAM_LOCK.json','utf8')).repository")
-          test "$repo" = "https://github.com/ManfredCh/deepseek-harness.git"
-          test "$commit" = "54312dc5a8c4a63b60b3b92f51109f7bd1c1e852"
+          test "$repo" = "https://github.com/deepseek-ai/deepseek-harness.git"
+          test "$commit" = "3c8592f5417a5cb74e52832ac656260f3a3b58ee"
           node --input-type=module -e "import {preflightUpstreamPatches} from './script/upstream-patches.mjs'; preflightUpstreamPatches(process.cwd())"
           mkdir -p "$(dirname "$dir")"
           git clone --no-checkout "$repo" "$dir"
           git -C "$dir" checkout --detach "$commit"
           git -C "$dir" merge-base --is-ancestor '639ed015397290b3745d163aafe02ffee4aa3f84' "$commit"
+          git -C "$dir" fetch --no-tags https://github.com/ManfredCh/deepseek-harness.git 7c3f05885033aa3aed74904d59a94692d12a47f7
           git -C "$dir" cat-file -e '7c3f05885033aa3aed74904d59a94692d12a47f7^{commit}'
 
       - name: Restore pnpm store cache

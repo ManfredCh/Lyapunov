@@ -1,10 +1,8 @@
 import type {Context} from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import {IconDownloadOutlineRegular} from '@deepseek-ai/dsh-client-ui-primitives'
 
 /** 只贡献自有设置分类的图标，不持有原生导航、选择状态或底色。 */
-declare module '@deepseek-ai/dsh-client-ui-slots' {
- interface SlotMap {'settings.section.icon':{kind:'list';scope:'root';owner:{children?:never}}}
-}
 type Kind='integrations'|'physics'|'robots'|'downloads'
 function SettingsIcon({kind}:{kind:Kind}){
  if(kind==='downloads')return <IconDownloadOutlineRegular size={16}/>

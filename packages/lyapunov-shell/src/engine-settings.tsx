@@ -106,8 +106,9 @@ function IsaacLocalPicker({tr,disabled,installing,onChanged}:{tr:Translate;disab
 }
 
 /** 一行引擎：状态 + 安装/修复 + 切换。安装中的行显示日志尾与脚本给的 JSON 结局。 */
-function ProviderRowView({row,install,preference,busy,license,tr,onAcceptLicense,onInstall,onChoose,onSdkChanged}:{
+function ProviderRowView({row,install,preference,busy,license,tr,onAcceptLicense,onInstall,onChoose,onSdkChanged,plugin=false}:{
  row:ProviderRow;install?:InstallRow;preference:string|null;busy:string|undefined;license?:LicenseAcceptance;tr:Translate
+ plugin?:boolean
  onAcceptLicense:(accepted:boolean)=>void;onInstall:(provider:string)=>void;onChoose:(provider:string)=>void
  onSdkChanged:()=>Promise<void>
 }){
@@ -115,7 +116,8 @@ function ProviderRowView({row,install,preference,busy,license,tr,onAcceptLicense
  const blocked=isIsaac&&!license
  const localSelected=isIsaac&&row.runtimeSource==="saved-preference"
  const result=install?.result??undefined
- const installButton=row.installable&&<Button size='sm' variant='primary' disabled={busy!==undefined||install?.running||blocked||localSelected} onClick={()=>onInstall(row.id)}>{install?.running?tr('安装中…','Installing…'):localSelected?tr('已选择本地安装','Local installation selected'):row.managedStatus==='missing'?tr('安装到产品目录','Install to product directory'):tr('修复托管安装','Repair managed install')}</Button>
+ const installLabel=plugin?tr('安装 MuJoCo','Install MuJoCo'):tr('安装到产品目录','Install to product directory')
+ const installButton=row.installable&&<Button size='sm' variant='primary' disabled={busy!==undefined||install?.running||blocked||localSelected} onClick={()=>onInstall(row.id)}>{install?.running?tr('安装中…','Installing…'):localSelected?tr('已选择本地安装','Local installation selected'):row.managedStatus==='missing'?installLabel:tr('修复托管安装','Repair managed install')}</Button>
  return <>
   <dl className='lya-settings-fields'>
    <SettingsField label={tr('SDK','SDK')}>{row.installed?tr('已发现','Found'):tr('未发现','Not found')}{row.version?' · '+row.version:''}</SettingsField>
@@ -141,7 +143,7 @@ function ProviderRowView({row,install,preference,busy,license,tr,onAcceptLicense
    {install?.logPath&&<code>{install.logPath}</code>}
   </SettingsDetails>
   <SettingsDetails title={tr('SDK 路径与诊断','SDK paths & diagnostics')}><dl className='lya-settings-fields'><SettingsField label={tr('下次启动 SDK','SDK for next start')}><code>{row.runtimePython}</code></SettingsField><SettingsField label={tr('托管安装目录','Managed directory')}><code>{row.prefix}</code></SettingsField></dl><p className='lya-settings-message'>{row.detail}</p><p className='lya-settings-caption'>{tr('这里检查 SDK 发现状态；实际物理世界与渲染按运行结果显示。','This checks SDK discovery; physical-world and rendering results are shown at run time.')}</p>{isPolicyRuntime&&<p className='lya-settings-caption'>{tr('独立 CPU 策略推理环境。','Independent CPU policy inference environment.')}</p>}</SettingsDetails>
-  <SettingsDetails title={tr('命令行等价入口','CLI equivalent')}><code>{install?.cli??`./lyapunov install-provider ${row.id}`}</code></SettingsDetails>
+  {!plugin&&<SettingsDetails title={tr('命令行等价入口','CLI equivalent')}><code>{install?.cli??`./lyapunov install-provider ${row.id}`}</code></SettingsDetails>}
  </>
 }
 
@@ -151,7 +153,7 @@ function ProviderRowView({row,install,preference,busy,license,tr,onAcceptLicense
  * 基准测试（评测负载）**不在这一节**：它们不是 provider，仍走 `./lyapunov benchmark --provider …`。
  * 摆在一起会让人以为 LIBERO/Gymnasium 也是可选引擎，所以分节是硬要求。
  */
-export function EngineSettingsSection({tr,kinds,title,blurb,showSwitch}:{tr:Translate;kinds:readonly ProviderRow["kind"][];title:string;blurb:string;showSwitch:boolean}){
+export function EngineSettingsSection({tr,kinds,title,blurb,showSwitch,plugin=false}:{tr:Translate;kinds:readonly ProviderRow["kind"][];title:string;blurb:string;showSwitch:boolean;plugin?:boolean}){
  const [snapshot,setSnapshot]=useState<Snapshot>()
  const [selectedId,setSelectedId]=useState<string>()
  const [error,setError]=useState("")
@@ -161,6 +163,7 @@ export function EngineSettingsSection({tr,kinds,title,blurb,showSwitch}:{tr:Tran
    const response=await fetch("/api/lyapunov/engine-providers")
    if(!response.ok)throw new Error(`HTTP ${response.status}`)
    setSnapshot(await response.json() as Snapshot)
+   setError("")
   }catch(reason){setError(String(reason instanceof Error?reason.message:reason))}
  },[])
  useEffect(()=>{void refresh()},[refresh])
@@ -204,15 +207,15 @@ export function EngineSettingsSection({tr,kinds,title,blurb,showSwitch}:{tr:Tran
    <div className='lya-settings-list' aria-label={tr('可用引擎','Engine providers')}>{rows.map(row=><SettingsListRow key={row.id} name={displayName(row.label)} status={row.installed?[tr('SDK 已发现','SDK found'),row.version].filter(Boolean).join(' · '):tr('待安装／检查','Install / inspect')} onClick={()=>setSelectedId(row.id)}/>)}</div>
    {showSwitch&&<SettingsDetails title={tr('引擎选择与 GPU','Engine decision & GPU')}><p className='lya-settings-message'>{blurb}</p>{decision?.gpu&&<p className='lya-settings-message'>{decision.gpu.headline}</p>}{decision?.next&&<p className='lya-settings-message'>{decision.next.engine} · {decision.next.reason}</p>}{decision?.next?.candidates?.map(candidate=><p key={candidate.engine} className='lya-settings-message'>{candidate.engine} · {candidate.ready?tr('候选条件满足','Candidate conditions met'):candidate.blockers.join('; ')}{candidate.scope?' · '+candidate.scope:''}</p>)}{decision?.error&&<p className='lya-settings-message' role='alert'>{decision.error}</p>}</SettingsDetails>}
   </>}
-  {selected&&<ProviderRowView row={selected} install={snapshot?.installs.find(item=>item.provider===selected.id)} preference={preference} busy={busy} license={snapshot?.licenses?.isaac} tr={tr} onAcceptLicense={accepted=>void acceptLicense(accepted)} onInstall={provider=>void install(provider)} onChoose={provider=>void choose(provider)} onSdkChanged={refresh}/>}
+  {selected&&<ProviderRowView row={selected} install={snapshot?.installs.find(item=>item.provider===selected.id)} preference={preference} busy={busy} license={snapshot?.licenses?.isaac} tr={tr} onAcceptLicense={accepted=>void acceptLicense(accepted)} onInstall={provider=>void install(provider)} onChoose={provider=>void choose(provider)} onSdkChanged={refresh} plugin={plugin}/>}
  </SettingsPage>
 }
 
 /** 注册到设置面板（与"通知与快捷键"同一种 slot，不新建设置框架）。 */
-export function applyEngineSettings(ctx:Context):void{
+export function applyEngineSettings(ctx:Context,pluginTranslate?:Translate):void{
  const t=ctx.locale.bind("lyapunov")
- const tr:Translate=(zh,en)=>t("open")==="Scene workbench"?en:zh
- const inject=(kinds:readonly ProviderRow["kind"][],title:()=>string,blurb:()=>string,showSwitch:boolean)=>()=>({tr,kinds,title:title(),blurb:blurb(),showSwitch})
+ const tr:Translate=pluginTranslate??((zh,en)=>t("open")==="Scene workbench"?en:zh)
+ const inject=(kinds:readonly ProviderRow["kind"][],title:()=>string,blurb:()=>string,showSwitch:boolean)=>()=>({tr,kinds,title:title(),blurb:blurb(),showSwitch,plugin:pluginTranslate!==undefined})
  ctx.slots.inject("settings.section",()=>ctx.slots.register({
   name:"settings.section",id:"lyapunov-engine",order:30,label:()=>tr("物理引擎","Physics engine"),
   inject:inject(["engine"],()=>tr("物理引擎","Physics engine"),

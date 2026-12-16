@@ -51,9 +51,9 @@ async function agentFor(ctx: Context, id: SessionId): Promise<Agent> {
 async function exportArchive(input: TerminalActionInput, target: string): Promise<TerminalActionResult> {
   const id = selected(input.sessionId), deps = sessionLogExportDeps(input.ctx)
   if (!deps.sessionQuery || !deps.sessionPersistence || !deps.attachments) throw new Error('当前 Profile 未加载完整的原生会话导出服务。')
-  const info = await input.ctx.sessionController.inspect(id, input.signal)
+  using observation = await deps.sessionQuery.observeSession(id, { signal: input.signal, projectionMode: 'none' })
   const rawPath = target && /^("[\s\S]*"|'[\s\S]*')$/.test(target) ? target.slice(1, -1) : target
-  const path = resolve(info.meta.cwd ?? process.cwd(), rawPath || sessionLogZipFilename(id))
+  const path = resolve(observation.header.cwd ?? process.cwd(), rawPath || sessionLogZipFilename(id))
   await flushLiveSessionLog(deps, id, input.signal)
   const content = await readSessionLogText(deps.sessionPersistence, id, input.signal)
   if (content === undefined) throw new Error('会话不存在，无法导出。')

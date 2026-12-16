@@ -50,6 +50,7 @@ import JobsLocal from '@deepseek-ai/dsh-jobs-local'
 import AttachmentLocal from '@deepseek-ai/dsh-attachment-local'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import * as ToolJobs from '@deepseek-ai/dsh-tool-jobs'
@@ -129,15 +130,12 @@ async function createHarness(options: { executable?: string; workspace?: string;
     apply: (scoped: Context) => { apply(scoped, { executable: options.executable ?? BLENDER, workspace: options.workspace, textureApiBase: options.textureApiBase }) },
   } as never, undefined as never)
   let pluginFiber = await mountPlugin()
-  const tools = ctx.get('tools') as { execute(input: unknown): Promise<ToolCall> }
-  // 生产 AgentLoop：agent/session 由它创建并注册，后台作业的 owner 因此是**注册表里的活 agent**
-  // （jobs-local 的 ensureOwnerCleanup 要求的正是这一条）。
   const loop = await mountAgentLoopTestHarness(ctx)
   const createAgent = async (id: string, cwd?: string): Promise<Agent> => await loop.create(SessionId(id), {}, cwd === undefined ? {} : { cwd })
   const agent = await createAgent('blender-run-test', options.sessionCwd)
   let callId = 0
   const run = async (name: string, caller: Agent, args: Record<string, unknown>, signal?: AbortSignal): Promise<ToolCall> =>
-    await tools.execute({ signal: signal ?? new AbortController().signal, callId: ToolCallId(`blender-test-${++callId}`), name, agent: caller, arguments: args })
+    await executeToolCall(ctx, { signal: signal ?? new AbortController().signal, callId: ToolCallId(`blender-test-${++callId}`), name, agent: caller, arguments: args }) as unknown as ToolCall
   const inbox = (target: Agent): { nextStep: InboxMessage[]; nextTurn: InboxMessage[] } => (target as unknown as { inbox: { nextStep: InboxMessage[]; nextTurn: InboxMessage[] } }).inbox
   return {
     ctx,
@@ -683,7 +681,7 @@ test('后台取消：job_kill 真的终止子进程，作业落 killed 而不是
     const call = await harness.call({ output_directory: join(directory, 'world'), background: true })
     assert.equal(call.isError, false, resultText(call))
     const job = JSON.parse(String(call.value?.result)) as JobCall
-    assert.match(job.jobId, /^blender-\d+$/)
+    assert.match(job.jobId, /^blender-[A-Za-z0-9]+$/)
     await new Promise(resolve => setTimeout(resolve, 300))
     assert.equal(harness.ctx.jobs.kill(job.jobId as never, harness.agent?.id, '测试取消'), 'requested')
     const snapshot = await harness.ctx.jobs.wait(job.jobId as never, 10_000, harness.agent?.id)
@@ -1823,8 +1821,8 @@ async function waitFor(check: () => Promise<boolean>, timeoutMs: number, what: s
 const stateFileOf = (output: string): string => join(output, '.lyapunov-job-state.json')
 /** 原生 `job_list` 工具**渲染出来的原文**（"暂停期间原生面显示什么"的直接读数，不是我的推断）。 */
 const nativeJobListText = (call: ToolCall): string => (call.content ?? []).map(block => block.text ?? '').join('\n')
-const listedBlenderIds = (text: string): string[] => [...text.matchAll(/^(blender-\d+) \[/gm)].map(match => match[1]).sort()
-const listedBlenderRows = (text: string): number => [...text.matchAll(/^blender-\d+ \[/gm)].length
+const listedBlenderIds = (text: string): string[] => [...text.matchAll(/^(blender-[A-Za-z0-9]+) \[/gm)].map(match => match[1]).sort()
+const listedBlenderRows = (text: string): number => [...text.matchAll(/^blender-[A-Za-z0-9]+ \[/gm)].length
 
 test('ENV-57①：pause→resume 后 jobId 逐字相同、作业记录数不变；暂停期间原生状态照实是 running', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'env57-jobid-'))
@@ -1835,7 +1833,7 @@ test('ENV-57①：pause→resume 后 jobId 逐字相同、作业记录数不变�
     const call = await harness.call({ output_directory: output, background: true })
     assert.equal(call.isError, false, resultText(call))
     const jobId = (JSON.parse(String(call.value?.result)) as JobCall).jobId
-    assert.match(jobId, /^blender-\d+$/)
+    assert.match(jobId, /^blender-[A-Za-z0-9]+$/)
     assert.deepEqual(blenderJobIds(harness), [jobId])
     // 注册作业不等于子进程已启动；本组明确验证运行中的暂停／恢复。
     await waitFor(async () => (await argvLines(log)).length === 1, 8000, '最初子进程实际启动')
@@ -1986,7 +1984,7 @@ test('ENV-57④：kind≠blender ⇒ NOT_BLENDER；未知/他人会话 jobId 用
     const otherCall = await harness.callTool('blender_run', { output_directory: join(directory, 'world-other'), background: true }, { caller: other })
     assert.equal(otherCall.isError, false, resultText(otherCall))
     const otherJob = (JSON.parse(String(otherCall.value?.result)) as JobCall).jobId
-    assert.match(otherJob, /^blender-\d+$/)
+    assert.match(otherJob, /^blender-[A-Za-z0-9]+$/)
     for (const action of ['pause', 'resume', 'status']) {
       const call = await harness.callTool('blender_job_control', { job_id: otherJob, action })
       assert.equal(call.isError, true, `别的会话的作业不该接受 ${action}（本会话的 agent 调用）`)

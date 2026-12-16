@@ -14,8 +14,8 @@ export function RobotControlPanel({entity,description,observation,targets,setTar
   const [speed,setSpeed]=useState(.2),[steering,setSteering]=useState(0),[yawRate,setYawRate]=useState(0),[lift,setLift]=useState(0),[gripper,setGripper]=useState(.04)
   const [live,setLive]=useState(true),[activeJoint,setActiveJoint]=useState(""),[nativeInfo,setNativeInfo]=useState<{result:NativeJointResult;latencyMs:number}>(),[nativeError,setNativeError]=useState("")
   const liveRef=useRef(liveMove);liveRef.current=liveMove
-  const gesture=useRef<{id:string;sequence:number;jointName:string}>(),latest=useRef<ControlGestureDisplay>(),target=useRef<number>()
-  const queue=useRef<LatestControlQueue<{motion:EntityMotion;display:ControlGestureDisplay},NativeJointResult>>()
+  const gesture=useRef<{id:string;sequence:number;jointName:string} | undefined>(undefined),latest=useRef<ControlGestureDisplay | undefined>(undefined),target=useRef<number | undefined>(undefined)
+  const queue=useRef<LatestControlQueue<{motion:EntityMotion;display:ControlGestureDisplay},NativeJointResult> | undefined>(undefined)
   queue.current??=new LatestControlQueue(async (value,signal)=>{if(!liveRef.current)throw new Error("NATIVE_CONTROL_UNAVAILABLE");return liveRef.current(value.motion,value.display,signal)},(result,latencyMs)=>{setNativeInfo({result,latencyMs});setNativeError("");if(["failed","cancelled"].includes(result.receipt.status)){queue.current?.clear();gesture.current=undefined;latest.current=undefined}if(result.display?.phase==='final'&&latest.current?.gestureId===result.display.gestureId&&latest.current.sequence===result.display.sequence)latest.current=undefined},error=>{gesture.current=undefined;latest.current=undefined;setNativeError(String(error))})
   const clearGesture=()=>{queue.current?.clear();const previous=latest.current;gesture.current=undefined;latest.current=undefined;return previous?{...previous,phase:'stop' as const,sequence:previous.sequence+1}:undefined}
   const cancelGesture=()=>{const stopped=clearGesture();if(stopped)cancelLive?.(stopped)}

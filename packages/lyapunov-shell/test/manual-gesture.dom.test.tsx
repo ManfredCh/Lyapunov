@@ -6,7 +6,7 @@ import type {EntityMotion,RobotDescription} from '../../sim-contract/src/index.t
 import type {NativeJointResult} from '../src/robot-control-panel.tsx'
 import type {ControlGestureDisplay} from '../src/control-gesture.ts'
 
-const sdkRequire=createRequire(new URL('../../../.upstream/deepseek-harness-0.2.0-rc.2/package.json',import.meta.url))
+const sdkRequire=createRequire(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json',import.meta.url))
 test('真实React pointer一次ID及final，非法草稿保留，Stop/scope/失败清待发',async()=>{
  const {JSDOM}=sdkRequire('jsdom'),dom=new JSDOM('<div id="root"></div>',{url:'http://fixture.invalid'})
  const old=new Map<string,PropertyDescriptor|undefined>()
@@ -14,7 +14,7 @@ test('真实React pointer一次ID及final，非法草稿保留，Stop/scope/失�
   old.set(key,Object.getOwnPropertyDescriptor(globalThis,key))
   Object.defineProperty(globalThis,key,{value:key==='IS_REACT_ACT_ENVIRONMENT'?true:dom.window[key],configurable:true,writable:true})
  }
- const React=await import('react'),{createRoot}=await import('react-dom/client'),{act,Simulate}=await import('react-dom/test-utils'),{RobotControlPanel}=await import('../src/robot-control-panel.tsx')
+ const React=await import('react'),{act}=React,{createRoot}=await import('react-dom/client'),{Simulate}=await import('../../lyapunov-contracts/src/test-dom.ts'),{RobotControlPanel}=await import('../src/robot-control-panel.tsx')
  const host=document.getElementById('root')!,root=createRoot(host)
  const sent:Array<{motion:EntityMotion;display:ControlGestureDisplay}>=[]
  const pending:Array<{resolve:(result:NativeJointResult)=>void;reject:(error:unknown)=>void}>=[]

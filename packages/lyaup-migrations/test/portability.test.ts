@@ -21,7 +21,7 @@ import { join, isAbsolute, relative } from 'node:path'
 import { createHash } from 'node:crypto'
 import { Context } from '@deepseek-ai/cordis'
 import { SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
-import JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
+import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { migrateLegacy } from '../src/index.ts'
 import {migratePreferences} from '../src/preferences.ts'
 import {initProfile,boot,readProfilePatches,type ProfileContext} from '@deepseek-ai/dsh-app-boot'
@@ -544,7 +544,7 @@ async function preferenceTarget(){
  const options={sourceLabel:'pref-legacy',accountKey:'pref-owner',dshHome:home,profileDirectory:dir,sources:[{kind:'electron-settings' as const,path:source},{kind:'electron-global' as const,path:global}]}
  const reopen=async()=>{
   const anchor=resolve(import.meta.dirname,'../../../package.json')
-  const profile:ProfileContext={name:'explicit-profile',dir,patchPath:join(dir,'cordis.patch.yml'),installAnchor:anchor,cwd:home,home,startedBundles:['migration-preferences-test-bundle'],overlays:[],telemetryDisabledEnv:'1'}
+  const profile:ProfileContext={name:'explicit-profile',dir,patchPath:join(dir,'cordis.patch.yml'),installAnchor:anchor,cwd:home,home,startedBundles:['migration-preferences-test-bundle'],overlayPaths:[],telemetryDisabledEnv:'1'}
   return boot('dsh',join(dir,'cordis.yml'),readProfilePatches('dsh',profile),ctx=>{ctx.provide('profileContext',profile)},pathToFileURL(anchor).href)
  }
  return {home,dir,source,options,reopen}

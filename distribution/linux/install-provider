@@ -65,8 +65,16 @@ case "$provider" in
      done ;;
 esac
 export HF_ENDPOINT=https://hf-mirror.com
-export MAMBA_ROOT_PREFIX="$root/.runtime/conda"
-export PIP_CACHE_DIR="$root/.runtime/provider-download-cache/pip"
+runtime_root="$root/.runtime"
+if [ -n "${LYAPUNOV_PLUGIN_DATA_ROOT:-}" ]; then
+  [ "$provider" = mujoco ] && [ "$human_cuda" = false ] || json_blocked "$provider" PROVIDER_UNSUPPORTED_IN_PLUGIN '插件托管安装只提供标准 MuJoCo。'
+  case "$LYAPUNOV_PLUGIN_DATA_ROOT" in /*) ;; *) json_blocked "$provider" PROVIDER_RUNTIME_ROOT_INVALID '插件数据目录必须是绝对路径。' ;; esac
+  runtime_root="$LYAPUNOV_PLUGIN_DATA_ROOT"
+  mkdir -p "$runtime_root"
+  runtime_root=$(CDPATH= cd -- "$runtime_root" && pwd -P)
+fi
+export MAMBA_ROOT_PREFIX="$runtime_root/conda"
+export PIP_CACHE_DIR="$runtime_root/provider-download-cache/pip"
 export PIP_DISABLE_PIP_VERSION_CHECK=1
 export PYTHONNOUSERSITE=1
 if [ "$provider" = mujoco ]; then prefix="$root/.runtime/sim-python"
@@ -75,6 +83,10 @@ elif [ "$provider" = policy-cpu ]; then prefix="$root/.runtime/policy-python"
 elif [ "$provider" = newton ]; then prefix="$root/.runtime/newton-env"
 elif [ "$provider" = benchmark-libero ]; then prefix="$root/.runtime/bench/libero-env"
 else prefix="$root/.runtime/bench/gymnasium-env"; fi
+if [ -n "${LYAPUNOV_PLUGIN_DATA_ROOT:-}" ]; then prefix="$runtime_root/mujoco"; fi
+if [ -n "${LYAPUNOV_PLUGIN_DATA_ROOT:-}" ] && [ -L "$prefix" ]; then
+  json_blocked "$provider" PROVIDER_PREFIX_CONFLICT '插件托管安装目录不能为符号链接。'
+fi
 # 已有前缀的处理：可复用时直接继续安装缺失依赖（正常重试即可修复半安装的 pip）；
 # 非空且无法确认为可复用前缀时失败关闭并保留原目录，绝不先删或替换稳定环境。
 # “可复用”必须实际运行该解释器确认归属：sys.prefix 规范化后就是本前缀（正常 Conda/venv 都满足）；
@@ -86,8 +98,10 @@ if [ -e "$prefix" ] || [ -L "$prefix" ]; then
   if [ -x "$prefix/bin/python" ]; then
     actual_prefix=$("$prefix/bin/python" -c 'import os,sys;print(os.path.realpath(sys.prefix))' 2>/dev/null || :)
   fi
+  prefix_owner="$root"
+  if [ -n "${LYAPUNOV_PLUGIN_DATA_ROOT:-}" ]; then prefix_owner="$runtime_root"; fi
   case "$expected_prefix/" in
-    "$root/"*) ;;
+    "$prefix_owner/"*) ;;
     *) json_blocked "$provider" PROVIDER_PREFIX_OUTSIDE_ROOT "$prefix 指向产品根之外（实际前缀：${expected_prefix}）；为避免改写其它应用环境已停止。请在包内前缀安装或显式准备独立产品根。" ;;
   esac
   if [ -n "$actual_prefix" ] && [ "$actual_prefix" = "$expected_prefix" ]; then
@@ -100,8 +114,7 @@ if [ -e "$prefix" ] || [ -L "$prefix" ]; then
   fi
 fi
 # 几何烘焙沿各 SDK 的兼容 pin，公共 numpy/scipy 范围仍由 requirements-common.txt 唯一维护。
-mkdir -p "$root/.runtime/provider-download-cache"
-pip_cache_dir="$root/.runtime/provider-download-cache/pip"
+pip_cache_dir="$PIP_CACHE_DIR"
 mkdir -p "$pip_cache_dir"
 # 复用 uv/Conda 前缀时 pip 可能缺失，或旧 pip 在 Python 3.12 上 import 失败。
 # 只在目标包内前缀修复：先验证 -m pip --version，失败才用该解释器的 ensurepip，随后再次验证。

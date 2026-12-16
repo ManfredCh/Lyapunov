@@ -1,3 +1,5 @@
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /**
  * L384：命令面与工具面用**同一条入参校验**。
  *
@@ -15,12 +17,13 @@
  * `validateArgs`——缺 `path`/非字符串 ⇒ `INVALID_ARGS`；`""`/纯空白这类 schema 表达不了的
  * **值语义**仍由 L379/L380 落地的 `sessionPath` 判，给 `SCENE_PATH_INVALID`（见第 3 组用例）。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { Context } from "@deepseek-ai/cordis"
 import type { Agent } from "@deepseek-ai/dsh-agent"
 import Commands from "@deepseek-ai/dsh-commands"
 import { ToolCallId } from "@deepseek-ai/dsh-llm"
-import Sessions, { SessionId } from "@deepseek-ai/dsh-session"
+import { SessionId } from "@deepseek-ai/dsh-session"
 import SystemPrompt from "@deepseek-ai/dsh-system-prompt"
 import Tools, { type ToolExecutionResult } from "@deepseek-ai/dsh-tools"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
@@ -36,18 +39,18 @@ let base: string, ctx: Context, agent: Agent
 
 async function composeSession(dataRoot: string): Promise<{ ctx: Context; agent: Agent }> {
   const composed = new Context()
-  await composed.plugin(SystemPrompt)
-  await composed.plugin(Tools)
-  await composed.plugin(Sessions)
+  mountTestSessions(composed); await composed.plugin(SystemPrompt)
+  await composed.plugin(Tools); await composed.plugin(NativeToolRegistry)
+  await mountTestSessions(composed)
   await composed.plugin(Commands)
   await composed.plugin(scenePlugin, { dataRoot, productRoot: join(base, "no-bundled-product") })
-  const session = composed.sessions.create(SessionId(`scene-args-lane384-${Math.trunc(Date.now() % 1e9)}`), { meta: { cwd: join(base, "workspace") } })
+  const session = createTestSession(composed, SessionId(`scene-args-lane384-${Math.trunc(Date.now() % 1e9)}`), { meta: { cwd: join(base, "workspace") } })
   return { ctx: composed, agent: { id: session.id, session } as Agent }
 }
 
 /** 工具面：模型唯一的入参形状是 `{input: …}`（defineTool 校验外层对象）。 */
 async function callTool(name: string, input: unknown): Promise<ToolExecutionResult & { error?: { message?: string } }> {
-  return await ctx.tools.execute({ callId: ToolCallId(`lane384-${name}`), name, arguments: { input }, signal, agent }) as ToolExecutionResult & { error?: { message?: string } }
+  return await executeToolCall(ctx, { callId: ToolCallId(`lane384-${name}`), name, arguments: { input }, signal, agent }) as ToolExecutionResult & { error?: { message?: string } }
 }
 
 function textOf(result: ToolExecutionResult): string {
@@ -128,19 +131,19 @@ afterEach(async () => {
 describe("L384 命令面与工具面同一条入参校验（scene-kit invoke）", () => {
   test('scene_inspect 完整flat/nested输入返回相同Scene，mixed和缺sceneId仍拒绝',async()=>{
     await bridge('scene_create',{sceneId:SCENE_ID})
-    const call=async(arguments_:unknown)=>ctx.tools.execute({callId:ToolCallId('shape-inspect'),name:'scene_inspect',arguments:arguments_,signal,agent})
+    const call=async(arguments_:unknown)=>executeToolCall(ctx, {callId:ToolCallId('shape-inspect'),name:'scene_inspect',arguments:arguments_,signal,agent})
     const flat=await call({sceneId:SCENE_ID}),nested=await call({input:{sceneId:SCENE_ID}})
     expect(flat.isError).toBe(false);expect(nested.isError).toBe(false);expect(flat.value).toEqual(nested.value)
     expect((await call({input:{sceneId:SCENE_ID},sceneId:'other'})).isError).toBe(true)
     expect((await call({})).isError).toBe(true)
     expect((await call({sceneId:SCENE_ID,unknown:'extra'})).isError).toBe(true)
-    const other=ctx.sessions.create(SessionId('shape-isolated'),{meta:{cwd:join(base,'workspace')}})
-    const foreign=await ctx.tools.execute({callId:ToolCallId('shape-foreign'),name:'scene_inspect',arguments:{sceneId:SCENE_ID},signal,agent:{id:other.id,session:other} as Agent})
+    const other=createTestSession(ctx, SessionId('shape-isolated'),{meta:{cwd:join(base,'workspace')}})
+    const foreign=await executeToolCall(ctx, {callId:ToolCallId('shape-foreign'),name:'scene_inspect',arguments:{sceneId:SCENE_ID},signal,agent:{id:other.id,session:other} as Agent})
     expect(foreign.isError).toBe(true)
   })
   test("零参数工具的模型合法空对象进入实际SDK与命令桥，不制造input:undefined", async () => {
     for (const name of ["scene_list", "asset_missing", "asset_missing_rescan", "asset_authority_snapshot"]) {
-      const call = await ctx.tools.execute({ callId: ToolCallId(`noarg-${name}`), name, arguments: {}, signal, agent })
+      const call = await executeToolCall(ctx, { callId: ToolCallId(`noarg-${name}`), name, arguments: {}, signal, agent })
       expect(call.isError).toBe(false)
       const command = await bridge(name, {})
       expect("kind" in command && command.kind).toBe("success")
@@ -283,8 +286,8 @@ describe("L384 命令面与工具面同一条入参校验（scene-kit invoke）"
     expect(entity.components).toEqual({...components,mujoco:{...components.mujoco,flexMaterials:{block:{youngPa:40000,poisson:.3,rayleighDamping:.001}}}})
     const unchanged=await bridge("scene_physics_update",{sceneId:SCENE_ID,entityId:"flex",expectedRevision:stored.revision,native})
     expect("kind" in unchanged&&JSON.parse(unchanged.text).status).toBe("UNCHANGED")
-    const other=ctx.sessions.create(SessionId("native-isolated"),{meta:{cwd:join(base,"workspace")}})
-    const foreign=await ctx.tools.execute({callId:ToolCallId("native-foreign"),name:"scene_physics_update",arguments:{input:{sceneId:SCENE_ID,entityId:"flex",expectedRevision:stored.revision,native}},signal,agent:{id:other.id,session:other} as Agent})
+    const other=createTestSession(ctx, SessionId("native-isolated"),{meta:{cwd:join(base,"workspace")}})
+    const foreign=await executeToolCall(ctx, {callId:ToolCallId("native-foreign"),name:"scene_physics_update",arguments:{input:{sceneId:SCENE_ID,entityId:"flex",expectedRevision:stored.revision,native}},signal,agent:{id:other.id,session:other} as Agent})
     expect(foreign.isError).toBe(true);expect(await revisionOf(SCENE_ID)).toBe(stored.revision)
     const description=JSON.stringify(sceneEditParameters)
     expect(description).toContain("scene_physics_update.native");expect(description).toContain("robot_state");expect(description).not.toContain("sim_observe")

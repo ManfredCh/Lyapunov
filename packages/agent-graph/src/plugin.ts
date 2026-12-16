@@ -19,7 +19,7 @@ import type {} from '@deepseek-ai/dsh-commands'
 import type {} from '@deepseek-ai/dsh-subagent'
 import type {} from '@deepseek-ai/dsh-session-query'
 import { randomUUID } from 'node:crypto'
-import { compatibleToolInput } from '../../lyapunov-contracts/src/tool-input.ts'
+import { compatibleToolInput, executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import type { Campaign, CampaignTask, PairMember, PredicateExpr, TaskPartition, TaskStatus } from '../../lyapunov-contracts/src/agent-graph.ts'
 import { CampaignStore, defaultSessionWorkDir, assertSafeId } from './campaign-store.ts'
 import { CampaignRuntime, applyArtifactCollector } from './artifacts.ts'
@@ -96,15 +96,32 @@ export function apply(ctx: Context, config: Config = {}) {
   const store = new CampaignStore(workDirFor)
   const runtime = new CampaignRuntime(store, config.now ?? (() => Date.now()))
   applyArtifactCollector(ctx, runtime)
+  const startedSubagents = new Map<string, { id: string; cwd?: string }>()
+  ctx.on('subagent/start', info => {
+    if (!info.local) return
+    const live = ctx.get('sessions')?.get(info.id)
+    if (live) startedSubagents.set(String(info.id), live.header)
+  })
   ctx.on('subagent/end', async info => {
+    const captured = startedSubagents.get(String(info.id))
+    startedSubagents.delete(String(info.id))
     if (!info.local || !runtime.hasOpenRuns(info.id)) return
     const query = ctx.get('sessionQuery')
     if (!query) { ctx.logger.warn('一次性子会话run收尾缺少原sessionQuery，原件保留'); return }
-    using source = await query.observeSession(info.id, { projectionMode: 'none' })
-    const { foldSubagentDescriptor } = await import('@deepseek-ai/dsh-subagent')
-    // 续接会话的epoch结束仍可继续，不能按一次性任务关闭；模式只认原descriptor。
-    if (foldSubagentDescriptor(source.events.slice(source.inheritedEventCount))?.mode !== 'one-shot') return
-    await runtime.abortUnclosedRuns(source, info.stopReason)
+    try {
+      using source = await query.observeSession(info.id, { projectionMode: 'none' })
+      const { foldSubagentDescriptor } = await import('@deepseek-ai/dsh-subagent')
+      // 续接会话的epoch结束仍可继续，不能按一次性任务关闭；模式只认原descriptor。
+      if (foldSubagentDescriptor(source.events.slice(source.inheritedEventCount))?.mode !== 'one-shot') return
+      await runtime.abortUnclosedRuns({ session: { header: source.header } }, info.stopReason)
+    } catch (error) {
+      // DSH 0.2.2+ 无持久化的临时 local caller 子会话在 subagent/end 前已销毁，不可冷恢复；按终止收尾。
+      if ((error as { code?: unknown })?.code === 'SESSION_QUERY_SESSION_NOT_FOUND' && captured) {
+        await runtime.abortUnclosedRuns({ session: { header: captured } }, info.stopReason)
+        return
+      }
+      throw error
+    }
   })
 
   const findTask = (campaign: Campaign, taskId: unknown): CampaignTask => {
@@ -229,7 +246,7 @@ export function apply(ctx: Context, config: Config = {}) {
     // （campaign 投影、证据链 waterfall）才能看到与模型直呼一致的回执；参数按工具的 {input} 包络校验。
     ctx.commands.register({ name: toolName, description, input: { hint }, handler: async invocation => {
       try {
-        const result = await ctx.tools.execute({
+        const result = await executeToolCall(ctx, {
           name: toolName,
           arguments: { input: JSON.parse(invocation.rawInput) },
           callId: `campaign-command-${randomUUID()}` as ToolExecutionInput['callId'],

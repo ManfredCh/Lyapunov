@@ -1,3 +1,5 @@
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /**
  * L380（scene-kit 那一半）：命令桥 `scene_open`/`scene_save` 收到**缺失/非字符串/空白** `path` 时，
  * 回执必须是结构化错误 `SCENE_PATH_INVALID`，不能是 `isAbsolute(undefined)` 的原生 TypeError。
@@ -13,12 +15,13 @@
  * 不改的东西：`path` 仍是必填（schema 原样）、成功路径与既有错误语义（SCENE_ALREADY_EXISTS /
  * SCENE_CWD_UNRESOLVED）原样。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { Context } from "@deepseek-ai/cordis"
 import type { Agent } from "@deepseek-ai/dsh-agent"
 import Commands from "@deepseek-ai/dsh-commands"
 import { ToolCallId } from "@deepseek-ai/dsh-llm"
-import Sessions, { SessionId } from "@deepseek-ai/dsh-session"
+import { SessionId } from "@deepseek-ai/dsh-session"
 import SystemPrompt from "@deepseek-ai/dsh-system-prompt"
 import Tools, { type ToolExecutionResult } from "@deepseek-ai/dsh-tools"
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
@@ -33,12 +36,12 @@ let base: string, ctx: Context, agent: Agent
 
 async function composeSession(dataRoot: string): Promise<{ ctx: Context; agent: Agent }> {
   const composed = new Context()
-  await composed.plugin(SystemPrompt)
-  await composed.plugin(Tools)
-  await composed.plugin(Sessions)
+  mountTestSessions(composed); await composed.plugin(SystemPrompt)
+  await composed.plugin(Tools); await composed.plugin(NativeToolRegistry)
+  await mountTestSessions(composed)
   await composed.plugin(Commands)
   await composed.plugin(scenePlugin, { dataRoot, productRoot: join(base, "no-bundled-product") })
-  const session = composed.sessions.create(SessionId(`scene-path-invalid-${Math.trunc(Date.now() % 1e9)}`), { meta: { cwd: join(base, "workspace") } })
+  const session = createTestSession(composed, SessionId(`scene-path-invalid-${Math.trunc(Date.now() % 1e9)}`), { meta: { cwd: join(base, "workspace") } })
   return { ctx: composed, agent: { id: session.id, session } as Agent }
 }
 
@@ -125,7 +128,7 @@ describe("命令桥 scene_open / scene_save：path 缺失或类型不对 → 结
   })
 
   test("工具面零变化：path 仍必填，schema 自己先挡（本次没动 schema 必填性）", async () => {
-    const result = await ctx.tools.execute({ callId: ToolCallId("lane380-tool-open"), name: "scene_open", arguments: { input: { sceneId: SCENE_ID } }, signal, agent })
+    const result = await executeToolCall(ctx, { callId: ToolCallId("lane380-tool-open"), name: "scene_open", arguments: { input: { sceneId: SCENE_ID } }, signal, agent })
     expect(result.isError).toBe(true)
     expect(textOf(result)).toContain('invalid arguments: missing required property "input.path"')
   })

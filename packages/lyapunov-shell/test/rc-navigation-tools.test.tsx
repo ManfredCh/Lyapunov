@@ -75,7 +75,7 @@ describe("RC 工具轨顺序与独立 Physics（R-001/R-009）", () => {
   })
 
   test("真渲染 ToolRail：点击 Physics 切到独立面板，引擎按钮只切偏好并提供当前名", async () => {
-    const {JSDOM} = createRequire(new URL("../../../.upstream/deepseek-harness-0.2.0-rc.2/package.json", import.meta.url))("jsdom") as {JSDOM: new (html: string, options?: {url?: string}) => {window: Window & typeof globalThis}}
+    const {JSDOM} = createRequire(new URL("../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json", import.meta.url))("jsdom") as {JSDOM: new (html: string, options?: {url?: string}) => {window: Window & typeof globalThis}}
     const dom = new JSDOM('<div id="root"></div>', {url: "http://fixture.invalid"})
     const saved = new Map<string, PropertyDescriptor | undefined>()
     for (const key of ["window", "document", "HTMLElement", "Node", "navigator", "localStorage", "IS_REACT_ACT_ENVIRONMENT"]) {
@@ -134,7 +134,7 @@ describe("RC 工具轨顺序与独立 Physics（R-001/R-009）", () => {
 
 describe("R-009 引擎偏好往返：下一次动作按最新 preference，不按运行中 engine", () => {
   test("运行中引擎不变时，连续点击按保存偏好 MuJoCo→Isaac→MuJoCo→Isaac 请求", async () => {
-    const {JSDOM} = createRequire(new URL("../../../.upstream/deepseek-harness-0.2.0-rc.2/package.json", import.meta.url))("jsdom") as {JSDOM: new (html: string, options?: {url?: string}) => {window: Window & typeof globalThis}}
+    const {JSDOM} = createRequire(new URL("../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json", import.meta.url))("jsdom") as {JSDOM: new (html: string, options?: {url?: string}) => {window: Window & typeof globalThis}}
     const dom = new JSDOM('<div id="root"></div>', {url: "http://fixture.invalid"})
     const saved = new Map<string, PropertyDescriptor | undefined>()
     for (const key of ["window", "document", "HTMLElement", "Node", "navigator", "IS_REACT_ACT_ENVIRONMENT"]) {

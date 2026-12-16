@@ -1,3 +1,4 @@
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 import {test,expect} from 'bun:test'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {createElement,act} from 'react'
@@ -7,11 +8,11 @@ import {RobotControlPanel,ActionCards} from '../src/robot-control-panel.tsx'
 import {validateControlDisplay,validateRegisteredControlDisplay,projectControlActionRows,upsertControlActionRow} from '../src/control-gesture.ts'
 import {workbenchAPI,bindControlExitState} from '../src/workbench-api.ts'
 import {projectWireEvent} from '../../lyapunov-contracts/src/session-event-projection.ts'
-import {deriveEventMessage} from '@deepseek-ai/dsh-session/surface'
+import {deriveEventMessage} from '@deepseek-ai/dsh-session/types'
 import {Context} from '@deepseek-ai/cordis'
-import SessionStore,{SessionId} from '@deepseek-ai/dsh-session'
+import {SessionId} from '@deepseek-ai/dsh-session'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
-const sdkRoot=new URL('../../../.upstream/deepseek-harness-0.2.0-rc.2/',import.meta.url).href
+const sdkRoot=new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/',import.meta.url).href
 const sdkFixture=async()=>{const path=sdkRoot+'packages/client/ui-chat/src/client/conversation-nodes/';return {...await import(path+'command.ts'),...await import(sdkRoot+'packages/client/ui-conversation/src/client/conversation/assembler.ts'),...await import(path+'chat-snapshot-builder.ts')}}
 const display=(sequence:number,phase:'update'|'final'|'stop'='update')=>({kind:'control-gesture' as const,clientId:'client',gestureId:'gesture',worldId:'world',generation:2,entityId:'robot',jointName:'j1',sequence,phase})
 const at=(seq:number,type:string,data:any)=>({seq,time:seq*10,type,data})
@@ -67,9 +68,9 @@ test('UI metadata只关联显示并校验原动作/窗口scope，公开投影保
  expect(validateRegisteredControlDisplay(undefined,'robot_move',input,selected,undefined,[])).toBeUndefined()
 })
 test('实际私有SDK executeDisplayed只追加原run/done，legacy接口保留且拒非法metadata',async()=>{
- const ctx=new Context();await ctx.plugin(SessionStore);await ctx.plugin(CommandRuntime)
+ const ctx=new Context();await mountTestSessions(ctx);await ctx.plugin(CommandRuntime)
  {
-  const session=ctx.sessions.create(SessionId('manual-events-fixture')),agent:any={id:session.id,session}
+  const session=createTestSession(ctx, SessionId('manual-events-fixture')),agent:any={id:session.id,session}
   ctx.commands.register({name:'gesture_fixture',description:'fixture',handler:()=>({kind:'success',text:JSON.stringify(receipt('actual'))})})
   await ctx.commands.executeDisplayed(agent,'/gesture_fixture',[],display(1,'final'),new AbortController().signal)
   await ctx.commands.execute(agent,'/gesture_fixture',[],new AbortController().signal)
@@ -161,7 +162,7 @@ test('桌面committing真实订阅锁住晚到控制，flush失败解锁；Stop/
 })
 
 test('异步读回零关节目标会填入0，缺失读数保持空态且不代发动作',async()=>{
- const {JSDOM}=createRequire(new URL('../../../.upstream/deepseek-harness-0.2.0-rc.2/package.json',import.meta.url))('jsdom')
+ const {JSDOM}=createRequire(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json',import.meta.url))('jsdom')
  const dom=new JSDOM('<div id="root"></div>'),saved=new Map<string,PropertyDescriptor|undefined>()
  for(const key of ['window','document','navigator','IS_REACT_ACT_ENVIRONMENT']){saved.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value:key==='IS_REACT_ACT_ENVIRONMENT'?true:dom.window[key],configurable:true,writable:true})}
  const {createRoot}=await import('react-dom/client'),root=createRoot(dom.window.document.getElementById('root')!),joint={name:'joint1',type:'hinge',unit:'rad',range:[-2.9,2.9]} as const

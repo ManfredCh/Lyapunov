@@ -86,7 +86,7 @@ export function NativePhysicsPanel({ sceneId, revision, entity, observation, rea
   const key = `${sceneId}:${entity.entityId}:${visibleTarget?.key ?? ''}`
   const [draft, setDraft] = useState(() => createDraft(sceneId, revision, entity, visibleTarget))
   const drafts = useRef(new Map<string, NativeDraft>()), draftRef = useRef(draft), activeKey = useRef(key)
-  const pendingSave = useRef<Promise<void>>()
+  const pendingSave = useRef<Promise<void> | undefined>(undefined)
   const [saving, setSaving] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("")
   draftRef.current = draft
   const visible = useRef({ key, sceneId, revision, entity, target: visibleTarget }); visible.current = { key, sceneId, revision, entity, target: visibleTarget }

@@ -37,7 +37,7 @@ test("guest 装配本地owner，中央生成分享与隐藏模型provider不装�
 test("guest 使用原生 include 替换唯一 credential owner并开启空自有provider及Models",()=>{
   const warnings:string[]=[]
   const baseline=[{id:"settings",name:"@deepseek-ai/dsh-settings-file"},{id:"credentials",name:"@deepseek-ai/dsh-credentials-local"},...["agent-default-model","llm-deepseek","llm-pi-ai","web-search-deepseek","session-title-llm","ui-settings-models"].map(id=>({id,name:id,disabled:true}))]
-  const effective=applyEntryPatches(baseline,guestModelRows("/fixture/guest/dsh"),message=>warnings.push(message))
+  const effective=applyEntryPatches(baseline,guestModelRows("/fixture/guest/dsh"),message=>warnings.push(message)).data
   expect(warnings).toEqual([])
   expect(effective.find(row=>row.id==="credentials")?.disabled).toBe(true)
   expect(effective.filter(row=>!row.disabled).map(row=>row.name)).toEqual(["@deepseek-ai/dsh-settings-file","llm-pi-ai","ui-settings-models","@lyapunov/desktop/guest-credentials"])

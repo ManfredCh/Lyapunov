@@ -1,3 +1,5 @@
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /**
  * `sim_open` 的取消接线测试（91_isaac_startup_lifecycle，载体按联合候选改写）：**真实 ToolRegistry /
  * CommandRegistry** → 真实 robot-tools 插件 → 真实 Provider → 真实子进程传输。
@@ -18,12 +20,13 @@
  * 它不证明任何引擎的物理/渲染行为，也不替代真实 Kit / 真实 MuJoCo 复核（真实 MuJoCo 的取消与清场见
  * 110 任务 `evidence/mujoco-cancel-probe.ts`）。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import Commands from '@deepseek-ai/dsh-commands'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import Sessions, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import Tools, { type ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 import { closeSync, existsSync, openSync, readFileSync, writeFileSync } from 'node:fs'
@@ -86,15 +89,15 @@ beforeEach(async () => {
   process.env.FAKE_MARKER = marker
   process.env.FAKE_SCENARIO = scenario({ ready: 'never', phases: true, stderr: 'FAKE_KIT_STDERR 停在 carb 初始化' })
   ctx = new Context()
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(Tools)
-  await ctx.plugin(Sessions)
+  mountTestSessions(ctx); await ctx.plugin(SystemPrompt)
+  await ctx.plugin(Tools); await ctx.plugin(NativeToolRegistry)
+  await mountTestSessions(ctx)
   await ctx.plugin(Commands)
   await ctx.plugin(scenePlugin, { dataRoot: join(base, 'data'), productRoot: join(base, 'no-bundled-product') })
   // 载体是候选里的真 MuJoCoProvider；引擎进程由假 worker 顶替（scenario/marker 经 env 传入）。
   await ctx.plugin(simWithFakeMuJoCoWorker())
   await ctx.plugin(robotTools)
-  const session = ctx.sessions.create(SessionId(SESSION_ID))
+  const session = createTestSession(ctx, SessionId(SESSION_ID))
   agent = { id: session.id, session } as Agent
 })
 
@@ -133,7 +136,7 @@ function transportPhases(): string[] {
 }
 
 async function callTool(name: string, input: unknown, signal: AbortSignal): Promise<ToolExecutionResult> {
-  return await ctx.tools.execute({ callId: ToolCallId(`${name}-${++calls}`), name, arguments: { input }, signal, agent })
+  return await executeToolCall(ctx, { callId: ToolCallId(`${name}-${++calls}`), name, arguments: { input }, signal, agent })
 }
 
 /** 真实场景（临时 dataRoot 上的 SceneStore）：sim_open 要读的是真 Scene 文档，不是测试造的替身。 */
@@ -296,12 +299,12 @@ describe.skipIf(PYTHON === undefined)('MuJoCo sim_open 的取消接线（同一�
   test('取消第二个 world 的 sim_open：工具面拿到取消，已交付的 world 仍在列表里，取消的世界被清掉', async () => {
     process.env.FAKE_SCENARIO = scenario({ ready: 'ok', phases: true, openDelayByWorld: { 'world-b': 700 } })
     const mujoco = new Context()
-    await mujoco.plugin(SystemPrompt); await mujoco.plugin(Tools); await mujoco.plugin(Sessions); await mujoco.plugin(Commands)
+    mountTestSessions(mujoco); await mujoco.plugin(SystemPrompt); await mujoco.plugin(Tools); await mujoco.plugin(NativeToolRegistry); await mountTestSessions(mujoco); await mujoco.plugin(Commands)
     await mujoco.plugin(scenePlugin, { dataRoot: join(base, 'data-mujoco'), productRoot: join(base, 'no-bundled-product') })
     await mujoco.plugin(simWithFakeMuJoCoWorker())
     await mujoco.plugin(robotTools)
-    const mujocoAgent = { id: SessionId(MUJOCO_SESSION_ID), session: mujoco.sessions.create(SessionId(MUJOCO_SESSION_ID)) } as unknown as Agent
-    const call = (name: string, input: unknown, signal: AbortSignal) => mujoco.tools.execute({ callId: ToolCallId(`${name}-mujoco-${++calls}`), name, arguments: { input }, signal, agent: mujocoAgent })
+    const mujocoAgent = { id: SessionId(MUJOCO_SESSION_ID), session: createTestSession(mujoco, SessionId(MUJOCO_SESSION_ID)) } as unknown as Agent
+    const call = (name: string, input: unknown, signal: AbortSignal) => executeToolCall(mujoco, { callId: ToolCallId(`${name}-mujoco-${++calls}`), name, arguments: { input }, signal, agent: mujocoAgent })
     const created = await call('scene_create', { sceneId: 'scene-mujoco-cancel' }, new AbortController().signal)
     if (created.isError) throw new Error(`创建夹具场景失败：${created.error.message}`)
     const sceneId = (created.value as { sceneId: string }).sceneId

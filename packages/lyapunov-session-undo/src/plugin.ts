@@ -3,13 +3,14 @@ import type { Context } from '@deepseek-ai/cordis'
 import Schema from '@deepseek-ai/schemastery'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
+import type {} from '@deepseek-ai/dsh-session-query'
 import type {} from '@deepseek-ai/dsh-commands'
 import type {} from '@deepseek-ai/dsh-agent'
 import { SessionUndoController } from './controller.ts'
 import type {} from './types.ts'
 
 export const name = 'lyapunov-session-undo'
-export const inject = ['commands', 'agents', 'sessions', 'sessionController', 'sessionPersistence', 'attachments']
+export const inject = ['commands', 'agents', 'sessions', 'sessionController', 'sessionQuery', 'sessionPersistence', 'attachments']
 export interface Config { dataRoot: string; snapshots?: boolean; excludedRoots?: string[] }
 export const Config: Schema<Config> = Schema.object({ dataRoot: Schema.string().required(), snapshots: Schema.boolean().default(true), excludedRoots: Schema.array(Schema.string()).default([]) })
 
@@ -37,8 +38,8 @@ export function apply(ctx: Context, config: Config): void {
   connection.fetch.register({ path: '/api/lyapunov/history-draft', methods: ['POST'], requestBody: 'buffered', async fetch(request) {
     const input = await request.json() as { sessionId?: string; userSeq?: number }
     if (!input.sessionId || !Number.isSafeInteger(input.userSeq) || input.userSeq! < 0) return Response.json({ error: '需要sessionId与非负userSeq。' }, { status: 400 })
-    const state = await ctx.sessionController.inspect(SessionId(input.sessionId), request.signal)
-    const event = state.events[input.userSeq!]
+    using observation = await ctx.sessionQuery.observeSession(SessionId(input.sessionId), { signal: request.signal, projectionMode: 'none' })
+    const event = observation.events[input.userSeq!]
     if (event?.type !== 'user/message' || event.data.source.kind !== 'user' || event.surfaceOp !== 'append') return Response.json({ error: '该位置不是原生用户消息。' }, { status: 404 })
     const content: unknown[] = []
     for (const part of event.data.content) {

@@ -11,6 +11,9 @@
  *   bun run .runtime/lane-base-token/real-corpus.ts                           # 真实资产盘读数
  */
 import { Context } from "@deepseek-ai/cordis"
+import SessionProjectionRegistry from "@deepseek-ai/dsh-session-projection"
+import { MemorySessionDataService } from "@deepseek-ai/dsh-agent-loop-testkit"
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
 import Timer from "@deepseek-ai/cordis-plugin-timer"
 import AttachmentLocal from "@deepseek-ai/dsh-attachment-local"
 import SystemPrompt from "@deepseek-ai/dsh-system-prompt"
@@ -69,9 +72,12 @@ export async function boot(options: { root?: string; sceneRoot?: string; session
   ctx.provide("jobs", { attachController: () => () => undefined, start: async () => ({ jobId: "job-stub" }), get: () => undefined })
   ctx.provide("subprocess", { spawn: async () => { throw new Error("SUBPROCESS_NOT_AVAILABLE_IN_TEST") } })
   await ctx.plugin(Timer as never)
+  new MemorySessionDataService(ctx)
+  new SessionProjectionRegistry(ctx)
   await ctx.plugin(SystemPrompt as never)
   await ctx.plugin(AttachmentLocal as never, { dshHome: join(root, "dsh") } as never)
   await ctx.plugin(ToolRuntime as never)
+  await ctx.plugin(NativeToolRegistry as never)
   const { apply } = await import("../src/plugin.ts")
   await ctx.plugin({
     name: "lyapunov-shell-route-base",

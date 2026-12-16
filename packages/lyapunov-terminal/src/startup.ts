@@ -4,6 +4,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import Schema from '@deepseek-ai/schemastery'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { ModelSelection, SessionSummary } from '@deepseek-ai/dsh-api-session-controller'
+import type {} from '@deepseek-ai/dsh-api-settings-controller'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
@@ -144,12 +145,11 @@ export async function startTerminalSession(ctx: Context, config: TerminalStartup
     const existing = ctx.sessionProjections.stateOf(agent.session, 'agentPreset') ?? agent.session.header.agentPreset
     if (existing !== config.agentPreset) await presets.select(agent, config.agentPreset)
   }
-  const selection = ctx.sessionProjections.stateOf(agent.session, 'modelSelection')
-  const previous = selection?.pending ?? selection?.lastUsed ?? ctx.agentDefaultModel.currentSelection()
+  const previous = agent.model.current() ?? ctx.agentDefaultModel.currentSelection()
   let selectedModel: ModelSelection | undefined = previous
   if (disposition === 'created' || config.model !== undefined || config.reasoningEffort !== undefined) {
     const route = config.model === undefined ? previous : { provider: config.provider!, model: config.model }
-    const catalog = await ctx.sessionController.modelCatalog()
+    const catalog = await ctx.modelController.catalog()
     const reasoningEffort = config.reasoningEffort ?? highestReasoningEffort(catalog, route.provider, route.model)
     selectedModel = (await ctx.sessionController.selectModel({ sessionId, provider: route.provider, model: route.model, ...(reasoningEffort === undefined ? {} : { reasoningEffort }) })).selected
   }

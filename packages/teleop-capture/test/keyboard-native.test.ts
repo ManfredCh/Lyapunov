@@ -1,3 +1,4 @@
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
@@ -59,7 +60,7 @@ test('真实 Capture 键盘、MuJoCo 抓放、控制录制、Lab 导出与原生
   await ctx.plugin(await plugin('teleop-capture'), { python: process.env.LYAPUNOV_CAPTURE_PYTHON })
   let counter = 0
   const tool = async (name: string, input: Record<string, unknown>) => {
-   const result = await ctx.tools.execute({ name, arguments: { input }, callId: ToolCallId(`capture-test:${++counter}`), agent, signal: new AbortController().signal })
+   const result = await executeToolCall(ctx, { name, arguments: { input }, callId: ToolCallId(`capture-test:${++counter}`), agent, signal: new AbortController().signal })
    assert.equal(result.isError === true, false, JSON.stringify(result.content))
    return result.value as Record<string, any>
   }

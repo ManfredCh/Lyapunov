@@ -36,7 +36,7 @@ describe('发行原生构建与归档接线', () => {
     try{
       for(const name of names){const file=join(stage,lock.directory,'packages/client',name,'lib/client.js');mkdirSync(dirname(file),{recursive:true});writeFileSync(file,'old fixture')}
       await buildReleaseClientVersions(upstream,stage,lock.directory,'0.2.1')
-      for(const name of names){const text=readFileSync(join(stage,lock.directory,'packages/client',name,'lib/client.js'),'utf8');expect(text).toContain('0.2.1');expect(text).not.toContain('"0.2.0-rc.2"')}
+      for(const name of names){const text=readFileSync(join(stage,lock.directory,'packages/client',name,'lib/client.js'),'utf8');expect(text).toContain('0.2.1');expect(text).not.toContain('"0.2.2-rc.5"')}
       originals.forEach((file,index)=>expect(readFileSync(file)).toEqual(before[index]!))
     }finally{rmSync(stage,{recursive:true,force:true})}
   },30000)

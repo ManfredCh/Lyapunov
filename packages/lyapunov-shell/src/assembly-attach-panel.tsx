@@ -206,8 +206,8 @@ export function AssemblyAttachPanel({tr, source, targetCandidates, describeTarge
   const currentSourceRef = useRef(source.entityId); currentSourceRef.current = source.entityId
   // 停放拾取：进入前的草稿快照、最近一次画布点、以及给宿主的稳定控制器。所有方法只读 ref，避免闭包过期。
   const parkingRef = useRef<RobotAnchorPose>(parking); parkingRef.current = parking
-  const pickBeforeRef = useRef<RobotAnchorPose>()
-  const pickPointRef = useRef<[number, number, number]>()
+  const pickBeforeRef = useRef<RobotAnchorPose | undefined>(undefined)
+  const pickPointRef = useRef<[number, number, number] | undefined>(undefined)
   const pickEndRef = useRef(onParkingPickEnd); pickEndRef.current = onParkingPickEnd
   const trRef = useRef(tr); trRef.current = tr
   /** Alignment 折叠的 DOM 句柄：首屏短状态可一键展开，不把源选择藏到找不着。 */
@@ -247,8 +247,8 @@ export function AssemblyAttachPanel({tr, source, targetCandidates, describeTarge
   const previewWorldRef = useRef({key: previewWorldKey})
   if (previewWorldRef.current.key !== previewWorldKey) previewWorldRef.current = {key: previewWorldKey}
   const previewWorld = previewWorldRef.current
-  const previewPendingRef = useRef<{world: typeof previewWorld; sequence: number}>()
-  const applyPendingRef = useRef<number>()
+  const previewPendingRef = useRef<{world: typeof previewWorld; sequence: number} | undefined>(undefined)
+  const applyPendingRef = useRef<number | undefined>(undefined)
   useEffect(() => {
     // 已展示的未提交预览也不能跨世界继续挂 ghost；提交中的 result 留作本次回执的关系详情。
     if (!applied) {

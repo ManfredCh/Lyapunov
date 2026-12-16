@@ -21,7 +21,7 @@
  */
 import { Context } from "@deepseek-ai/cordis"
 import { SessionId } from "@deepseek-ai/dsh-session"
-import JsonlSessionPersistence from "@deepseek-ai/dsh-session-persistence-jsonl"
+import * as JsonlSessionPersistence from "@deepseek-ai/dsh-session-persistence-jsonl"
 import { createHash } from "node:crypto"
 import { existsSync } from "node:fs"
 import { cp, mkdir, mkdtemp, readFile, readdir, stat, writeFile } from "node:fs/promises"

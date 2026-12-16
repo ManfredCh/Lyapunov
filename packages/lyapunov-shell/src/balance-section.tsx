@@ -19,7 +19,7 @@ import {useCallback,useEffect,useRef,useState} from "react"
 
 export function BalanceSection({t}:PropsLocale<"lyapunov">){
   const [state,setState]=useState<BridgeAccountState>(),[mode,setMode]=useState<"formal"|"developer">(),[busy,setBusy]=useState(false),[error,setError]=useState<string>(),[loading,setLoading]=useState(true)
-  const epoch=useRef(0),accountId=useRef<string>()
+  const epoch=useRef(0),accountId=useRef<string | undefined>(undefined)
   const locale=t("open")==="Scene workbench"?"en":"zh"
   const showAccount=useCallback(async()=>{
     const api=bridge()

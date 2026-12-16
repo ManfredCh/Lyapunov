@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "zod": "4.4.3"
+    "zod": "4.6.6"
   },
   "exports": {
     ".": "./dist/plugin.js",
@@ -33,7 +33,7 @@
     }
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-atomic-write": "0.2.0-rc.2"
+    "@deepseek-ai/dsh-atomic-write": "0.3.0-rc.2"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-atomic-write": {

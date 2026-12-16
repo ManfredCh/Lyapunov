@@ -1,5 +1,5 @@
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
-import { selectActiveHistoryEvents } from '@deepseek-ai/dsh-session/surface'
+import { selectActiveHistoryEvents } from '@deepseek-ai/dsh-session/types'
 import { historyLines } from './format.ts'
 
 export interface TerminalHistoryOptions {

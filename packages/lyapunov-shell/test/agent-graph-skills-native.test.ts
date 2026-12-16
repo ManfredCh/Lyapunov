@@ -1,4 +1,5 @@
 /** 原文件系统技能 Provider + 原 skill 工具；独立工作区没有源码仓的 .agents。 */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import {describe,expect,test} from 'bun:test'
 import {mkdtemp,readFile,realpath,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
@@ -18,6 +19,7 @@ describe('Agent Graph 原角色协议随插件交付',()=>{
   const ctx=new Context()
   try{
    await mountAgentLoopTestDependencies(ctx)
+   ctx.provide('workingDirectory',{get:(s:{header:{cwd?:string}})=>s.header.cwd??cwd,ensure:async(a:{session:{header:{cwd?:string}}})=>a.session.header.cwd??cwd,host:()=>undefined} as never)
    await ctx.plugin(SkillRegistry)
    await ctx.plugin(SkillFileSystem,{providerName:'lyapunov-domain',includeDefaultRoots:false,customSkillDirs:[skillRoot],watch:false})
    await ctx.plugin(ToolSkill)
@@ -37,14 +39,14 @@ describe('Agent Graph 原角色协议随插件交付',()=>{
    for (const name of robotics) {
     const entry = catalog.skills.find(skill => skill.name === name)
     expect(entry).toBeDefined()
-    const result = await ctx.tools.execute({name:'skill',arguments:{name},callId:ToolCallId(`load-${name}`),signal:new AbortController().signal,agent})
+    const result = await executeToolCall(ctx, {name:'skill',arguments:{name},callId:ToolCallId(`load-${name}`),signal:new AbortController().signal,agent})
     expect(result.isError).toBe(false)
     const loaded = result.value as {name:string;resourceBase:{kind:string;path:string}}
     expect(loaded.name).toBe(name)
     expect(await realpath(loaded.resourceBase.path)).toBe(await realpath(join(skillRoot,name)))
    }
    for(const name of ['skill-campaign','skill-debug','skill-verify']){
-    const result=await ctx.tools.execute({name:'skill',arguments:{name},callId:ToolCallId(`load-${name}`),signal:new AbortController().signal,agent})
+    const result=await executeToolCall(ctx, {name:'skill',arguments:{name},callId:ToolCallId(`load-${name}`),signal:new AbortController().signal,agent})
     expect(result.isError).toBe(false)
     const loaded=result.value as {name:string;content:string;resourceBase:{kind:string;path:string}}
     expect(loaded.name).toBe(name);expect(loaded.resourceBase.kind).toBe('directory')

@@ -4,10 +4,17 @@ import {randomUUID} from 'node:crypto'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {createRequire} from 'node:module'
 import {composeEntries,loadOptionalPatches,loadOverlayPatches,resolveBundleDir} from '@deepseek-ai/dsh-app-boot'
-import {applyEntryPatches,entryListSchema,type PatchOptions} from '@deepseek-ai/cordis-plugin-include'
+import * as cordisInclude from '@deepseek-ai/cordis-plugin-include'
+import type {PatchOptions} from '@deepseek-ai/cordis-plugin-include'
 import type {EntryOptions} from '@deepseek-ai/cordis-plugin-loader'
 
-const {load}=createRequire(import.meta.resolve('@deepseek-ai/cordis-plugin-include'))('js-yaml') as {load:(text:string,options:{schema:unknown})=>unknown}
+const {applyEntryPatches}=cordisInclude
+function parseEntryYamlCompat(text:string):unknown{
+ const mod=cordisInclude as unknown as {parseEntryYaml?:(s:string)=>unknown;entryListSchema?:unknown}
+ if(typeof mod.parseEntryYaml==='function')return mod.parseEntryYaml(text)
+ const {load}=createRequire(import.meta.resolve('@deepseek-ai/cordis-plugin-include'))('js-yaml') as {load:(text:string,options:{schema:unknown})=>unknown}
+ return load(text,{schema:mod.entryListSchema})
+}
 type Manifest=Record<string,unknown>
 type ProductLink={name:string;path:string;previous:string;target:string;realTarget:string;installation:string}
 /**
@@ -209,9 +216,10 @@ async function assertUnusedMissingLinks(input:{profileDirectory:string;installAn
     const identity=JSON.stringify([path,dirname(declaredPath),config.patches??[]]);if(includeVisited.has(identity))throw new Error('PRODUCT_PACKAGE_USAGE_UNRESOLVED: Include 循环，保留旧产品链接')
     includeVisited.add(identity)
     let data:unknown
-    try{data=load(await readFile(path,'utf8'),{schema:entryListSchema})}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT'&&Array.isArray(config.initial))data=config.initial;else throw error}
+    try{data=parseEntryYamlCompat(await readFile(path,'utf8'))}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT'&&Array.isArray(config.initial))data=config.initial;else throw error}
     if(!Array.isArray(data))throw new Error('PRODUCT_PACKAGE_USAGE_UNRESOLVED: Include 不是插件数组 '+path)
-    await entries(applyEntryPatches(data as EntryOptions[],config.patches as PatchOptions[]|undefined,()=>{}),dirname(declaredPath));includeVisited.delete(identity)
+    const patched=applyEntryPatches(data as EntryOptions[],config.patches as PatchOptions[]|undefined,()=>{})
+    await entries(Array.isArray(patched)?patched:patched.data,dirname(declaredPath));includeVisited.delete(identity)
    }
   }
  }

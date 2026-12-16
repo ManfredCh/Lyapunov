@@ -1,9 +1,20 @@
 import { access, lstat, mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve, relative } from 'node:path'
 import { createRequire } from 'node:module'
-import { entryListSchema } from '@deepseek-ai/cordis-plugin-include'
-// 与原生 Include 使用同一个 YAML 方言和依赖实例。
-const { load, dump } = createRequire(import.meta.resolve('@deepseek-ai/cordis-plugin-include'))('js-yaml')
+import * as cordisInclude from '@deepseek-ai/cordis-plugin-include'
+// 与原生 Include 使用同一个 YAML 方言和依赖实例（兼容 1.1 entryListSchema 与 1.2 parseEntryYaml）。
+function parseEntryYamlCompat(text: string): unknown {
+  const mod = cordisInclude as unknown as { parseEntryYaml?: (s: string) => unknown; entryListSchema?: unknown }
+  if (typeof mod.parseEntryYaml === 'function') return mod.parseEntryYaml(text)
+  const { load } = createRequire(import.meta.resolve('@deepseek-ai/cordis-plugin-include'))('js-yaml')
+  return load(text, { schema: mod.entryListSchema })
+}
+function stringifyEntryYamlCompat(value: unknown): string {
+  const mod = cordisInclude as unknown as { stringifyEntryYaml?: (v: unknown) => string; entryListSchema?: unknown }
+  if (typeof mod.stringifyEntryYaml === 'function') return mod.stringifyEntryYaml(value)
+  const { dump } = createRequire(import.meta.resolve('@deepseek-ai/cordis-plugin-include'))('js-yaml')
+  return dump(value, { schema: mod.entryListSchema, noRefs: true })
+}
 
 export type LegacyProfileMigration = {
   status: 'not-needed' | 'migrated' | 'already-migrated'
@@ -117,7 +128,7 @@ async function exists(path: string) {
 }
 
 function anchorLegacyRelativeReferences(text: string, sourceDir: string) {
-  const patches = load(text, { schema: entryListSchema })
+  const patches = parseEntryYamlCompat(text)
   if (!Array.isArray(patches)) throw new Error('旧 Profile patch 必须是 Cordis patch 数组')
   const anchor = (value: unknown) => typeof value === 'string' && /^\.\.?\//.test(value) ? resolve(sourceDir, value) : value
   const visit = (rows: any[]) => {
@@ -131,7 +142,7 @@ function anchorLegacyRelativeReferences(text: string, sourceDir: string) {
     }
   }
   visit(patches)
-  return dump(patches, { schema: entryListSchema, noRefs: true })
+  return stringifyEntryYamlCompat(patches)
 }
 
 /** 将旧 profile 的用户 patch 一次性接到新 profile，不删除旧目录且不覆盖新 patch。 */

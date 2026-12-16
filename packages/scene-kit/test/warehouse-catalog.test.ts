@@ -1,3 +1,6 @@
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import {test,expect} from 'bun:test'
 import {parseWarehouseCsv,loadWarehouseCatalog,warehouseEntry,verifyWarehouseFile,gitBlob,sha256,WAREHOUSE_REPO,WAREHOUSE_REVISION} from '../src/warehouse-catalog.ts'
 import {simreadySearch,simreadyDetail} from '../src/simready-assets.ts'
@@ -95,14 +98,14 @@ test('源文件身份区分Git blob和LFS SHA，不能把自己的SHA冒称新�
 })
 
 test('真实ToolRegistry同路提供旧Warehouse搜索与详情，不内联二进制或undefined值',async()=>{
- const {Context}=await import('@deepseek-ai/cordis'),{default:SystemPrompt}=await import('@deepseek-ai/dsh-system-prompt'),{default:Tools}=await import('@deepseek-ai/dsh-tools'),{default:Sessions,SessionId}=await import('@deepseek-ai/dsh-session'),{default:Commands}=await import('@deepseek-ai/dsh-commands'),{ToolCallId}=await import('@deepseek-ai/dsh-llm'),Scene=await import('../src/plugin.ts')
+ const {Context}=await import('@deepseek-ai/cordis'),{default:SystemPrompt}=await import('@deepseek-ai/dsh-system-prompt'),{default:Tools}=await import('@deepseek-ai/dsh-tools'),{SessionId}=await import('@deepseek-ai/dsh-session'),{default:Commands}=await import('@deepseek-ai/dsh-commands'),{ToolCallId}=await import('@deepseek-ai/dsh-llm'),Scene=await import('../src/plugin.ts')
  const {mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path'),root=await mkdtemp(join(tmpdir(),'warehouse-tools-'))
- try{const ctx=new Context();await ctx.plugin(SystemPrompt);await ctx.plugin(Tools);await ctx.plugin(Sessions);await ctx.plugin(Commands);await ctx.plugin(Scene,{dataRoot:join(root,'catalog'),productRoot:join(root,'empty')})
-  const session=ctx.sessions.create(SessionId('warehouse-fixture')),agent={id:session.id,session} as any,signal=new AbortController().signal
-  const search=await ctx.tools.execute({callId:ToolCallId('warehouse-search'),name:'simready_search',arguments:{input:{repoIds:[WAREHOUSE_REPO],query:'glasses'}},signal,agent});expect(search.isError).toBe(false);if(search.isError)throw Error(search.error.message)
-  const candidate=(search.value as any).candidates[0],detail=await ctx.tools.execute({callId:ToolCallId('warehouse-detail'),name:'simready_detail',arguments:{input:{repoId:candidate.repoId,revision:candidate.revision,packagePath:candidate.packagePath}},signal,agent});expect(detail.isError).toBe(false);if(detail.isError)throw Error(detail.error.message)
+ try{const ctx=new Context();mountTestSessions(ctx); await ctx.plugin(SystemPrompt);await ctx.plugin(Tools); await ctx.plugin(NativeToolRegistry);await mountTestSessions(ctx);await ctx.plugin(Commands);await ctx.plugin(Scene,{dataRoot:join(root,'catalog'),productRoot:join(root,'empty')})
+  const session=createTestSession(ctx, SessionId('warehouse-fixture')),agent={id:session.id,session} as any,signal=new AbortController().signal
+  const search=await executeToolCall(ctx, {callId:ToolCallId('warehouse-search'),name:'simready_search',arguments:{input:{repoIds:[WAREHOUSE_REPO],query:'glasses'}},signal,agent});expect(search.isError).toBe(false);if(search.isError)throw Error(search.error.message)
+  const candidate=(search.value as any).candidates[0],detail=await executeToolCall(ctx, {callId:ToolCallId('warehouse-detail'),name:'simready_detail',arguments:{input:{repoId:candidate.repoId,revision:candidate.revision,packagePath:candidate.packagePath}},signal,agent});expect(detail.isError).toBe(false);if(detail.isError)throw Error(detail.error.message)
   expect((detail.value as any).sourceProtocol).toBe('warehouse-csv-v1');expect(JSON.stringify(detail.value)).not.toContain('huggingface.co')
-  const pallets=await ctx.tools.execute({callId:ToolCallId('warehouse-pallet-search'),name:'simready_search',arguments:{input:{repoIds:[WAREHOUSE_REPO],query:'托盘',limit:3}},signal,agent});expect(pallets.isError).toBe(false);if(pallets.isError)throw Error(pallets.error.message)
+  const pallets=await executeToolCall(ctx, {callId:ToolCallId('warehouse-pallet-search'),name:'simready_search',arguments:{input:{repoIds:[WAREHOUSE_REPO],query:'托盘',limit:3}},signal,agent});expect(pallets.isError).toBe(false);if(pallets.isError)throw Error(pallets.error.message)
   expect((pallets.value as any).candidates.map((row:any)=>row.name)).toEqual(['Pallet_A1_physics','Pallet_B1_physics','Pallet_C1_physics'])
  }finally{await rm(root,{recursive:true,force:true})}
 })

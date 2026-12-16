@@ -13,7 +13,7 @@ import {JobId} from '@deepseek-ai/dsh-jobs'
 import JobsLocal from '@deepseek-ai/dsh-jobs-local'
 import * as ToolJobs from '@deepseek-ai/dsh-tool-jobs'
 import {mountAgentLoopTestDependencies,mountAgentLoopTestHarness} from '@deepseek-ai/dsh-agent-loop-testkit'
-import {MockAdapter,textResponse} from '../../../.upstream/deepseek-harness-0.2.0-rc.2/packages/core/agent-loop/tests/mock-adapter.ts'
+import {MockAdapter,textResponse} from '../../../.upstream/deepseek-harness-0.3.0-rc.2/packages/core/agent-loop/tests/mock-adapter.ts'
 import {applyExternalToolsHost,startExternalAcquisition} from '../src/external-tools-host.ts'
 
 async function boot(){

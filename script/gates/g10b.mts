@@ -20,6 +20,7 @@
  * 用法：`PATH="$HOME/.bun/bin:$PATH" node script/gates/run-g10b.mts`
  */
 import { spawn } from "node:child_process"
+import { executeToolCall } from "../../packages/lyapunov-contracts/src/tool-input.ts"
 import { createHash } from "node:crypto"
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
 import { existsSync } from "node:fs"
@@ -73,15 +74,15 @@ export async function gateG10b(): Promise<GateResult> {
 
     // cordis 的服务访问器（ctx.tools）只在**当前插件声明 inject 时**才被定义；
     // 脚本主体没有 inject，故按服务名取用（ctx.get 始终可用，实测 ctx.tools 为 undefined）。
-    const tools = ctx.get("tools") as { schemas(): Array<{ name: string }>; execute(input: unknown): Promise<unknown> }
+    const tools = ctx.get("tools") as unknown as { getAll(): Array<{ name: string }>; execute(input: unknown): Promise<unknown> }
 
-    const names = tools.schemas().map(schema => schema.name)
+    const names = tools.getAll().map(schema => schema.name)
     checks.push({ name: "blender_run_registered_in_real_registry", ok: names.includes("blender_run"), detail: `真实 ToolRegistry 内工具=${names.length}，含 blender_run=${names.includes("blender_run")}` })
 
     directory = await mkdtemp(join(tmpdir(), "lyaup-g10b-"))
     const output = join(directory, "blender-world")
     const agent = { id: "g10b-agent" as SessionId, steer() { }, inject() { }, session: { header: { cwd: PRODUCT_ROOT } } } as unknown as Agent
-    const result = await tools.execute({
+    const result = await executeToolCall(ctx, {
       signal: new AbortController().signal,
       callId: ToolCallId("g10b-1"),
       name: "blender_run",

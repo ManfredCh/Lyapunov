@@ -18,13 +18,13 @@ import {assetSceneInstances,entityEffectivelyVisible,removeSceneNodeCommit,visib
 const noop=()=>{}
 
 test('Objects 选择页搜索名称、标签、格式与内置项；过滤保留真实选择且不提前放置',async()=>{
- const sdkRequire=createRequire(new URL('../../../.upstream/deepseek-harness-0.2.0-rc.2/package.json',import.meta.url))
+ const sdkRequire=createRequire(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json',import.meta.url))
  const {JSDOM}=sdkRequire('jsdom'),dom=new JSDOM('<div id="root"></div>',{url:'http://fixture.invalid'})
  const previous=new Map<string,PropertyDescriptor|undefined>()
  for(const key of ['window','document','navigator','HTMLElement','Event','MouseEvent','Node','IS_REACT_ACT_ENVIRONMENT']){
   previous.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value:key==='IS_REACT_ACT_ENVIRONMENT'?true:dom.window[key],configurable:true,writable:true})
  }
- const React=await import('react'),{createRoot}=await import('react-dom/client'),{Simulate}=await import('react-dom/test-utils')
+ const React=await import('react'),{createRoot}=await import('react-dom/client'),{Simulate}=await import('../../lyapunov-contracts/src/test-dom.ts')
  const asset:AssetRecord={ref:{resourceId:'cube',version:4,original:{uri:'file:///cube.glb',mimeType:'model/gltf-binary'}},name:'Cube plain',tags:['Furniture'],folder:'',parsed:{kind:'mesh'}}
  const bench:AssetRecord={...asset,ref:{...asset.ref,resourceId:'bench',original:{uri:'file:///bench.obj',mimeType:'model/obj'}},name:'Workbench',tags:['Table']}
  const assets=[asset,bench,{...asset,ref:{...asset.ref,resourceId:'trashed'},name:'Deleted cube',deletedAt:'2026-10-19'}, {...asset,ref:{...asset.ref,resourceId:'robot'},name:'Robot cube',parsed:{kind:'robot'}}]

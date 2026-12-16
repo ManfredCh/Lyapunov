@@ -16,6 +16,7 @@
  *     node --test packages/blender/test/camera-fit.test.ts
  * 未设置/解释器不存在时，依赖解释器的用例整组 skip（不静默当成通过）；Blender 回灌用例另外要求 PATH 里有 blender。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { after, before, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -136,7 +137,7 @@ before(async () => { booted = await bootContext({ python: PYTHON, script: SCRIPT
 after(async () => { await booted.close() })
 
 async function callTool(args: Record<string, unknown>, cwd?: string): Promise<ToolExecutionResult> {
-  return await booted.ctx.tools.execute({
+  return await executeToolCall(booted.ctx, {
     callId: ToolCallId(`camera-fit-test:${String(args.worldUnit ?? 'm')}:${String((args.options as never as { ransac?: unknown } | undefined)?.ransac ?? 'auto')}:${Math.random().toString(36).slice(2, 8)}`),
     name: 'camera_fit',
     arguments: args,

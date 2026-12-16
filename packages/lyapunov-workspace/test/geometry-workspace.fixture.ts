@@ -1,10 +1,12 @@
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /** 外部夹具：真实登记命令/Tool、Workspace HTTP、Blender、副本闭包与场景保存恢复；不安装依赖。 */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import assert from 'node:assert/strict'
 import {Context} from '@deepseek-ai/cordis'
 import Commands from '@deepseek-ai/dsh-commands'
 import FsLocal from '@deepseek-ai/dsh-fs-local'
 import {ToolCallId} from '@deepseek-ai/dsh-llm'
-import Sessions,{SessionId} from '@deepseek-ai/dsh-session'
+import {SessionId} from '@deepseek-ai/dsh-session'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import Tools from '@deepseek-ai/dsh-tools'
 import SubprocessLocal from '@deepseek-ai/dsh-subprocess-local'
@@ -33,11 +35,11 @@ ctx.provide('terminals',{list:()=>[]} as never)
 ctx.provide('workspaceRegistry',{} as never)
 let readOnly=false
 ctx.provide('sandboxPolicy',{resolve:()=>({mode:readOnly?'read-only':'workspace-write',workspaceRoot:output,writableRoots:[output]})} as never)
-await ctx.plugin(SystemPrompt);await ctx.plugin(Tools);await ctx.plugin(Sessions);await ctx.plugin(Commands)
+await ctx.plugin(SystemPrompt);await ctx.plugin(Tools);await mountTestSessions(ctx);await ctx.plugin(Commands)
 await ctx.plugin(FsLocal,{cwd:output});await ctx.plugin(SubprocessLocal)
-const session=ctx.sessions.create(SessionId('geometry-workspace'),{meta:{cwd:original}})
+const session=createTestSession(ctx, SessionId('geometry-workspace'),{meta:{cwd:original}})
 const agent={id:session.id,session} as Agent
-const outsider=ctx.sessions.create(SessionId('geometry-workspace-outside'),{meta:{cwd:output}})
+const outsider=createTestSession(ctx, SessionId('geometry-workspace-outside'),{meta:{cwd:output}})
 const other={id:outsider.id,session:outsider} as Agent
 const agents=new Map([[String(agent.id),agent],[String(other.id),other]])
 ctx.provide('agents',{get:(id:unknown)=>agents.get(String(id))} as never)
@@ -49,7 +51,7 @@ await new Promise<void>(done=>server.listen(0,'127.0.0.1',done));const addr=serv
 const signal=new AbortController().signal
 let calls=0
 const command=async(name:string,input:unknown,owner=agent)=>{const result=await ctx.commands.execute(owner,`/${name} ${JSON.stringify(input)}`,[],signal);assert(result);assert.equal(result.result.kind,'success',result.result.text);return JSON.parse(result.result.text!)}
-const tool=async(name:string,input:unknown)=>{const result=await ctx.tools.execute({callId:ToolCallId('geometry-'+(++calls)),name,arguments:{input},agent,signal});if(result.isError)throw new Error(result.error.message);return result.value as any}
+const tool=async(name:string,input:unknown)=>{const result=await executeToolCall(ctx, {callId:ToolCallId('geometry-'+(++calls)),name,arguments:{input},agent,signal});if(result.isError)throw new Error(result.error.message);return result.value as any}
 const request=async(input:unknown,sessionId=String(agent.id))=>{const response=await fetch(origin+'/api/lyapunov/workspace',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({sessionId,action:'convert-source',input})});return{status:response.status,result:await response.json() as any}}
 try{
  const importedObj=await tool('scene_import',{path:'textured.obj',physicalize:false,components:{rigidBody:{type:'static'}}})

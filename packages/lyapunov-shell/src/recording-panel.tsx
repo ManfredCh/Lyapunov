@@ -94,13 +94,13 @@ export function RecordingPanel({ api, sceneId, scene, world, nativeReceipt, nati
  // 开始前**唯一**的选择状态：机器人/机位/通道/时长/分辨率。开始后当前作业的来源从服务端清单（row.source）读，
  // 这里的改选只准备下一次录制，不替换正在进行的作业。
  const [sourceKey, setSourceKey] = useState(''), [channels, setChannels] = useState<RecordingChannelId[]>(['rgb', 'camera-depth']), [sizes, setSizes] = useState<Record<string, { width?: number; height?: number }>>({}), [showSize, setShowSize] = useState(false)
- const container = useRef<HTMLDivElement>(null), viewer = useRef<SceneViewer>(), instanceVersion = useRef(0)
+ const container = useRef<HTMLDivElement>(null), viewer = useRef<SceneViewer | undefined>(undefined), instanceVersion = useRef(0)
  const translateRef = useRef(tr); translateRef.current = tr
  const sourceOptions = useMemo(() => recordingSourceOptions(scene, nativeReceipt), [scene, nativeReceipt])
  // Camera 面板的“Record this camera”只传真实相机名；这里按 native 清单投影到完整来源键，不另存机位。
  // 只在该 preferred 首次到达时覆盖一次，之后轮询/清单刷新不抢用户手选的来源。
  const sourceSeat = JSON.stringify([sceneId, world?.worldId, world?.worldGeneration])
- const appliedPreferred = useRef<string>()
+ const appliedPreferred = useRef<string | undefined>(undefined)
  useEffect(() => {
   const preference = JSON.stringify([sourceSeat, preferredCameraName])
   if (!preferredCameraName || appliedPreferred.current === preference) return
@@ -115,7 +115,7 @@ export function RecordingPanel({ api, sceneId, scene, world, nativeReceipt, nati
  const editSize = (change: Partial<{ width: number; height: number }>) => setSizes(old => ({ ...old, [sizeKey]: { ...(old[sizeKey] ?? { width, height }), ...change } }))
  const [controlEntity, setControlEntity] = useState('')
  const [teleop, setTeleop] = useState<{ teleopId: string; entityId: string; worldId: string; generation: number; keys: string[] }>()
- const teleopRef = useRef<typeof teleop>()
+ const teleopRef = useRef<typeof teleop | undefined>(undefined)
  const keyboardSurface = useRef<HTMLDivElement>(null), keyBusy = useRef(false)
  const startTeleop = async () => {
   if (!world || !controlEntity) return

@@ -268,10 +268,16 @@ test('当前RC2真实outbound源码按当前声明编译，原page/follow/live/r
       noUncheckedIndexedAccess:true,exactOptionalPropertyTypes:true,noUnusedLocals:true,noUnusedParameters:true,
       skipLibCheck:true,rewriteRelativeImportExtensions:true,noEmitOnError:true,
       rootDir:join(scratch,native),outDir,types:['node'],paths:pathsToDeclarations,
-    },files:[join(scratch,native,'history.ts')]}
+    },files:[
+      join(scratch,native,'history.ts'),
+      join(scratch,native,'history/controller.ts'),
+      join(scratch,native,'history/listener.ts'),
+      join(scratch,native,'history/assistant-stream.ts'),
+      join(scratch,native,'web/controller.ts'),
+    ]}
     writeFileSync(join(scratch,'tsconfig.compile.json'),JSON.stringify(config))
     run(process.execPath,[join(root,'node_modules/typescript/bin/tsc'),'-p',join(scratch,'tsconfig.compile.json'),'--pretty','false'])
-    for(const name of ['history.js','outbound-projection.js','assistant-stream.js'])assert.equal(existsSync(join(outDir,name)),true,'missing current compiler output '+name)
+    for(const name of ['history.js','outbound-projection.js','history/controller.js','history/assistant-stream.js','web/controller.js'])assert.equal(existsSync(join(outDir,name)),true,'missing current compiler output '+name)
     const bun=process.env.BUN_BIN??(process.versions.bun?process.execPath:'bun')
     const output=run(bun,['test','--no-env-file','--tsconfig-override='+join(root,'tsconfig.json'),join(root,'script/outbound-projection.test.ts')],{
       env:{...process.env,LYAPUNOV_OUTBOUND_COMPILED:outDir},

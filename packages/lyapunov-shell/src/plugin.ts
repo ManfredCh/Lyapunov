@@ -10,7 +10,7 @@ import {annotationAnchorOf} from '../../viewer/src/annotations.ts'
 import {cameraMountBodies,type SceneCameraDraft} from './workbench-camera.ts'
 import {nativeCameraPreset,registeredCameraPresets} from '../../robot-tools/src/presets.ts'
 import {isCameraNavigationAction} from './camera-navigation-actions.ts'
-import type { Context } from "@deepseek-ai/cordis"
+import { Context } from "@deepseek-ai/cordis"
 import type {} from "@deepseek-ai/dsh-client-connection"
 import type {} from "@deepseek-ai/dsh-commands"
 import type {} from "@deepseek-ai/dsh-jobs"
@@ -112,7 +112,7 @@ declare module "@deepseek-ai/dsh-jobs" { interface JobKindMap { fastgs_external:
 
 export const name="lyapunov-shell"
 export const inject=["connection","commands","agents","scene","sessions","attachments","systemPrompt","sessionController","sessionQuery","tools","jobs","subprocess"]
-export interface Config { knownMcpDefaults?:import('../../../script/known-mcp.ts').KnownMcpDefault[]; captureRoot?:string; recordingRoot?:string; /** 目录索引根（<运行根>/catalog）：资源字节校验读它的 index.json。省略时退回 dataRoot/旧单根。 */ catalogRoot?:string; /** @deprecated 分治前的单根；仅旧布局兼容。 */ dataRoot?:string; /** 受信任的产品根注入：仅供测试/嵌入明确把“被测安装与发现根”指到隔离夹具；省略时仍是本包根。 */ productRoot?:string;administrator?:VerifiedAdministrator['admin'];modelBilling?:'own-key'; /**
+export interface Config { pluginRuntime?: { engine: ReturnType<typeof resolveEngine>["engine"]; engineEnv: NodeJS.ProcessEnv; appendSessionRecord?: GraphConfig['appendSessionRecord']; resolveImportUpload?: (agent: import('@deepseek-ai/dsh-agent').Agent, receiptId: string, signal: AbortSignal) => Promise<string> }; knownMcpDefaults?:import('../../../script/known-mcp.ts').KnownMcpDefault[]; captureRoot?:string; recordingRoot?:string; /** 目录索引根（<运行根>/catalog）：资源字节校验读它的 index.json。省略时退回 dataRoot/旧单根。 */ catalogRoot?:string; /** @deprecated 分治前的单根；仅旧布局兼容。 */ dataRoot?:string; /** 受信任的产品根注入：仅供测试/嵌入明确把“被测安装与发现根”指到隔离夹具；省略时仍是本包根。 */ productRoot?:string;administrator?:VerifiedAdministrator['admin'];modelBilling?:'own-key'; /**
  * W22：computer-use 的桌面设置后端（`gsettings`/`notify-send` 命令执行器）。省略＝真执行器。
  * 存在的唯一理由是**测试替身**：测试不能真的去读/写用户桌面的 a11y 设置、更不能真的弹通知。
  */ computerUse?:{runner?:CommandRunner}; /** 原生恢复预算与只读图裁剪，不改变领域执行者。 */ graph?:GraphConfig }
@@ -168,12 +168,15 @@ export async function apply(ctx:Context,config:Config={}){
   // 更具体的域（captures/recordings/…）按最长匹配优先，用户 home 下的文件照旧不下发绝对路径。
   ...(process.env.DSH_HOME?{runtime:dirname(resolve(process.env.DSH_HOME))}:{}),
  }
- await applyPreferencesHost(ctx)
- applyExternalToolsHost(ctx,config.knownMcpDefaults)
+ if (!config.pluginRuntime) {
+  await applyPreferencesHost(ctx)
+  applyExternalToolsHost(ctx,config.knownMcpDefaults)
+ }
  applyProductFontsHost(ctx)
  // 会话事件的**浏览器出站**投影（上游补丁 dsh-session-outbound-projection 的钩子）：
  // 服务端模型真值与 session 持久化一字不改，只有 page/follow 发往浏览器的那一份按消费者裁剪。
- ctx.effect(()=>ctx.root.provide("sessionOutboundProjection",createSessionOutboundProjection(privacyMode,productPathRoots)),"lyapunov-shell: session outbound projection")
+ const rootCtx=(ctx[Context.root]??(ctx as {root?:Context}).root??ctx)
+ ctx.effect(()=>rootCtx.provide("sessionOutboundProjection",createSessionOutboundProjection(privacyMode,productPathRoots)),"lyapunov-shell: session outbound projection")
  ctx.systemPrompt.section({name:"lyapunov-product-agent",order:8200,text:productContextText})
  // 下列规则表即当前唯一的上下文注入来源（原为 Jev 的显式 rules 回退，现为默认且唯一）。
  // 域指针只提供当前意图的能力建议；正文未变不追加，意图换出时明确清除。
@@ -223,7 +226,7 @@ export async function apply(ctx:Context,config:Config={}){
   const registry=ctx.get("sessionProjections")
   const session=(agent as {session?:Session}|undefined)?.session
   if(!registry||!session)return undefined
-  return registry.stateOf(session,"todos")
+  return registry.stateOf(session,"todos") as readonly TodoItem[] | null | undefined
  }
  // 原生技能目录：只用来核对"提示里点名的技能现在是否真的可用"（不建第二套技能注册表）。
  // 目录不可读或不完整时返回 undefined，由路由只认随包装配的技能名。
@@ -263,7 +266,7 @@ export async function apply(ctx:Context,config:Config={}){
   // 这里只喂真实输入：本步用户消息、原生会话任务、当前选择、工具可见性、技能目录。
   // 技能目录照旧读：关键词表的"技能是否真存在"由目录核对（目录不可读时退回随包清单），
   // 建议不授予权限或固定模型角色，真实上下文仍归原生 Session。
-  const plan=planDomainPointers({pointers:domainPointers,messages,todos:sessionTodos(agent),selection:selectionIdentity(agent),hasTool:name=>Boolean(ctx.tools.get(name,agent as unknown as ScopeKey)),visibleMcpTools:ctx.tools.schemas(agent as unknown as ScopeKey).map(tool=>({name:tool.name,description:tool.description})).filter(tool=>tool.name.startsWith('mcp__')),skillCatalog:await skillCatalog(agent,signal)})
+  const plan=planDomainPointers({pointers:domainPointers,messages,todos:sessionTodos(agent),selection:selectionIdentity(agent),hasTool:name=>Boolean(ctx.tools.get(name,agent as unknown as ScopeKey)),visibleMcpTools:ctx.tools.getAll(agent as unknown as ScopeKey).map(tool=>({name:tool.name,description:tool.description})).filter(tool=>tool.name.startsWith('mcp__')),skillCatalog:await skillCatalog(agent,signal)})
   const previous=domainPointerText(agent)
   const cleared="Current capability guidance: none. The previous domain pointers are no longer current; choose the next step from this user goal and the visible tools."
   // 工具结果/Job通知不代表用户换了意图；只有新用户输入才清除上一任务的建议。
@@ -425,7 +428,7 @@ export async function apply(ctx:Context,config:Config={}){
  if(config.administrator&&config.modelBilling==="own-key")ctx.systemPrompt.context({name:"lyapunov-administrator",order:8400,text:()=>"Vorynel AdminService has verified this workbench operator as a super administrator. The model uses the existing own Key through the native Provider directly, without Lyapunov Credits reservation or settlement. This administrator identity does not create another consumer wallet; usage is metered by the Key provider.\n"+JSON.stringify(config.administrator)})
  const hostInstanceId=randomUUID(),dependencyCache=new Map<string,Set<string>>(),segmentationFiles=new Map<string,Set<string>>()
  ctx.inject(["sessionProjections"],child=>{
-  applyExecutionGraph(child,hostInstanceId,config.graph)
+  applyExecutionGraph(child,hostInstanceId,{...config.graph,appendSessionRecord:config.pluginRuntime?.appendSessionRecord})
  })
  /** 分割产物准入清单的键：**会话 + 场景**。同一个 sceneId 在别的会话里是另一份场景，清单不能互相放行。 */
  const segmentationKey=(sessionKey:string,sceneId:string)=>`${sessionKey}|${sceneId}`
@@ -451,7 +454,7 @@ export async function apply(ctx:Context,config:Config={}){
   for(const [clientId,slot] of slots)if(!picked||slot.at>picked.at)picked={clientId,...slot}
   return picked
  }
- const lastSceneOf=(events:readonly any[]|undefined):string|undefined=>events?.findLast(event=>event.type==="lyapunov/last-scene")?.data.sceneId
+ const lastSceneOf=(events:readonly any[]|undefined):string|undefined=>events?.findLast(event=>event.type==="lyapunov/last-scene"||event.type==="plugin:lyapunov/last-scene")?.data.sceneId
  // 自我控制:agent 经 ui_action 把界面动作(打开面板/文件/终端/画布、选中、聚焦)排入按会话键控的队列,
  // 前端轮询 state 时取走执行并用 ui_action_ack 确认;队列只留最近 20 条,host 重启即空。
  type UiAction={id:string;action:string;args:Record<string,unknown>;enqueuedAt:string}
@@ -1517,6 +1520,8 @@ function derivedPose(record:{camera?:unknown;attachment?:{width?:number;height?:
   ...(typeof width==="number"&&typeof height==="number"?{imageWidth:width,imageHeight:height,...height?{aspect:width/height}:{}}:{})}
 }
 // 默认仍是本包根；只有明确注入时才把引擎安装/发现根指到隔离夹具（不改用户环境，也不改变正常装配）。
+ const engineEnv = config.pluginRuntime?.engineEnv ?? process.env
+ const runningEngine = () => config.pluginRuntime?.engine ?? ((process.env.LYAPUNOV_SIM_ENGINE ?? "").trim() || null)
  const PRODUCT_ROOT_FOR_ENGINE=config.productRoot!==undefined?resolve(config.productRoot):resolve(dirname(fileURLToPath(import.meta.url)),"../../..")
 const register=(path:string,methods:readonly ("GET"|"POST")[],handler:(request:Request)=>Promise<Response>)=>ctx.effect(()=>ctx.connection.fetch.register({
   path:"/api/lyapunov/"+path,methods,requestBody:"buffered",
@@ -1587,21 +1592,23 @@ const register=(path:string,methods:readonly ("GET"|"POST")[],handler:(request:R
   const face=orientationChecks.get(sessionKey,url.searchParams.get("checkId")??undefined)
   return Response.json(face?{checkId:face.checkId,status:face.status,sceneId:face.sceneId,sceneRevision:face.sceneRevision,attempts:face.attempts,...face.turnStop?{turnStop:face.turnStop}:{}}:null,{headers:{"cache-control":"private, no-store"}})
  })
- register("engine-providers",["GET"],async()=>Response.json({licenses:readEngineLicenses(),runningEngine:(process.env.LYAPUNOV_SIM_ENGINE??"").trim()||null,preference:readEnginePreference()??null,choices:ENGINE_CHOICES.filter(PLATFORM_SUPPORTED),engineDecision:engineDecision(),providers:providerRows(),installs:[...VISIBLE_PROVIDER_ROWS.map(row=>installer.state(row.id)),installer.state('policy-cpu')]},{headers:{"cache-control":"private, no-store"}}))
+ register("engine-providers",["GET"],async()=>Response.json({licenses:readEngineLicenses(engineEnv),runningEngine:runningEngine(),preference:readEnginePreference(engineEnv)??null,choices:ENGINE_CHOICES.filter(PLATFORM_SUPPORTED),engineDecision:engineDecision(),providers:providerRows(),installs:[...VISIBLE_PROVIDER_ROWS.map(row=>installer.state(row.id)),installer.state('policy-cpu')]},{headers:{"cache-control":"private, no-store"}}))
  // 记录/撤销第三方许可的接受（Isaac 的 NVIDIA Omniverse）：用户显式动作 + 留痕，安装器侧仍会硬拦。
- register("engine-license",["POST"],async request=>{const body=await request.json() as {engine?:unknown;accepted?:unknown;eulaUrl?:unknown};if(body.engine!=="isaac")throw new Error(`ENGINE_LICENSE_UNSUPPORTED: ${String(body.engine)}`);if(body.accepted===true&&body.eulaUrl!==undefined&&body.eulaUrl!==ISAAC_EULA_URL)throw new Error("ENGINE_LICENSE_URL_INVALID");const file=recordEngineLicense("isaac",body.accepted===true,ISAAC_EULA_URL)
+ register("engine-license",["POST"],async request=>{const body=await request.json() as {engine?:unknown;accepted?:unknown;eulaUrl?:unknown};if(body.engine!=="isaac")throw new Error(`ENGINE_LICENSE_UNSUPPORTED: ${String(body.engine)}`);if(body.accepted===true&&body.eulaUrl!==undefined&&body.eulaUrl!==ISAAC_EULA_URL)throw new Error("ENGINE_LICENSE_URL_INVALID");const file=recordEngineLicense("isaac",body.accepted===true,ISAAC_EULA_URL,engineEnv)
   // 先写再读：响应必须反映**记录之后**的状态，否则界面按响应刷新会看到旧值。
-  return Response.json({licenses:readEngineLicenses(),file})})
+  return Response.json({licenses:readEngineLicenses(engineEnv),file})})
  register("engine-preference",["POST"],async request=>Response.json(applyEnginePreference((await request.json() as {engine?:unknown}).engine)))
  register("provider-install",["POST"],async request=>{const body=await request.json() as {provider?:unknown;acceptEula?:unknown;dryRun?:unknown;cancelAttemptId?:unknown};if(typeof body.provider!=="string")throw new Error("PROVIDER_REQUIRED");const acceptEula=body.acceptEula===true
+  if(config.pluginRuntime&&body.provider!=="mujoco")throw new Error("PROVIDER_UNSUPPORTED_IN_PLUGIN: 插件托管安装仅提供 MuJoCo")
+  if(config.pluginRuntime&&process.platform!=="linux")throw new Error("PROVIDER_UNSUPPORTED_PLATFORM: 插件托管安装当前支持 Linux，请配置本机 MuJoCo Python")
   // dryRun：只回报"将会执行什么"，不 spawn。支持转述/排障，也让"许可参数是否真的带上"可被验证。
   if(body.dryRun===true)return Response.json(installer.dryRun(body.provider,acceptEula))
   if(typeof body.cancelAttemptId==="string")return Response.json(installer.cancel(body.provider,body.cancelAttemptId))
   return Response.json(installer.start(body.provider,acceptEula))})
  register("runtime-info",["GET"],async()=>Response.json({
   mode:['developer','formal'].includes(process.env.LYAPUNOV_MODE??'')?process.env.LYAPUNOV_MODE:null,
-  engine:(process.env.LYAPUNOV_SIM_ENGINE??"").trim()||null,
-  enginePreference:readEnginePreference()??null,
+  engine:runningEngine(),
+  enginePreference:readEnginePreference(engineEnv)??null,
   engineDecision:engineDecision(),
   providers:providerRows(),
   ...config.administrator?{administrator:config.administrator,modelBilling:config.modelBilling}:{},
@@ -1667,14 +1674,14 @@ const register=(path:string,methods:readonly ("GET"|"POST")[],handler:(request:R
   * `reason` 一律是上游原话（条件 D 的回退理由里含 Isaac 解释器落点、缺的判据与"条件补齐且仍为自动时下次启动才优先 isaac"）。
   */
  const engineDecision=()=>{
-  const running=(process.env.LYAPUNOV_SIM_ENGINE??"").trim()||null,preference=readEnginePreference()??null
+  const running=runningEngine(),preference=readEnginePreference(engineEnv)??null
   try{
    // GPU 只探一次：同一份读数同时服务**自动判定**（是否首选 Isaac）与面板的 isaac 行读数，
    // 避免两处各探一遍而在面板上给出两句不同的话（探测本身会触碰 /dev，见 environment-readiness）。
    const gpu=gpuRuntimeDecision(probeGpuFacts())
    const summarize=(selection:ReturnType<typeof resolveEngine>)=>({engine:selection.engine,source:selection.source,reason:selection.reason,...(selection.auto?{candidates:selection.auto.candidates}:{})})
-   const runtime=resolveEngine({productRoot:PRODUCT_ROOT_FOR_ENGINE,auto:{gpu}})
-   const next=resolveEngine({productRoot:PRODUCT_ROOT_FOR_ENGINE,env:{...process.env,LYAPUNOV_SIM_ENGINE:undefined},auto:{gpu}})
+   const runtime=resolveEngine({productRoot:PRODUCT_ROOT_FOR_ENGINE,env:engineEnv,auto:{gpu}})
+   const next=resolveEngine({productRoot:PRODUCT_ROOT_FOR_ENGINE,env:{...engineEnv,LYAPUNOV_SIM_ENGINE:undefined},auto:{gpu}})
    return {running,preference,
     runtime:summarize(runtime),
     next:summarize(next),
@@ -1710,19 +1717,20 @@ const register=(path:string,methods:readonly ("GET"|"POST")[],handler:(request:R
   // 检测范围"。**不写"尚未打开过世界"**——用户可能早已打开过、也可能做过旧版 RTX 验收，
   // 安装器无权据此推断"从未打开"；真实运行情况由当前 world 回执决定，不在设置页常驻负向诊断。
   const isaacCandidateNote=()=>{
-   const license=readEngineLicenses().isaac
+   const license=readEngineLicenses(engineEnv).isaac
    const gpu=decision.gpu
    return `许可${license?`已接受（${license.acceptedAt}）`:"未接受（NVIDIA Omniverse EULA）"} · GPU 候选：${gpu?gpu.headline:"未探测"}（检测范围：设备/驱动/CUDA 加速器；未核 Isaac RTX 兼容）`
   }
   // 显式 SDK 覆盖只决定**本次运行时解释器**；install-provider 始终管理产品根下的默认前缀。
   // 两条事实必须分别读，不能拿外置解释器当安装目标，或拿空的托管前缀否定可用的外置 SDK。
   const rows:EngineProviderStatus[]=VISIBLE_PROVIDER_ROWS.map(row=>{
-   const selected=resolveSdkPython(PRODUCT_ROOT_FOR_ENGINE,row.id)
-   const runtime=sdkRuntimeFacts(PRODUCT_ROOT_FOR_ENGINE,row.id)
-   const managed=sdkRuntimeFacts(PRODUCT_ROOT_FOR_ENGINE,row.id,undefined,{managed:true})
+   const selected=resolveSdkPython(PRODUCT_ROOT_FOR_ENGINE,row.id,engineEnv)
+   const runtime=sdkRuntimeFacts(PRODUCT_ROOT_FOR_ENGINE,row.id,engineEnv)
+   const managed=sdkRuntimeFacts(PRODUCT_ROOT_FOR_ENGINE,row.id,engineEnv,{managed:true})
    const prefix=dirname(dirname(managed.python))
    const managedStatus:EngineProviderStatus["managedStatus"]=!existsSync(prefix)?"missing":managed.available?"ready":"partial"
-   const base={id:row.id,label:row.label,kind:row.kind,prefix,runtimePython:selected.python,runtimeSource:selected.source,managedStatus,installed:runtime.available,engineChoice:row.choice,installable:true}
+   const installable=!config.pluginRuntime||(row.id==="mujoco"&&process.platform==="linux")
+   const base={id:row.id,label:row.label,kind:row.kind,prefix,runtimePython:selected.python,runtimeSource:selected.source,managedStatus,installed:runtime.available,engineChoice:row.choice,installable}
    const panel=(detail:string)=>[detail,enginePanelNote(base.engineChoice,decision)].filter(Boolean).join(" ")
    const python=runtime.python
    const version=runtime.available?packageVersion(python,row.id==="isaac"?"isaacsim":row.id):null
@@ -1744,11 +1752,15 @@ const register=(path:string,methods:readonly ("GET"|"POST")[],handler:(request:R
   providerCache={at:Date.now(),rows}
   return rows
  }
- const micromambaPath=()=>[join(PRODUCT_ROOT_FOR_ENGINE,".runtime/bin/micromamba"),join(PRODUCT_ROOT_FOR_ENGINE,"runtime/micromamba/micromamba")].find(existsSync)??join(PRODUCT_ROOT_FOR_ENGINE,"runtime/micromamba/micromamba")
+ const micromambaPath=()=>[
+  ...(config.pluginRuntime?[process.env.LYAPUNOV_MICROMAMBA]:[]),
+  join(PRODUCT_ROOT_FOR_ENGINE,".runtime/bin/micromamba"),join(PRODUCT_ROOT_FOR_ENGINE,"runtime/micromamba/micromamba"),
+ ].find((path):path is string=>Boolean(path&&existsSync(path)))??join(PRODUCT_ROOT_FOR_ENGINE,"runtime/micromamba/micromamba")
  const installScriptPath=()=>join(PRODUCT_ROOT_FOR_ENGINE,"distribution/linux/install-provider")
- const installer=createProviderInstaller({root:join(PRODUCT_ROOT_FOR_ENGINE,".runtime/provider-attempts"),cwd:PRODUCT_ROOT_FOR_ENGINE,scriptPath:installScriptPath(),env:{LYAPUNOV_MICROMAMBA:micromambaPath(),LYAPUNOV_NODE_BIN:process.execPath},jobs:ctx.jobs,subprocess:ctx.subprocess,readLicense:()=>readEngineLicenses().isaac,onSettled:()=>{providerCache=undefined;clearSdkImportCache()}})
+ const pluginDataRoot=config.pluginRuntime?.engineEnv.LYAPUNOV_PLUGIN_DATA_ROOT
+ const installer=createProviderInstaller({root:join(pluginDataRoot??join(PRODUCT_ROOT_FOR_ENGINE,".runtime"),"provider-attempts"),cwd:PRODUCT_ROOT_FOR_ENGINE,scriptPath:installScriptPath(),env:{...(pluginDataRoot?{LYAPUNOV_PLUGIN_DATA_ROOT:pluginDataRoot}:{}),LYAPUNOV_MICROMAMBA:micromambaPath(),LYAPUNOV_NODE_BIN:process.execPath},jobs:ctx.jobs,subprocess:ctx.subprocess,readLicense:()=>readEngineLicenses(engineEnv).isaac,onSettled:()=>{providerCache=undefined;clearSdkImportCache()}})
  installer.recover()
- if(privacyMode==="developer")ctx.tools.register(defineTool({
+ if(privacyMode==="developer"&&!config.pluginRuntime)ctx.tools.register(defineTool({
   name:"engine_install",
   description:"Install MuJoCo, Isaac Sim, or Newton through the existing native Provider installer after the user explicitly confirms the installation intent in this session. Accept only a confirmed provider from the closed set. Do not accept or generate EULA parameters, install an unknown engine, or duplicate process/Jobs lifecycle logic.",
   parameters:{input:{type:"object",required:true,additionalProperties:false,properties:{provider:{type:"string",enum:["mujoco","isaac","newton"],description:"Engine already confirmed in the current session."}}}},
@@ -1844,7 +1856,7 @@ const register=(path:string,methods:readonly ("GET"|"POST")[],handler:(request:R
  const applyEnginePreference=(requested?:unknown)=>{
   if(requested!==undefined&&(typeof requested!=="string"||!isEnginePreferenceValue(requested)))throw new Error(`ENGINE_CHOICE_INVALID: ${String(requested)}（可选 ${AUTO_ENGINE}/${ENGINE_CHOICES.join("/")}）`)
   if(requested==="isaac"&&!PLATFORM_SUPPORTED("isaac"))throw new Error("ENGINE_UNSUPPORTED_PLATFORM: Isaac Sim 没有 macOS 发行版（NVIDIA 仅提供 linux/win 轮子），本机不提供该选项")
-  if(requested!==undefined){writeEnginePreference(requested);providerCache=undefined}
+  if(requested!==undefined){writeEnginePreference(requested,engineEnv);providerCache=undefined}
   const clearing=requested===AUTO_ENGINE
   const decision=engineDecision()
   return {runningEngine:decision.running,preference:decision.preference,choices:ENGINE_CHOICES,
@@ -2463,10 +2475,15 @@ const register=(path:string,methods:readonly ("GET"|"POST")[],handler:(request:R
   const body=await request.json() as {sessionId:string;name:string;input:unknown;selection?:unknown;display?:unknown}
   const {sessionId,name,selection}=body
   // 入站：产品域引用（`captures/…` 等）在这里解析回绝对路径；用户自己写下的相对路径原样交给业务解析器。
-  const input=resolveProductPaths(body.input,productPathRoots)
+  let input=resolveProductPaths(body.input,productPathRoots)
   const resolved=await ctx.sessionController.resolveAgent(SessionId(sessionId));if('error' in resolved)throw resolved.error
   const agent=resolved.agent
   if(!/^(scene_|asset_|simready_|policy_|sim_|robot_|human_|crowd_|joint_|vehicle_|viewer_|sensor_|camera_|segment_|recording_|fastgs_|ui_|campaign_|skill_|pack_skill_)/.test(name))throw new Error("UNKNOWN_DOMAIN_COMMAND")
+  if(name==='scene_import'&&input&&typeof input==='object'&&'uploadReceipt' in input){
+   const {uploadReceipt,...options}=input as Record<string,unknown>
+   if(typeof uploadReceipt!=='string'||!config.pluginRuntime?.resolveImportUpload)throw new Error('GLB_UPLOAD_UNAVAILABLE')
+   input={...options,path:await config.pluginRuntime.resolveImportUpload(agent,uploadReceipt,request.signal)}
+  }
   // 归属核对基准 = 命令发出时（客户端内部请求携带）的选择身份；只有拿不到元数据的旧/非 UI 调用
   // 才退回服务端此刻的记录。不能用请求到达后才采到的新选择去解释一条更早发出的命令。
   const atStart=dispatchedIdentity(selection)??selectionIdentity(agent)
@@ -2585,7 +2602,9 @@ const register=(path:string,methods:readonly ("GET"|"POST")[],handler:(request:R
   slots.set(clientId,{sequence:input.sequence,facts,at:++selectionClock})
   // 仅记录最后打开的Scene书签到原生会话日志；不持久化易失world句柄，也不写进模型对话。
   if(lastSceneOf(agent.session.snapshotEvents())!==snapshot.sceneId){
-   agent.session.append("lyapunov/last-scene",{sceneId:snapshot.sceneId},{ignorable:true})
+   const data={sceneId:snapshot.sceneId}
+   if(config.pluginRuntime?.appendSessionRecord)config.pluginRuntime.appendSessionRecord(agent.session,"lyapunov/last-scene",data)
+   else agent.session.append("lyapunov/last-scene",data,{ignorable:true})
    await (ctx.sessions as unknown as SessionStore).flush(agent.session)
   }
   return Response.json({updated:true,facts})

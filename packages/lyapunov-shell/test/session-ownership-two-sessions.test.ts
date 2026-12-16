@@ -1,3 +1,5 @@
+import { mountTestSessions } from "../../lyapunov-contracts/src/test-session.ts"
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
 /**
  * W4 · DEV-003（多 session 共享世界的控制归属）+ ISAAC-21（多会话场景隔离）的**宿主侧**回归。
  *
@@ -22,6 +24,7 @@ import { join } from "node:path"
 import { Context } from "@deepseek-ai/cordis"
 import JobsLocal from "@deepseek-ai/dsh-jobs-local"
 import SystemPrompt from "@deepseek-ai/dsh-system-prompt"
+import { executeToolCall } from "../../lyapunov-contracts/src/tool-input.ts"
 import ToolRuntime from "@deepseek-ai/dsh-tools"
 import { ToolCallId } from "@deepseek-ai/dsh-llm"
 import { createScope, scopeOf } from "@deepseek-ai/dsh-scope"
@@ -161,8 +164,8 @@ async function boot() {
     },
   })
   ctx.provide("attachments", { saveImage: async () => ({}), readImage: async () => ({ data: new Uint8Array() }) })
-  await ctx.plugin(SystemPrompt as never, { personaPrefix: "", personaSuffix: "" } as never)
-  await ctx.plugin(ToolRuntime as never)
+  mountTestSessions(ctx); await ctx.plugin(SystemPrompt as never, { personaPrefix: "", personaSuffix: "" } as never)
+  await ctx.plugin(ToolRuntime as never); await ctx.plugin(NativeToolRegistry as never)
 
   const installerIsolation = isolateProviderInstaller(root)
   try {
@@ -223,7 +226,7 @@ async function boot() {
   }
   let callSeq = 0
   const tool = async (sessionId: string, name: string, args: unknown): Promise<ToolCallResult> =>
-    await ctx.get("tools").execute({ callId: ToolCallId(`w4-${String(++callSeq)}`), name, agent: agents.get(sessionId), arguments: args, signal: new AbortController().signal }) as ToolCallResult
+    await executeToolCall(ctx, { callId: ToolCallId(`w4-${String(++callSeq)}`), name, agent: agents.get(sessionId) as never, arguments: args, signal: new AbortController().signal }) as ToolCallResult
   const dispose = async () => { try { await ctx.fiber.dispose() } finally { await rm(root, { recursive: true, force: true }) } }
   return { state, stateRaw, scenesRaw, select, command, tool, dispose, sceneCalls, simCalls, events, sent, worlds, stepIndex, agents,displayed }
 }

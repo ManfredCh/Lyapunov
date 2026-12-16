@@ -68,7 +68,7 @@ export function AnnotationPanel({annotations,activeId,annotating,readOnly,replay
  const more=useRef<HTMLDetailsElement>(null)
   const endControl=useRef<HTMLButtonElement>(null)
   const [removalFocusRequest,setRemovalFocusRequest]=useState(0)
- const consumedFocusToken=useRef<number>()
+ const consumedFocusToken=useRef<number | undefined>(undefined)
  const [sending,setSending]=useState(false)
  // 每个显式请求只消费一次；批注增删/重渲染不能重放旧请求抢回键盘焦点。
  useEffect(()=>{

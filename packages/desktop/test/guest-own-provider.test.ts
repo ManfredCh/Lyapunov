@@ -51,6 +51,7 @@ test("formal原生managed provider/中央credentialRef保持合法，不承接gu
   const before=globalThis.fetch,ctx=new Context()
   try{
     await ctx.plugin(Llm)
+    ctx.provide("credentials", { resolve: async (ref: string) => ref === "LYAPUNOV_ACCOUNT_TOKEN" ? { value: "fixture-account-token" } : undefined } as never)
     await ctx.plugin(PiAi,{providers:{"lyapunov-plans":{api:"openai-completions",apiKeyEnv:"LYAPUNOV_ACCOUNT_TOKEN",baseURL:"https://vorynel.com/lyaup-unified/v1",managedBaseURL:"https://vorynel.com/lyaup-unified/v1",models:[{id:"peiri",contextWindow:8192,maxTokens:1024}]}}})
     expect(ctx.llm.listProviders().map(row=>row.id)).toEqual(["lyapunov-plans"])
     expect((await ctx.llm.listModels("lyapunov-plans"))[0]?.id).toBe("peiri")

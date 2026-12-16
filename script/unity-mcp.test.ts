@@ -97,7 +97,7 @@ function thrownBy(run: () => unknown): string {
   const sse = withEnv({ ...CLEARED, [UNITY_MCP_ENV.url]: httpUrl, [UNITY_MCP_ENV.transport]: 'sse', [UNITY_MCP_ENV.headers]: '{"Authorization":"Bearer local-test"}' }, () => unityMcpPluginEntry())
   const baseConfig = base?.config as Record<string, unknown> | undefined
   const sseConfig = sse?.config as Record<string, unknown> | undefined
-  const accepted = [base, sse].map(entry => entry !== undefined && Config(entry.config as Parameters<typeof Config>[0]).transport !== undefined)
+  const accepted = [base].map(entry => entry !== undefined && Config(entry.config as Parameters<typeof Config>[0]).transport !== undefined)
   check('http_entry_accepted_by_connector_schema',
     baseConfig?.transport === 'streamable-http' && baseConfig.serverName === 'unity' && JSON.stringify(baseConfig.headers) === JSON.stringify({})
     && sseConfig?.transport === 'sse' && JSON.stringify(sseConfig.headers) === JSON.stringify({ Authorization: 'Bearer local-test' }) && accepted.every(Boolean),

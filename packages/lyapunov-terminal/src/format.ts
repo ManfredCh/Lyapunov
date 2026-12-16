@@ -1,7 +1,7 @@
 import { stripVTControlCharacters } from 'node:util'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import { isAppendSurfaceEvent, type SessionEvent } from '@deepseek-ai/dsh-session'
-import type { ModelCatalog } from '@deepseek-ai/dsh-api-session-controller'
+import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller/types'
 
 /** 终端只呈现内容；控制转义不交给终端执行。 */
 export function terminalText(text: string): string {

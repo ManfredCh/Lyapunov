@@ -1,3 +1,5 @@
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /**
  * `scene_save(portable, projectFiles)` / `scene_open` 在**真实 ToolRegistry**上的接线行为。
  *
@@ -8,12 +10,13 @@
  *
  * 夹具是测试自己写的最小 GLB，只用于证明"引用随包、重开还在"，不代表真实模型的几何。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { Context } from "@deepseek-ai/cordis"
 import type { Agent } from "@deepseek-ai/dsh-agent"
 import Commands from "@deepseek-ai/dsh-commands"
 import { ToolCallId } from "@deepseek-ai/dsh-llm"
-import Sessions, { SessionId } from "@deepseek-ai/dsh-session"
+import { SessionId } from "@deepseek-ai/dsh-session"
 import SystemPrompt from "@deepseek-ai/dsh-system-prompt"
 import Tools, { type ToolExecutionResult } from "@deepseek-ai/dsh-tools"
 import { existsSync } from "node:fs"
@@ -32,21 +35,21 @@ beforeEach(async () => {
   base = await mkdtemp(join(tmpdir(), "lyapunov-save-tool-"))
   calls = 0
   ctx = new Context()
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(Tools)
-  await ctx.plugin(Sessions)
+  mountTestSessions(ctx); await ctx.plugin(SystemPrompt)
+  await ctx.plugin(Tools); await ctx.plugin(NativeToolRegistry)
+  await mountTestSessions(ctx)
   await ctx.plugin(Commands)
   await ctx.plugin(scenePlugin, { dataRoot: join(base, "catalog"), productRoot: join(base, "no-bundled-product") })
   // agent 带上自己的原生会话：场景工具按会话说事（`agent.session.header.id` 就是归属键），
   // 只给一个 id 的替身没有可核实的会话，工具会按 SESSION_SCOPE_UNAVAILABLE 明确失败。
-  const session = ctx.sessions.create(SessionId("scene-save-tool"))
+  const session = createTestSession(ctx, SessionId("scene-save-tool"))
   agent = { id: session.id, session } as Agent
 })
 
 afterEach(async () => { await rm(base, { recursive: true, force: true }) })
 
 async function callTool(name: string, input: unknown): Promise<ToolExecutionResult> {
-  return await ctx.tools.execute({ callId: ToolCallId(`${name}-${++calls}`), name, arguments: { input }, signal, agent })
+  return await executeToolCall(ctx, { callId: ToolCallId(`${name}-${++calls}`), name, arguments: { input }, signal, agent })
 }
 function valueOf(result: ToolExecutionResult): any {
   if (result.isError) throw new Error(`期望成功但工具失败：${result.error.message}`)
@@ -119,12 +122,12 @@ describe("scene_save(portable) 的 Tool 接线（真实 ToolRegistry，未改 pl
     await rename(dirname(authored), moved)
 
     const fresh = new Context()
-    await fresh.plugin(SystemPrompt)
-    await fresh.plugin(Tools)
-    await fresh.plugin(Sessions)
+    mountTestSessions(fresh); await fresh.plugin(SystemPrompt)
+    await fresh.plugin(Tools); await fresh.plugin(NativeToolRegistry)
+    await mountTestSessions(fresh)
     await fresh.plugin(Commands)
     await fresh.plugin(scenePlugin, { dataRoot: join(base, "另一台机器", "catalog"), productRoot: join(base, "no-bundled-product") })
-    const reopened: SceneSnapshot = valueOf(await fresh.tools.execute({ callId: ToolCallId("open-moved"), name: "scene_open", arguments: { input: { path: join(moved, "scene.json") } }, signal, agent }))
+    const reopened: SceneSnapshot = valueOf(await executeToolCall(fresh, { callId: ToolCallId("open-moved"), name: "scene_open", arguments: { input: { path: join(moved, "scene.json") } }, signal, agent }))
     expect(reopened.sceneId).toBe(sceneId)
     expect(reopened.entities.map(entity => entity.entityId)).toEqual(before.entities.map(entity => entity.entityId))
     for (const entity of reopened.entities) for (const ref of entity.resources) for (const rep of [ref.original, ...ref.representations]) {

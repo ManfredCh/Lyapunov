@@ -29,6 +29,7 @@ import SystemPrompt from "@deepseek-ai/dsh-system-prompt"
 import * as ToolCordis from "@deepseek-ai/dsh-tool-cordis"
 import ToolRegistry from "@deepseek-ai/dsh-tools"
 import type { ToolExecutionResult } from "@deepseek-ai/dsh-tools"
+import { executeToolCall } from "../../packages/lyapunov-contracts/src/tool-input.ts"
 
 import { runtimePaths } from "../../packages/lyapunov-product-bundle/src/runtime-paths.ts"
 import type { Check, GateResult } from "./contract.ts"
@@ -131,7 +132,7 @@ export async function gateG15(): Promise<GateResult> {
   const agentB = standIn("g15-agent-b")
   const invoke = async (name: string, args: unknown, agent: Agent): Promise<ToolExecutionResult> => {
     callSeq += 1
-    return await ctx.tools.execute({
+    return await executeToolCall(ctx, {
       signal: new AbortController().signal,
       callId: ToolCallId(`g15-${callSeq}`),
       name,
@@ -139,7 +140,7 @@ export async function gateG15(): Promise<GateResult> {
       agent,
     })
   }
-  const toolNames = (): string[] => ctx.tools.schemas().map(schema => schema.name)
+  const toolNames = (): string[] => ctx.tools.getAll().map(schema => schema.name)
   /** 真实 runner 快照：每个动态插件的版本指针与 active Run 的 fiber 状态。 */
   const rowsOf = (agent: Agent): PluginRow[] => ctx.dynamicCordisRunner.snapshot(agent).map(row => ({
     pluginId: String(row.pluginId),

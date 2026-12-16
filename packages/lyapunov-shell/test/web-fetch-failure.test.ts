@@ -1,3 +1,9 @@
+import AgentRegistry from '@deepseek-ai/dsh-agent'
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { createTestSession, mountTestSessions } from "../../lyapunov-contracts/src/test-session.ts"
+import * as PtcToolExecutor from '@deepseek-ai/dsh-tool-registry-ptc'
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { afterEach, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -12,8 +18,13 @@ const contexts: Context[] = []
 afterEach(async () => { for (const ctx of contexts.splice(0)) await ctx.fiber.dispose() })
 const sourceUrl = 'https://example.com/fixed-source.txt'
 const signal = new AbortController().signal
-const call = (ctx: Context, name = 'web_fetch', args: unknown = { url: sourceUrl }) =>
-  ctx.tools.execute({ name, arguments: args, signal, callId: ToolCallId('web-adapter-fixture') })
+const call = async (ctx: Context, name = 'web_fetch', args: unknown = { url: sourceUrl }) => {
+  const id = SessionId('web-adapter-session')
+  const session = ctx.get('sessions')?.get(id) ?? createTestSession(ctx, id)
+  const agent = { id, ctx, session, model: { current: () => undefined } } as never
+  await ctx.parallel('agent/created', { agent, source: 'created' as never, signal })
+  return await executeToolCall(ctx, { name, arguments: args, agent, signal, callId: ToolCallId('web-adapter-fixture') })
+}
 
 class BindingRuntime extends PtcRuntime {
   readonly language = 'typescript'
@@ -24,15 +35,17 @@ class BindingRuntime extends PtcRuntime {
   async run(request: PtcRunRequest): Promise<PtcRunResult> {
     try { await request.bindings[0]!.functions.web_fetch!({ url: sourceUrl }) }
     catch (error) { this.seenFailure = (error as Error).message }
-    return { logs: [], value: this.seenFailure }
+    return { output: [], value: this.seenFailure }
   }
 }
 
 async function harness(failureCode?: string, adapt = true, ptc = false, searchReady: boolean | null = true) {
   const ctx = new Context(); contexts.push(ctx)
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(Tools, { mode: ptc ? 'both' : 'native' })
-  if (ptc) await ctx.plugin(BindingRuntime)
+  mountTestSessions(ctx); await ctx.plugin(SystemPrompt)
+  await ctx.plugin(Tools)
+  if (ptc) { ctx.provide('workingDirectory', { get: () => process.cwd(), ensure: async () => process.cwd(), host: () => undefined } as never); await ctx.plugin(BindingRuntime); await ctx.plugin(PtcToolExecutor) }
+  else { await ctx.plugin(NativeToolRegistry) }
+  await ctx.plugin(AgentRegistry)
   await ctx.plugin(Web)
   ctx.web.registerSearchProvider({id:'authenticated-search-fixture',available:()=>searchReady===true,async search(){throw new Error('搜索建议不能发起搜索副作用')}})
   if(searchReady!==null)ctx.provide('peiriSearchReadiness' as never,{available:()=>searchReady} as never)
@@ -92,7 +105,7 @@ test('实际PTC dispatch：旧投影丢类别；产品adapter让程序收到原c
 })
 
 test('无Native keyword provider准确失败并指客户端页面/已知URL，不把fetch当关键词搜索',async()=>{
-  const ctx=new Context();contexts.push(ctx);await ctx.plugin(SystemPrompt);await ctx.plugin(Tools);await ctx.plugin(Web);await ctx.plugin(ToolWeb);applyWebFetchFailureAdapter(ctx)
+  const ctx=new Context();contexts.push(ctx);mountTestSessions(ctx); await ctx.plugin(SystemPrompt);await ctx.plugin(Tools);await ctx.plugin(NativeToolRegistry);await ctx.plugin(AgentRegistry);await ctx.plugin(Web);await ctx.plugin(ToolWeb);applyWebFetchFailureAdapter(ctx)
   let readinessReads=0;ctx.provide('peiriSearchReadiness' as never,{available(){readinessReads++;throw Error('不应访问中央搜索缓存')}} as never)
   const result=await call(ctx,'web_search',{queries:['official source query']})
   expect(result.isError).toBe(true);if(!result.isError)throw Error('无provider不可伪成功')
@@ -107,7 +120,7 @@ test('Native provider选择失败保留配置ID、可用ID及原文本，英文�
     {code:'WEB_PROVIDER_UNAVAILABLE',configuredId:undefined,ids:[],usable:false,fact:'no usable web provider is registered'},
   ]
   for(const fixture of cases){
-    const ctx=new Context();contexts.push(ctx);await ctx.plugin(SystemPrompt);await ctx.plugin(Tools);await ctx.plugin(Web,fixture.configuredId?{searchProvider:fixture.configuredId}:{})
+    const ctx=new Context();contexts.push(ctx);mountTestSessions(ctx); await ctx.plugin(SystemPrompt);await ctx.plugin(Tools);await ctx.plugin(NativeToolRegistry);await ctx.plugin(AgentRegistry);await ctx.plugin(Web,fixture.configuredId?{searchProvider:fixture.configuredId}:{})
     let providerCalls=0
     for(const id of fixture.ids)ctx.web.registerSearchProvider({id,available:()=>fixture.usable,async search(){providerCalls++;throw Error('选择失败不得调用provider')}})
     await ctx.plugin(ToolWeb)
@@ -131,7 +144,7 @@ test('Native provider选择失败保留配置ID、可用ID及原文本，英文�
 
 test('Native搜索成功与未知失败原样返回，不附指导或增加provider调用',async()=>{
   for(const unknown of [false,true]){
-    const ctx=new Context();contexts.push(ctx);await ctx.plugin(SystemPrompt);await ctx.plugin(Tools);await ctx.plugin(Web)
+    const ctx=new Context();contexts.push(ctx);mountTestSessions(ctx); await ctx.plugin(SystemPrompt);await ctx.plugin(Tools);await ctx.plugin(NativeToolRegistry);await ctx.plugin(AgentRegistry);await ctx.plugin(Web)
     let providerCalls=0
     ctx.web.registerSearchProvider({id:'public-selected',available:()=>true,async search(){providerCalls++;if(unknown)throw new WebError('原始公开失败事实 public-selected','WEB_PUBLIC_CUSTOM_FAILURE');return {sources:[{url:'https://official.example/fixture',title:'官方夹具'}],content:'原始公开资料事实',truncated:false}}})
     await ctx.plugin(ToolWeb)

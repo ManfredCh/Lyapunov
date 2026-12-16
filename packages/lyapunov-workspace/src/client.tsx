@@ -34,6 +34,10 @@ declare module "@deepseek-ai/dsh-client-ui-slots"{interface LocaleNamespaceMap{l
 export const inject=["slots","locale","sidebarRightTabs","sidebarRight"]
 
 export function apply(ctx:Context){
+  registerWorkspaceClient(ctx,true)
+}
+
+export function registerWorkspaceClient(ctx:Context,workbenchShortcuts=false){
   ctx.effect(()=>registerDocumentExitParticipant(typeof window==='undefined'?undefined:window.lyapunovDesktop as unknown as DocumentExitBridge|undefined),'lyapunov-workspace: real editor exit participant')
   // `open` 仍是自包含复合体（WorkspaceSession）自己的标题，也是本包判断当前语言的探针
   // （与其他插件同一套做法）；工作台里不再有输入区入口，dockHint/dockUnavailable 已撤掉。
@@ -45,7 +49,7 @@ export function apply(ctx:Context){
     const scope=owner.configForms.get<WorkspacePreferences>(WORKSPACE_PREFERENCES),sessions=owner.get("sessions") as unknown as ISessions
     const surface:WorkspaceSurface={openTerminal:sessionId=>owner.sidebarRight.openTabIn(sessionId as SessionId,"terminal"),scope,navigateFiles:options=>options.section==="search"||options.section==="review"||options.picker||options.newWorktree?owner.sidebarRight.openTab("lyapunov.workspace.tools",{params:options}):owner.sidebarRight.openTab("files"),current:id=>Object.values(sessions.list.getSnapshot().byId).some(row=>row?.id===id&&(row.retainedBy.mainView??0)>0),addSelection:(id,selection)=>addSelectionToContext(owner,id,selection)}
     registerWorkspaceTabs(owner,surface)
-    owner.slots.inject("lyapunov.workbench.session",()=>owner.slots.register({
+    if(workbenchShortcuts)owner.slots.inject("lyapunov.workbench.session",()=>owner.slots.register({
       name:"lyapunov.workbench.session",registrant:"lyapunov-workspace",locale:"lyapunovWorkspace",
       inject:()=>({surface}),
     },WorkspaceSessionProvider))

@@ -1,6 +1,6 @@
 **RC2 固定源码重放与签名生成**
 
-当前版本锁固定自有 fork `https://github.com/ManfredCh/deepseek-harness.git` 的完整集成提交 `54312dc5a8c4a63b60b3b92f51109f7bd1c1e852`，保留分支 `lyapunov-patched-0.2.0-rc.2` 与标签 `lyapunov-dsh-v0.2.0-rc.2-20261005-ci1`。官方 `dsh-v0.2.0-rc.2` / `639ed015397290b3745d163aafe02ffee4aa3f84` 是其可验证祖先，记录在 upstreamBase。bootstrap 先验同代 artifact，再从自有 fork clone/install/build；267 个集成文件已经进入该提交，包含干净 checkout 的历史文件夹具修正，冷 checkout 直接验证完整 final，不重复应用。原固定补丁保留为集成差异的追溯材料，sdkProductPatch.includedInFork 明确这一点。旧 7c3 的 53 项与原完整性记录只留在显式 legacy 入口。
+当前版本锁固定官方 `https://github.com/deepseek-ai/deepseek-harness.git` 的 `dsh-v0.3.0-rc.2` 提交 `3c8592f5417a5cb74e52832ac656260f3a3b58ee`（本地开发工作树分支 `lyapunov-patched-0.3.0-rc.2`）。bootstrap 先验同代 artifact，再从官方固定提交 clone、重放唯一签名补丁并安装构建；旧 `7c3` 的 53 项与原完整性记录只留在显式 legacy 入口。
 
 签名文件不是“遇到冲突就继续”的凭据。冷 checkout 必须满足完整自有 fork 快照字节、固定追溯 patch 字节与 registry 签名、全部 affected 文件的精确 final，以及没有未注册的新 source。当前已包含差异的 fork 快照不接受官方未集成的中间态。缺件、未知尾字节、混合 hunk、私有 ignore 隐藏新增、错误 base/HEAD、无签名或被修改的 artifact 都拒绝；不使用三路 apply，不删除完整性校验。
 
@@ -14,8 +14,8 @@ node script/generate-rc2-sdk-patch.mjs --sdk /绝对路径/固定RC2工作区 --
 
 --write 仍先通过同一完整重放，再输出：
 
-- script/patches/dsh-v0.2.0-rc.2-product.patch：逐文件固定顺序的完整索引 binary delta。
-- script/sdk-source-integrity-rc2.json：registry 签名、完整 affected 路径、base/final 两个合法 stage 和逐文件 final hash。
+- script/patches/dsh-v0.3.0-rc.2-product.patch：逐文件固定顺序的完整索引 binary delta。
+- script/sdk-source-integrity-0.3.0-rc.2.json：registry 签名、完整 affected 路径、base/final 两个合法 stage 和逐文件 final hash。
 - UPSTREAM_LOCK.json 的 sdkProductPatch 与 sdkSourceIntegrity。旧 sdkSourceIntegrity 记录保留为 sdkSourceIntegrityLegacy，其余原有 lock 字段保留，不能仅凭升级擅自删除旧字段。
 
 两份 artifact 先发布，lock 最后原子替换；中断时最多留下签名不匹配的拒绝状态。bootstrap 消费的是已核 SHA-256 的内存字节，不因路径文件在后续变化而改用另一份未核 patch。生成后主控应独立核对 patch 的实际差异，再从干净同代 checkout 运行完整 bootstrap 与规定 CI；生成器的隔离源码重放不是模型、GUI、GPU、生产或已安装产品验收。

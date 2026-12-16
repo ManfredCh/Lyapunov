@@ -1,3 +1,5 @@
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /**
  * ENV-41/42/43 程序侧薄片的真实行为测试：`map_geojson_to_local` 把"调用方显式声明 CRS 的 GeoJSON +
  * 显式锚点"换算成局部 ENU 米制坐标，并保留可逆原坐标、真实范围、单位说明与**实测**畸变。
@@ -8,9 +10,10 @@
  * 真实公开数据（swisstopo 市界、USGS 跨换日线目录）与 PROJ 独立口径见 map-constraints-real-data.test.ts。
  * 运行：`bun test packages/scene-kit/test/map-constraints.test.ts`
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { afterAll, describe, expect, test } from "bun:test"
 import { Context } from "@deepseek-ai/cordis"
-import Sessions, { SessionId } from "@deepseek-ai/dsh-session"
+import { SessionId } from "@deepseek-ai/dsh-session"
 import SystemPrompt from "@deepseek-ai/dsh-system-prompt"
 import Tools, { type ToolExecutionResult } from "@deepseek-ai/dsh-tools"
 import type { Agent } from "@deepseek-ai/dsh-agent"
@@ -395,13 +398,13 @@ describe("形状、上限与取消", () => {
 describe("真 ToolRegistry 上的 map_geojson_to_local", () => {
   test("注册后可被真实 tools.execute 调用，返回 JSON 安全的结果", async () => {
     const ctx = new Context()
-    await ctx.plugin(SystemPrompt)
-    await ctx.plugin(Tools)
-    await ctx.plugin(Sessions)
+    mountTestSessions(ctx); await ctx.plugin(SystemPrompt)
+    await ctx.plugin(Tools); await ctx.plugin(NativeToolRegistry)
+    await mountTestSessions(ctx)
     registerMapConstraintTools(ctx, { dependencies: deps })
-    const session = ctx.sessions.create(SessionId("map-constraints-tool"))
+    const session = createTestSession(ctx, SessionId("map-constraints-tool"))
     const agent = { id: session.id, session } as Agent
-    const result: ToolExecutionResult = await ctx.tools.execute({
+    const result: ToolExecutionResult = await executeToolCall(ctx, {
       callId: ToolCallId("map-1"), name: "map_geojson_to_local",
       arguments: { input: { geojson: square(), crs: "EPSG:4326", anchor: { lon: 8.5417, lat: 47.3769 }, source: { page: "https://example.gov/x", retrievedAt: "2026-09-20T04:16:00Z", object: "方块" } } },
       signal, agent,
@@ -420,16 +423,16 @@ describe("真 ToolRegistry 上的 map_geojson_to_local", () => {
 
   test("缺 crs / 缺 anchor 的参数在真实运行时被拒绝，且错误消息是可执行动作", async () => {
     const ctx = new Context()
-    await ctx.plugin(SystemPrompt)
-    await ctx.plugin(Tools)
-    await ctx.plugin(Sessions)
+    mountTestSessions(ctx); await ctx.plugin(SystemPrompt)
+    await ctx.plugin(Tools); await ctx.plugin(NativeToolRegistry)
+    await mountTestSessions(ctx)
     registerMapConstraintTools(ctx, { dependencies: deps })
-    const session = ctx.sessions.create(SessionId("map-constraints-tool-2"))
+    const session = createTestSession(ctx, SessionId("map-constraints-tool-2"))
     const agent = { id: session.id, session } as Agent
-    const missingCrs = await ctx.tools.execute({ callId: ToolCallId("map-2"), name: "map_geojson_to_local", arguments: { input: { geojson: square(), anchor: { lon: 8.5, lat: 47.4 } } }, signal, agent })
+    const missingCrs = await executeToolCall(ctx, { callId: ToolCallId("map-2"), name: "map_geojson_to_local", arguments: { input: { geojson: square(), anchor: { lon: 8.5, lat: 47.4 } } }, signal, agent })
     // crs/anchor 在参数 schema 层就是必填：模型不给出参直接失败，不会走到"默认 4326"
     expect(missingCrs.isError).toBe(true)
-    const badCrs = await ctx.tools.execute({ callId: ToolCallId("map-3"), name: "map_geojson_to_local", arguments: { input: { geojson: square(), crs: "EPSG:2056", anchor: { lon: 8.5, lat: 47.4 } } }, signal, agent })
+    const badCrs = await executeToolCall(ctx, { callId: ToolCallId("map-3"), name: "map_geojson_to_local", arguments: { input: { geojson: square(), crs: "EPSG:2056", anchor: { lon: 8.5, lat: 47.4 } } }, signal, agent })
     expect(badCrs.isError).toBe(true)
     expect(JSON.stringify(badCrs)).toContain("MAP_CRS_UNSUPPORTED")
   })
@@ -437,14 +440,14 @@ describe("真 ToolRegistry 上的 map_geojson_to_local", () => {
   /** 真实模型第一次就是把路径按会话工作目录写相对路径的（见任务 runtime 的 native/session-events.json）：这里钉住同一行为。 */
   test("装了原生 fs 时，path 相对 agent 会话工作目录解析（fs 自己的默认目录故意设成别处）", async () => {
     const ctx = new Context()
-    await ctx.plugin(SystemPrompt)
-    await ctx.plugin(Tools)
-    await ctx.plugin(Sessions)
+    mountTestSessions(ctx); await ctx.plugin(SystemPrompt)
+    await ctx.plugin(Tools); await ctx.plugin(NativeToolRegistry)
+    await mountTestSessions(ctx)
     await ctx.plugin(FsLocal, { cwd: "/" })
     registerMapConstraintTools(ctx)
-    const session = ctx.sessions.create(SessionId("map-constraints-fs"), { meta: { cwd: FIXTURES } })
+    const session = createTestSession(ctx, SessionId("map-constraints-fs"), { meta: { cwd: FIXTURES } })
     const agent = { id: session.id, session } as Agent
-    const result = await ctx.tools.execute({
+    const result = await executeToolCall(ctx, {
       callId: ToolCallId("map-fs-1"), name: "map_geojson_to_local",
       arguments: { input: { path: "swisstopo-zurich-2026-4326.geojson", crs: "EPSG:4326", anchor: { lon: 8.5417, lat: 47.3769 } } },
       signal, agent,
@@ -453,7 +456,7 @@ describe("真 ToolRegistry 上的 map_geojson_to_local", () => {
     expect((result as any).value.limits.totalVertices).toBe(2090)
     expect((result as any).value.sourceNotes.join(" ")).toContain("未提供来源页")
     // 反过来：会话工作目录里没有的文件，错误消息要说清相对路径是按哪个目录解析的
-    const missing = await ctx.tools.execute({
+    const missing = await executeToolCall(ctx, {
       callId: ToolCallId("map-fs-2"), name: "map_geojson_to_local",
       arguments: { input: { path: "nope.geojson", crs: "EPSG:4326", anchor: { lon: 8.5417, lat: 47.3769 } } },
       signal, agent,
@@ -469,14 +472,14 @@ describe("真 ToolRegistry 上的 map_geojson_to_local", () => {
    */
   test("会话工作目录未知：相对路径明确报 MAP_SESSION_CWD_UNKNOWN，绝对路径照常可用", async () => {
     const ctx = new Context()
-    await ctx.plugin(SystemPrompt)
-    await ctx.plugin(Tools)
-    await ctx.plugin(Sessions)
+    mountTestSessions(ctx); await ctx.plugin(SystemPrompt)
+    await ctx.plugin(Tools); await ctx.plugin(NativeToolRegistry)
+    await mountTestSessions(ctx)
     await ctx.plugin(FsLocal, { cwd: FIXTURES })
     registerMapConstraintTools(ctx)
-    const session = ctx.sessions.create(SessionId("map-constraints-no-cwd"))
+    const session = createTestSession(ctx, SessionId("map-constraints-no-cwd"))
     const agent = { id: session.id, session } as Agent
-    const relative = await ctx.tools.execute({
+    const relative = await executeToolCall(ctx, {
       callId: ToolCallId("map-nocwd-1"), name: "map_geojson_to_local",
       arguments: { input: { path: "swisstopo-zurich-2026-4326.geojson", crs: "EPSG:4326", anchor: { lon: 8.5417, lat: 47.3769 } } },
       signal, agent,
@@ -484,7 +487,7 @@ describe("真 ToolRegistry 上的 map_geojson_to_local", () => {
     expect(relative.isError).toBe(true)
     expect(JSON.stringify(relative)).toContain("MAP_SESSION_CWD_UNKNOWN")
     // 绝对路径不依赖会话目录：同一份文件照样能读，说明拦的是"没有基准的相对路径"而不是路径本身
-    const absolute = await ctx.tools.execute({
+    const absolute = await executeToolCall(ctx, {
       callId: ToolCallId("map-nocwd-2"), name: "map_geojson_to_local",
       arguments: { input: { path: join(FIXTURES, "swisstopo-zurich-2026-4326.geojson"), crs: "EPSG:4326", anchor: { lon: 8.5417, lat: 47.3769 }, includeVertices: false } },
       signal, agent,

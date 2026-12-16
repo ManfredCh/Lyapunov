@@ -1,3 +1,4 @@
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /**
  * G1：材质/贴图事实进入收件元数据（`parsed.metadata.materials`），供"材质整理"核对。
  *
@@ -15,12 +16,13 @@
  * 收件面（④）走**真实 ToolRegistry 派发** `scene_import`：断言落在回执 `resource.parsed.metadata` 上，
  * 不是只在解析函数里成立。样本不在盘上时①/④跳过（与 hdri-payload 真件复核同一做法），其余用例照常。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { Context } from "@deepseek-ai/cordis"
 import type { Agent } from "@deepseek-ai/dsh-agent"
 import Commands from "@deepseek-ai/dsh-commands"
 import { ToolCallId } from "@deepseek-ai/dsh-llm"
-import Sessions, { SessionId } from "@deepseek-ai/dsh-session"
+import { SessionId } from "@deepseek-ai/dsh-session"
 import SystemPrompt from "@deepseek-ai/dsh-system-prompt"
 import Tools from "@deepseek-ai/dsh-tools"
 import { existsSync } from "node:fs"
@@ -112,12 +114,12 @@ describe("GLB 材质事实进收件元数据", () => {
     const ctx = new Context()
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(Tools)
-    await ctx.plugin(Sessions)
+    await mountTestSessions(ctx)
     await ctx.plugin(Commands)
     await ctx.plugin(scenePlugin, { dataRoot: join(base, "data") })
-    const session = ctx.sessions.create(SessionId("glb-material-facts"))
+    const session = createTestSession(ctx, SessionId("glb-material-facts"))
     const agent = { id: session.id, session } as Agent
-    const result = await ctx.tools.execute({ callId: ToolCallId("scene-import-materials"), name: "scene_import", arguments: { input: { path: SAMPLE, name: "tripo", physicalize: false } }, signal: new AbortController().signal, agent })
+    const result = await executeToolCall(ctx, { callId: ToolCallId("scene-import-materials"), name: "scene_import", arguments: { input: { path: SAMPLE, name: "tripo", physicalize: false } }, signal: new AbortController().signal, agent })
     if (result.isError) throw new Error(`期望成功但工具失败：${result.error.message}`)
     // 回执（模型/调用方真正看到的那一份）里就能核材质事实，不必另跑解析器。
     expect(materialsOf((result.value as { resource: { parsed: { metadata: Record<string, unknown> } } }).resource.parsed)).toEqual(materialsOf(await parseAsset(SAMPLE)))

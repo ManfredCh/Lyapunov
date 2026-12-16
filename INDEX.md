@@ -22,6 +22,8 @@
 
 | 入口 | 内容 |
 | --- | --- |
+| [0.3.0 发布说明](docs/releases/0.3.0.md) | 升级 DSH `0.3.0-rc.2`、官方插件包 `@lyapunov/dsh-plugin` 与内置原生 Computer Use |
+| [官方 DSH 插件包](distribution/dsh-plugin/README.md) | `@lyapunov/dsh-plugin` 打包、安装到官方 DSH 与双模式烟测说明 |
 | [0.2.7 发布说明](docs/releases/0.2.7.md) | 机器人组合技能、配对评测和可选 SOMA 动作补间 |
 | [0.2.5 发布说明](docs/releases/0.2.5.md) | 原生工作台清理、碰撞拓扑与安装入口 |
 | [0.2.4.2 发布说明](docs/releases/0.2.4.2.md) | 关节范围判定、中文关节动作与各平台下载 |

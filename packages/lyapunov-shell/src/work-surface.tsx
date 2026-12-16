@@ -12,7 +12,7 @@ export type WorkbenchSlotKeys="lyapunov.workbench.session"
 export type WorkbenchRenderSlot=PropsRenderSlots<WorkbenchSlotKeys>["renderSlot"]
 
 export function PanelColumn({tr,title,tool,children,onClose,hidden=false}:{tr:Translate;title:string;tool:string;children:ReactNode;onClose:()=>void;hidden?:boolean}){
-  return <aside className="lya-wb-panel" data-tool={tool} hidden={hidden} {...hidden?{inert:''}:{}} style={{width:TOOL_PANEL_WIDTH,...hidden?{display:'none'}:{}}} aria-label={title}>
+  return <aside className="lya-wb-panel" data-tool={tool} hidden={hidden} {...hidden?{inert:true}:{}} style={{width:TOOL_PANEL_WIDTH,...hidden?{display:'none'}:{}}} aria-label={title}>
     <div className="lya-panel-head">
       <button type="button" className="lya-panel-close" aria-label={tr("关闭面板","Close panel")} title={tr("关闭面板","Close panel")} onClick={onClose}>×</button>
     </div>
@@ -30,7 +30,7 @@ export function WorkSurface({sessionId,tr,renderSlot,centre,panel,retainedPanel,
   openTerminal?:()=>void
   sessionId?:string
   tr:Translate
-  renderSlot:WorkbenchRenderSlot
+  renderSlot?:WorkbenchRenderSlot
   /** 场景画布节点：固定入口，始终挂载。 */
   centre:ReactNode
   /** 当前工具面板内容（由 workbench.tsx 按 state.tool 提供）。 */
@@ -51,7 +51,7 @@ export function WorkSurface({sessionId,tr,renderSlot,centre,panel,retainedPanel,
   const panelRendered=active&&Boolean(panelTool)
   const panelVisible=!panelSuppressed&&panelRendered
   // 缓存原React编辑器座位，不复制Draft/Scene；跨工具开合和暂时取消选择不卸载该owner。
-  const retained=useRef<{sessionId?:string;tool:string;children:ReactNode;hidden?:boolean}>()
+  const retained=useRef<{sessionId?:string;tool:string;children:ReactNode;hidden?:boolean} | undefined>(undefined)
   if(retained.current?.sessionId!==sessionId)retained.current=undefined
   if(retainedPanel&&(retained.current||panelVisible&&state.tool===retainedPanel.tool))retained.current={sessionId,...retainedPanel}
   const retainedVisible=Boolean(panelVisible&&retainedPanel&&state.tool===retainedPanel.tool&&!retainedPanel.hidden)
@@ -68,7 +68,7 @@ export function WorkSurface({sessionId,tr,renderSlot,centre,panel,retainedPanel,
       {panelTool||retained.current?(()=>{
         const tool=panelTool??retained.current!.tool
         const node=<PanelColumn key={sessionId} tr={tr} tool={tool} title={panelTitle(tr,tool)} hidden={!panelVisible} onClose={()=>ui.closeTool()}>
-          {retained.current&&<div key="retained-editor" className="lya-panel-slot" hidden={!retainedVisible} {...!retainedVisible?{inert:''}:{}} style={!retainedVisible?{display:'none'}:undefined}>{retained.current.children}</div>}
+          {retained.current&&<div key="retained-editor" className="lya-panel-slot" hidden={!retainedVisible} {...!retainedVisible?{inert:true}:{}} style={!retainedVisible?{display:'none'}:undefined}>{retained.current.children}</div>}
           <div key="active-panel" className="lya-panel-slot" hidden={!activeVisible}>{activeVisible?panel:null}</div>
         </PanelColumn>
         // 只在共享宿主是真实、已连接 DOM 时 portal；测试/卸载竞态留下的假宿主退回就地渲染。
@@ -92,7 +92,7 @@ export function WorkSurface({sessionId,tr,renderSlot,centre,panel,retainedPanel,
     </section>
   </>
   return <section className="lya-wb-surface">
-    {renderSlot("lyapunov.workbench.session",{sessionId,children:body,reveal},{fallback:body})}
+    {renderSlot?renderSlot("lyapunov.workbench.session",{sessionId,children:body,content:body,reveal},{fallback:body}):body}
   </section>
 }
 

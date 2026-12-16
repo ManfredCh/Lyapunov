@@ -1,4 +1,5 @@
 /** @tier L1 @cap cpu_fixture：真实原生Loop、Tools、Jobs与Session，只有模型输入由夹具供给。 */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import {describe,expect,test} from 'bun:test'
 import {Context} from '@deepseek-ai/cordis'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
@@ -17,7 +18,7 @@ import {mkdtemp,writeFile,rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {pathToFileURL} from 'node:url'
-import {MockAdapter,textResponse,toolCallResponse} from '../../../.upstream/deepseek-harness-0.2.0-rc.2/packages/core/agent-loop/tests/mock-adapter.ts'
+import {MockAdapter,textResponse,toolCallResponse} from '../../../.upstream/deepseek-harness-0.3.0-rc.2/packages/core/agent-loop/tests/mock-adapter.ts'
 import {applyExecutionGraph} from '../src/execution-graph-host.ts'
 import {emptyExecutionGraph,foldExecutionGraph} from '../src/execution-graph.ts'
 import {EXECUTION_STATUS_SUMMARY_MAX_BYTES} from '../src/execution-status-summary.ts'
@@ -25,8 +26,8 @@ import {EXECUTION_STATUS_SUMMARY_MAX_BYTES} from '../src/execution-status-summar
 async function setup(script:ConstructorParameters<typeof MockAdapter>[0]){
  const ctx=new Context()
  try{
-  await mountAgentLoopTestDependencies(ctx);await ctx.plugin(JobsLocal);await ctx.plugin(ToolJobs,{completionDelivery:'quiet'})
-  await ctx.plugin(AgentLoop,{agents:[]})
+  await mountAgentLoopTestDependencies(ctx);await ctx.plugin(JobsLocal);await ctx.plugin(ToolJobs,{completionDelivery:'quiet',inlineOutputBytes:0})
+  await ctx.plugin(AgentLoop)
   const adapter=new MockAdapter(script);ctx.llm.registerAdapter(['mock'],adapter)
   const read=applyExecutionGraph(ctx,'host-fixture',{recoveryBudget:3})
   const agent=await ctx.agentLoop.create(SessionId('session-a'),{provider:'mock',model:'mock'})
@@ -58,7 +59,7 @@ describe('原生Graph/恢复hook',()=>{
    expect(polls).toHaveLength(2);expect(polls.every(row=>row.type==='lyapunov/tool-observation'&&row.data.facts.ownerProgress===false)).toBe(true)
    expect(Buffer.byteLength(values[0]!)).toBeLessThanOrEqual(EXECUTION_STATUS_SUMMARY_MAX_BYTES);expect(JSON.parse(values[1]!).graph.sessionId).toBe(String(h.agent.id));expect(JSON.stringify(values)).not.toContain('PRIVATE_OUTPUT')
    const count=events.length,window=JSON.stringify(graph.recovery)
-   for(let i=0;i<3;i++)await h.ctx.tools.execute({name:'execution_status',arguments:{},agent:h.agent,callId:ToolCallId('direct-status-'+i),signal:AbortSignal.timeout(1000)})
+   for(let i=0;i<3;i++)await executeToolCall(h.ctx, {name:'execution_status',arguments:{},agent:h.agent,callId:ToolCallId('direct-status-'+i),signal:AbortSignal.timeout(1000)})
    expect(h.agent.session.snapshotEvents()).toHaveLength(count);expect(JSON.stringify(h.read(h.agent).graph.recovery)).toBe(window);expect(h.read(h.other).graph.nodes).toHaveLength(0);expect(h.ctx.jobs.read(jobId,h.agent.id).chunks.map(chunk=>chunk.text).join('')).toBe('PRIVATE_OUTPUT')
   }finally{settle({status:'killed'});await h.close()}
  })
@@ -206,12 +207,12 @@ describe('原生Graph/恢复hook',()=>{
    h.agent.session.append('tool/call',{turn:1,step:1,callId:old,name:'bash',arguments:'{}'})
    h.agent.session.append('tool/result',{turn:1,step:1,message:createToolResultMessage({callId:old,isError:false,content:[{type:'text',text:'started background job '+jobId}]})},{surfaceOp:'append'})
    for(const name of ['job_output','job_kill']){
-    const value=await h.ctx.tools.execute({name,arguments:{job_id:jobId},agent:h.agent,callId:ToolCallId('deny-'+name),signal:AbortSignal.timeout(1000)})
+    const value=await executeToolCall(h.ctx, {name,arguments:{job_id:jobId},agent:h.agent,callId:ToolCallId('deny-'+name),signal:AbortSignal.timeout(1000)})
     expect(value.isError).toBe(true);if(value.isError)expect(value.error.info?.code).toBe('JOB_INSTANCE_UNKNOWN')
    }
    expect(cancels).toBe(0);expect(h.read(h.agent).jobs[0]).toMatchObject({currentStatus:'unknown',matched:false})
    const registryId=h.ctx.jobs.get(jobId,h.agent.id).registryId
-   const value=await h.ctx.tools.execute({name:'job_output',arguments:{job_id:jobId,registry_id:registryId},agent:h.agent,callId:ToolCallId('current-read'),signal:AbortSignal.timeout(1000)})
+   const value=await executeToolCall(h.ctx, {name:'job_output',arguments:{job_id:jobId,registry_id:registryId},agent:h.agent,callId:ToolCallId('current-read'),signal:AbortSignal.timeout(1000)})
    expect(value.isError).toBe(false);if(value.isError)throw Error('current instance read failed');expect(value.value).toMatchObject({text:'隔离输出'});expect(h.ctx.jobs.read(jobId,h.agent.id).chunks).toHaveLength(0);expect(cancels).toBe(0);expect(h.ctx.jobs.get(jobId,h.agent.id).status).toBe('running')
   }finally{settle({status:'killed'});await h.close()}
  })
@@ -224,7 +225,7 @@ describe('原生Graph/恢复hook',()=>{
   const routes={name:'test-native-routes',inject:['llm','tools'],apply(child:Context){child.llm.registerAdapter(['mock'],adapter);child.tools.register(defineTool({name:'loader_failure',description:'Loader隔离失败',parameters:{},output,async execute(){executions++;throw Error('PROVIDER_UNAVAILABLE: fixture')}}))}}
   const graphContribution={name:'test-shell-graph-contribution',inject:['sessionProjections','agents','tools','llm','jobs'],apply(child:Context,config:{recoveryBudget:number;maxNodes:number}){applyExecutionGraph(child,'loader-host',config)}}
   try{
-   const configPath=join(scratch,'cordis.yml');await writeFile(configPath,"- name: test-native-services\n- name: test-native-routes\n- name: '@deepseek-ai/dsh-jobs-local'\n- name: '@deepseek-ai/dsh-tool-jobs'\n  config:\n    completionDelivery: quiet\n- name: '@deepseek-ai/dsh-agent-loop'\n  config:\n    agents: []\n- name: test-shell-graph-contribution\n  config:\n    recoveryBudget: 2\n    maxNodes: 40\n")
+   const configPath=join(scratch,'cordis.yml');await writeFile(configPath,"- name: test-native-services\n- name: test-native-routes\n- name: '@deepseek-ai/dsh-jobs-local'\n- name: '@deepseek-ai/dsh-tool-jobs'\n  config:\n    completionDelivery: quiet\n- name: '@deepseek-ai/dsh-agent-loop'\n- name: test-shell-graph-contribution\n  config:\n    recoveryBudget: 2\n    maxNodes: 40\n")
    ctx.baseUrl=pathToFileURL(scratch).href+'/'
    await ctx.plugin(Loader);ctx.loader.builtins.include=Include
    const modules=new Map<string,unknown>([['test-native-services',prerequisites],['test-native-routes',routes],['@deepseek-ai/dsh-jobs-local',JobsLocal],['@deepseek-ai/dsh-tool-jobs',ToolJobs],['@deepseek-ai/dsh-agent-loop',AgentLoop],['test-shell-graph-contribution',graphContribution]])
@@ -234,7 +235,7 @@ describe('原生Graph/恢复hook',()=>{
    const agent=await ctx.agentLoop.create(SessionId('loader-graph'),{provider:'mock',model:'mock'})
    agent.followup(createUserMessage({content:[{type:'text',text:'隔离Loader目标'}],source:{kind:'user'}}));await agent.whenIdle()
    expect(executions).toBe(2);expect(adapter.requests).toHaveLength(2);expect(agent.session.snapshotEvents().filter(row=>row.type==='lyapunov/recovery-handoff')).toHaveLength(1)
-   const read=await ctx.tools.execute({name:'execution_status',arguments:{},agent,callId:ToolCallId('loader-read'),signal:AbortSignal.timeout(1000)})
+   const read=await executeToolCall(ctx, {name:'execution_status',arguments:{},agent,callId:ToolCallId('loader-read'),signal:AbortSignal.timeout(1000)})
    expect(read.isError).toBe(false);expect(JSON.stringify(read.content)).toContain('loader-host')
   }finally{await ctx.fiber.dispose();await rm(scratch,{recursive:true,force:true})}
  })
@@ -242,16 +243,20 @@ describe('原生Graph/恢复hook',()=>{
   const h=await setup([toolCallResponse('cache','progress',{}),textResponse('完成')])
   h.ctx.tools.register(defineTool({name:'progress',description:'原生缓存回执',parameters:{},output,async execute(){return {result:JSON.stringify({sceneRevision:1})}}}))
   try{
-   await h.send();const events=h.agent.session.snapshotEvents(),before=JSON.stringify(events),rows=h.ctx.sessionProjections.checkpoint(h.agent.session)
-   expect(rows.lyapunovGraph?.ver).toBe(5)
+   await h.send();const events=h.agent.session.snapshotEvents(),before=JSON.stringify(events)
+   const {ArraySessionData}=await import('@deepseek-ai/dsh-session-data')
+   const {checkSessionLog}=await import('@deepseek-ai/dsh-session')
+   const dataService=h.ctx.get('sessionData')!
+   const liveMeta=h.agent.session.readonlyView().getState('lyapunovGraph')?.meta
+   expect(liveMeta?.stateVersion).toBe(5)
    for(const ver of [1,2,3,4]){
     // ver4 的 schema 合法但遗漏 request/step 终态，必须丢弃缓存后按原日志重建。
     const stale=ver===4?{...h.read(h.agent).graph,nodes:h.read(h.agent).graph.nodes.map(row=>['request','step'].includes(row.kind)?{...row,status:'running' as const}:row)}:{oldSchema:true,stagnant:-999}
-    const old={...rows,lyapunovGraph:{ver,seq:events.at(-1)!.seq,val:stale}}
-    expect(h.ctx.sessionProjections.restoreFloor(old)).toBe(SessionLogOffset(0))
-    const rebuilt=h.ctx.sessionProjections.restore(old,events,SessionLogOffset(0),h.agent.session.header,h.agent.session.inheritedEventCount)
-    expect(rebuilt.checkpoint.lyapunovGraph?.ver).toBe(5);expect(rebuilt.checkpoint.lyapunovGraph?.val).toEqual(h.read(h.agent).graph);expect(JSON.stringify(h.agent.session.snapshotEvents())).toBe(before)
-    if(ver===4)expect((rebuilt.checkpoint.lyapunovGraph!.val as ReturnType<typeof emptyExecutionGraph>).nodes.filter(row=>['request','step'].includes(row.kind)).every(row=>row.status==='success')).toBe(true)
+    const replayed=new ArraySessionData(checkSessionLog(h.agent.session.id,h.agent.session.header,events,h.agent.session.inheritedEventCount,'detached'),dataService)
+    ;(dataService as unknown as {states:{restoreFromCheckpoint(d:unknown,r:unknown):void}}).states.restoreFromCheckpoint(replayed,{lyapunovGraph:{ver,seq:events.at(-1)!.seq,val:stale}})
+    const rebuiltEntry=replayed.getState('lyapunovGraph')
+    expect(rebuiltEntry?.meta.stateVersion).toBe(5);expect(rebuiltEntry?.value).toEqual(h.read(h.agent).graph);expect(JSON.stringify(h.agent.session.snapshotEvents())).toBe(before)
+    if(ver===4)expect((rebuiltEntry!.value as ReturnType<typeof emptyExecutionGraph>).nodes.filter(row=>['request','step'].includes(row.kind)).every(row=>row.status==='success')).toBe(true)
    }
    const anchor=events.find(row=>row.type==='step/end')!.seq
    const changed=h.agent.session.checkout(anchor)
@@ -267,9 +272,9 @@ describe('原生Graph/恢复hook',()=>{
    const id=h.ctx.jobs.start({kind:'bash',label:'PRIVATE_JOB_LABEL',owner:h.agent.id,run:job=>{job.append('PRIVATE_OUTPUT');return {done,cancel(){cancels++}}}})
    for(let i=0;i<220;i++)h.agent.session.append('lyapunov/service-diagnostic',{callId:'c'+i,intentKey:'intent-'+i,code:'CENTRAL_SEARCH_RECONCILIATION_REQUIRED',outcome:'error',diagnostic:{version:1,domain:'search',code:'central_search_usage_unknown',stage:'upstream_response',fieldPath:null,retryable:false,effect:'unknown',requestId:'original-request-'+i}},{ignorable:true})
    h.ctx.tools.register(defineTool({name:'uncertain',description:'unknown夹具',parameters:{},output,async execute(){throw Error('TOOL_OUTCOME_UNKNOWN')}}))
-   await h.ctx.tools.execute({name:'uncertain',arguments:{},agent:h.agent,callId:ToolCallId('unknown-status'),signal:AbortSignal.timeout(1000)})
+   await executeToolCall(h.ctx, {name:'uncertain',arguments:{},agent:h.agent,callId:ToolCallId('unknown-status'),signal:AbortSignal.timeout(1000)})
    const before=JSON.stringify(h.read(h.agent).graph.recovery),events=h.agent.session.snapshotEvents().length
-   const call=async(detail?:'summary'|'full')=>h.ctx.tools.execute({name:'execution_status',arguments:detail?{detail}:{},agent:h.agent,callId:ToolCallId('status-'+(detail??'default')),signal:AbortSignal.timeout(1000)})
+   const call=async(detail?:'summary'|'full')=>executeToolCall(h.ctx, {name:'execution_status',arguments:detail?{detail}:{},agent:h.agent,callId:ToolCallId('status-'+(detail??'default')),signal:AbortSignal.timeout(1000)})
    const compact=await call();expect(compact.isError).toBe(false)
    if(compact.isError)throw Error('status failed')
    const compactString=(compact.value as {result:string}).result,value=JSON.parse(compactString),live=h.ctx.jobs.get(id,h.agent.id)
@@ -280,7 +285,7 @@ describe('原生Graph/恢复hook',()=>{
    const full=await call('full');expect(full.isError).toBe(false);if(full.isError)throw Error('full failed')
    const fullString=(full.value as {result:string}).result;expect(JSON.parse(fullString).graph.nodes).toHaveLength(400);expect(Buffer.byteLength(fullString)).toBeGreaterThan(Buffer.byteLength(compactString))
    await call();expect(h.agent.session.snapshotEvents()).toHaveLength(events);expect(JSON.stringify(h.read(h.agent).graph.recovery)).toBe(before);expect(h.ctx.jobs.read(id,h.agent.id).chunks.map(chunk=>chunk.text).join('')).toBe('PRIVATE_OUTPUT');expect(cancels).toBe(0);expect(compactString).not.toContain('PRIVATE')
-   const denied=await h.ctx.tools.execute({name:'execution_status',arguments:{},callId:ToolCallId('no-session'),signal:AbortSignal.timeout(1000)});expect(denied.isError).toBe(true)
+   const denied=await executeToolCall(h.ctx, {name:'execution_status',arguments:{},callId:ToolCallId('no-session'),signal:AbortSignal.timeout(1000)});expect(denied.isError).toBe(true)
   }finally{settle({status:'killed'});await h.close()}
  })
 })

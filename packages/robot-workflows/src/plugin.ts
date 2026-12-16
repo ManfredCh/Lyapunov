@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
-import {compatibleToolInput} from '../../lyapunov-contracts/src/tool-input.ts'
+import {compatibleToolInput, executeToolCall} from '../../lyapunov-contracts/src/tool-input.ts'
 import { defineTool, validateArgs, ToolArgsError, type ToolExecution, type ParameterSchemaSpec } from '@deepseek-ai/dsh-tools'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-commands'
@@ -51,7 +51,7 @@ export function apply(ctx: Context, config: RecordingConfig & OfflineSceneConfig
     if (!world) throw new Error('WORLD_REQUIRED: 先为当前Scene调用sim_open，再传worldId和worldGeneration')
     const snapshot = await sceneOperationsFor(ctx, parent.agent).scene.snapshot(world.sceneId)
     return moveTcp(sim, snapshot, input, async (request, planningSignal) => {
-      const response = await ctx.tools.execute({ name: 'motion_plan', arguments: { request_json: JSON.stringify(request) }, callId: ToolCallId(`${parent.callId ?? input.actionId ?? 'tcp'}:motion:${Date.now()}`), rootCallId: parent.rootCallId ?? parent.callId, parent: parent.token, agent: parent.agent, signal: planningSignal ?? signal })
+      const response = await executeToolCall(ctx, { name: 'motion_plan', arguments: { request_json: JSON.stringify(request) }, callId: ToolCallId(`${parent.callId ?? input.actionId ?? 'tcp'}:motion:${Date.now()}`), rootCallId: parent.rootCallId ?? parent.callId, ...(parent.token ? { parent: { token: parent.token, host: parent.host } } : {}), agent: parent.agent, signal: planningSignal ?? signal })
       if (response.isError) throw new Error(response.content.filter(c => c.type === 'text').map(c => c.text).join('\n'))
       const value = response.value as { result?: string }
       return typeof value.result === 'string' ? JSON.parse(value.result) : value
@@ -95,7 +95,7 @@ export function apply(ctx: Context, config: RecordingConfig & OfflineSceneConfig
         return range && typeof value === 'number' ? Math.min(range[1], Math.max(range[0], value)) : value
       }
       const requestInput = { ...input.planning, targetPose: request.targetPose, ...(request.cartesianSegments === undefined ? {} : { cartesianSegments: request.cartesianSegments }), entityId: request.entityId, jointNames, startPositions: jointNames.map(startPositionOf), modelVersion: description.modelVersion, collisionContextVersion: description.collisionContextVersion, expectedGeneration: request.start.generation }
-      const result = await ctx.tools.execute({ name: 'motion_plan', arguments: { request_json: JSON.stringify(requestInput) }, callId: ToolCallId(`${parent?.callId ?? input.actionPrefix ?? name}:motion:${++counter}`), rootCallId: parent?.rootCallId ?? parent?.callId, parent: parent?.token, agent: parent?.agent, signal })
+      const result = await executeToolCall(ctx, { name: 'motion_plan', arguments: { request_json: JSON.stringify(requestInput) }, callId: ToolCallId(`${parent?.callId ?? input.actionPrefix ?? name}:motion:${++counter}`), rootCallId: parent?.rootCallId ?? parent?.callId, ...(parent?.token ? { parent: { token: parent.token, host: parent.host } } : {}), agent: parent?.agent, signal })
       if (result.isError) throw new Error(result.content.filter(c => c.type === 'text').map(c => c.text).join('\n'))
       const value = result.value as any
       const parsed = typeof value.result === 'string' ? JSON.parse(value.result) : value
@@ -106,10 +106,10 @@ export function apply(ctx: Context, config: RecordingConfig & OfflineSceneConfig
     const request = input as PickInput
     const vision = request.wristRefinement
     const capture = vision ? async (identity: Parameters<typeof wristCorrection>[1], attempt = 1, minimumStep?: number) => {
-      const result = await ctx.tools.execute({ name: 'sensor_capture',
+      const result = await executeToolCall(ctx, { name: 'sensor_capture',
         arguments: { input: { worldId: request.worldId, cameraName: vision.cameraName, outputDir: vision.outputDir, width: 256, height: 192, geomGroups: [0, 1, 2, 5] } },
         callId: ToolCallId(`${parent?.callId ?? request.actionPrefix ?? name}:wrist${attempt > 1 ? ':' + attempt : ''}`), rootCallId: parent?.rootCallId ?? parent?.callId,
-        parent: parent?.token, agent: parent?.agent, signal })
+        ...(parent?.token ? { parent: { token: parent.token, host: parent.host } } : {}), agent: parent?.agent, signal })
       if (result.isError) throw new Error(`WRIST_CAPTURE_FAILED: ${result.error.message}`)
       const frame = result.value as { stepIndex?: number }
       if (minimumStep !== undefined && (typeof frame.stepIndex !== 'number' || frame.stepIndex < minimumStep)) throw new Error('WRIST_STALE_FRAME')

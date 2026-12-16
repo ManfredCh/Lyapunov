@@ -5,7 +5,13 @@ description: Use computer-use for local desktop applications (windows/clicks/key
 
 # 桌面与浏览器自动化
 
-## 原生 Cua Driver（macOS 与已装配的其它平台）
+## DSH 内置原生 Computer Use（macOS / Windows：`cua_run_code` 与 `cua`）
+
+- DSH `0.3.0-rc.2` 起在 macOS 与 Windows 内置原生 Computer Use（在 **插件 → 内置插件配置 → Computer use** 中开启，或通过 `LYAPUNOV_COMPUTER_USE=1` 启用）。
+- 标准模式下使用注册的 `cua_run_code` 工具（内置全局 `cua` 对象，PTC 模式下通过 `connectCua(() => tools.cua)` 接入）：先 `await cua.listApps()` / `await cua.getApp(selector)` 获取应用授权，再 `await app.getWindows()`、`window.getAccessibilityTree()` 或 `window.getScreenshot()`，用 `inspect(...)` 查看文本与截图结果。
+- 按最小干扰原则操作：优先后台 AX 语义操作（`invoke(id)`）→ `window.show()` → `app.activate()` → 仅在必要且用户允许时才传 `useSystemInput: true`。每次操作后读回新状态或新截图核对结果；权限与取消均由原生 `ctx.cuaAccess` 托管。
+
+## 实验 Cua Driver（Linux 显式 `LYAPUNOV_COMPUTER_USE=1` 时）
 
 - 使用当前注册的 `cua_driver_native__*` 工具及其真实 schema，先核对应用与窗口，再读取新快照。macOS 不依赖 X11、DISPLAY 或 ComputerUseLinux。
 - 后续操作沿用该快照的 `element_token` 或截图坐标；新快照会使旧 token 失效。使用 `target` 时不要同时提交旧式 pid/window_id 参数。

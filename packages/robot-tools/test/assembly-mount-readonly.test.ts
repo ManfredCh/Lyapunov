@@ -1,3 +1,5 @@
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /**
  * `robot_assembly_mount` 的真实工具派发门禁（不是函数级替身）：
  *  · save/clear 是用户请求的持久修改 → read-only 会话在操作边界被 `SCENE_POLICY_READ_ONLY` 拒绝，零落盘；
@@ -6,12 +8,13 @@
  * 原生侧用真 `@deepseek-ai/cordis` ToolRegistry + 真 scene-kit 插件 + 真 SceneStore（临时 dataRoot）；
  * 只有 `sandboxPolicy` 与会话归属按产品同一条 `requireWritableScene` 链注入模式。这里不证明原生挂接。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import Commands from '@deepseek-ai/dsh-commands'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import Sessions, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import Tools, { type ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -24,20 +27,20 @@ let base: string, ctx: Context, agent: Agent, calls = 0, mode: 'read-only' | 'wo
 
 async function runtime(dataRoot: string): Promise<{ ctx: Context; agent: Agent }> {
   const target = new Context()
-  await target.plugin(SystemPrompt)
-  await target.plugin(Tools)
-  await target.plugin(Sessions)
+  mountTestSessions(target); await target.plugin(SystemPrompt)
+  await target.plugin(Tools); await target.plugin(NativeToolRegistry)
+  await mountTestSessions(target)
   await target.plugin(Commands)
   target.reflect.provide('sandboxPolicy', { resolve: () => ({ mode, workspaceRoot: base }) } as never)
   await target.plugin(scenePlugin, { dataRoot, productRoot: join(base, 'no-bundled-product') })
   // 会话世界服务只在本用例里被 mount 读取路径按需取；只读查询不触碰它。
   target.reflect.provide('sim', { forSession: () => ({ listWorlds: async () => [] }) } as never)
   await target.plugin(robotTools)
-  const session = target.sessions.create(SessionId(`mount-readonly-${++calls}`))
+  const session = createTestSession(target, SessionId(`mount-readonly-${++calls}`))
   return { ctx: target, agent: { id: session.id, session } as Agent }
 }
 async function callTool(target: Context, owner: Agent, name: string, input: unknown): Promise<ToolExecutionResult> {
-  return await target.tools.execute({ callId: ToolCallId(`${name}-${++calls}`), name, arguments: { input }, signal: new AbortController().signal, agent: owner })
+  return await executeToolCall(target, { callId: ToolCallId(`${name}-${++calls}`), name, arguments: { input }, signal: new AbortController().signal, agent: owner })
 }
 const textOf = (result: ToolExecutionResult) => result.content.filter(block => block.type === 'text').map(block => block.text).join('')
 
@@ -94,7 +97,7 @@ describe('robot_assembly_mount 的读写门禁', () => {
     const saved = await callTool(shared, agentA, 'robot_assembly_mount', { sceneId: 's', entityId: 'hand', expectedRevision: 1, save: { kind: 'body-origin', bodyName: 'palm' }, rootBodyName: 'palm' })
     expect(saved.isError).toBe(false)
     // 同一 Host 的另一会话：读不到 A 的 scene/save point，明确失败而不是读到别人的点。
-    const sessionB = shared.sessions.create(SessionId(`mount-readonly-other-${++calls}`))
+    const sessionB = createTestSession(shared, SessionId(`mount-readonly-other-${++calls}`))
     const agentB = { id: sessionB.id, session: sessionB } as Agent
     const other = await callTool(shared, agentB, 'robot_assembly_mount', { sceneId: 's', entityId: 'hand', expectedRevision: 2 })
     expect(other.isError).toBe(true)

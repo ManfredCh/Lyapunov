@@ -1,17 +1,17 @@
 {
-  "repository": "https://github.com/ManfredCh/deepseek-harness.git",
-  "commit": "54312dc5a8c4a63b60b3b92f51109f7bd1c1e852",
-  "version": "0.2.0-rc.2",
-  "directory": ".upstream/deepseek-harness-0.2.0-rc.2",
-  "registryStatus": "Alpha5：按用户stable优先/无stable则最新RC规则固定官方0.2.0-rc.2。旧产品补丁逐项语义迁移；以新的完整性记录和实际测试签收，不使用Alpha，也不复用Alpha4验收声明。",
+  "repository": "https://github.com/deepseek-ai/deepseek-harness.git",
+  "commit": "3c8592f5417a5cb74e52832ac656260f3a3b58ee",
+  "version": "0.3.0-rc.2",
+  "directory": ".upstream/deepseek-harness-0.3.0-rc.2",
+  "registryStatus": "升级至官方最新 RC dsh-v0.3.0-rc.2（3c8592f5417a5cb74e52832ac656260f3a3b58ee），接入内置原生 Computer Use（dsh-web-app/cua.patch.yml）。产品补丁层语义迁移并以完整源码重放与完整性签名校验。",
   "upstreamBase": {
     "repository": "https://github.com/deepseek-ai/deepseek-harness.git",
-    "commit": "639ed015397290b3745d163aafe02ffee4aa3f84",
-    "tag": "dsh-v0.2.0-rc.2",
-    "patchedBranch": "lyapunov-patched-0.2.0-rc.2"
+    "commit": "3c8592f5417a5cb74e52832ac656260f3a3b58ee",
+    "tag": "dsh-v0.3.0-rc.2",
+    "patchedBranch": "lyapunov-patched-0.3.0-rc.2"
   },
   "productPackageManager": "bun@1.3.13",
-  "upstreamPackageManager": "pnpm@11.7.0",
+  "upstreamPackageManager": "pnpm@11.28.5",
   "blenderMcp": {
     "status": "2026-09-18 新增：Blender MCP 从「缺了就抛错让用户手装」改成产品**基本能力**。上游包名是 `mcp-for-blender`（`blender-mcp` 2.0.0 只是兼容 shim，拿不到可用的 stdio 服务；serverInfo 仍报 BlenderMCP），addon 侧是上游仓的 addon.py。两者都钉死版本/提交与 sha256，由 `script/blender-mcp.ts` 幂等供给、`bun run ensure:blender-mcp` 触发。产品**不自建替代 MCP Server**（合同 §2.5）。",
     "package": "mcp-for-blender",
@@ -433,9 +433,9 @@
     "scope": "仅同hash已可见正文的Tool默认复用说明English；机器变量/去重逻辑/raw正文与来源保留"
   },
   "sdkSourceIntegrity": {
-    "file": "script/sdk-source-integrity-rc2.json",
-    "baseCommit": "54312dc5a8c4a63b60b3b92f51109f7bd1c1e852",
-    "sha256": "924a9a41d1c060a3d606e5e202de8e148fd53b8f6b4b4379a7e2042fe3095274"
+    "file": "script/sdk-source-integrity-0.3.0-rc.2.json",
+    "baseCommit": "3c8592f5417a5cb74e52832ac656260f3a3b58ee",
+    "sha256": "f470a5030a1af15d91ac24776f6a72fa9c1b6e07041d43325283054f99c83576"
   },
   "sdkFormalEnglishUpgrade": {
     "file": "packages/lyapunov-shell/patches/dsh-formal-model-input.english-upgrade.json",
@@ -471,9 +471,9 @@
     "scope": "固定7c全部tracked未覆本体＋已签完整registry合法stage/final；unknown新增源码拒绝，标准ignoreddeps/cache/build按实际Git约束保留"
   },
   "sdkProductPatch": {
-    "file": "script/patches/dsh-v0.2.0-rc.2-product.patch",
-    "baseCommit": "54312dc5a8c4a63b60b3b92f51109f7bd1c1e852",
-    "sha256": "6c473887f2dd7e9d95ee72f538d19777c93a09465b897641a3c840c17ee5afb8"
+    "file": "script/patches/dsh-v0.3.0-rc.2-product.patch",
+    "baseCommit": "3c8592f5417a5cb74e52832ac656260f3a3b58ee",
+    "sha256": "f96b863ed0873a5d315cacef3ebda2e7c87c52ac5241ce5c0cbb4d75e8c77ee7"
   },
   "forkSnapshot": {
     "repository": "https://github.com/ManfredCh/deepseek-harness.git",
@@ -485,14 +485,6 @@
     "affectedPaths": 267,
     "patchSha256": "cdd4299d0fc265edecfdd29be58c0cc89d6642deaaf9417539f8868c003b555a",
     "scope": "固定自有fork完整集成快照；官方RC2祖先与追溯补丁保留"
-  },
-  "sdkProductPatchInFork": {
-    "file": "script/patches/dsh-v0.2.0-rc.2-product-in-fork.patch",
-    "baseCommit": "54312dc5a8c4a63b60b3b92f51109f7bd1c1e852",
-    "sha256": "cdd4299d0fc265edecfdd29be58c0cc89d6642deaaf9417539f8868c003b555a",
-    "upstreamBaseCommit": "639ed015397290b3745d163aafe02ffee4aa3f84",
-    "includedInFork": true,
-    "note": "固定54312来源已包含的旧267文件delta原字节与原签名；当前产品后继单独应用，不改fork来源"
   },
   "darwinClientArtifactIdentityCompatibility": {
     "includedIn": "sdkProductPatch",
@@ -513,5 +505,1899 @@
     ],
     "scope": "仅匹配product composition托管端点且model.id=peiri时，经原onPayload请求钩子设置parallel_tool_calls=false；其他模型及自配同名模型沿原请求参数，原API、续接body绑定、认证、计量、工具校验和执行服务不变。",
     "evidence": "原始服务流中5个并行调用参数均为0字节，单调用参数完整；原adapter/SDK options/argument streaming三文件62项及包类型检查通过。"
+  },
+  "packages": {
+    "@deepseek-ai/cordis": {
+      "path": "vendor/cordis",
+      "version": "4.2.0"
+    },
+    "@deepseek-ai/cordis-element": {
+      "path": "vendor/element",
+      "version": "0.3.1"
+    },
+    "@deepseek-ai/cordis-fetch-file": {
+      "path": "vendor/fetch-file",
+      "version": "1.0.4"
+    },
+    "@deepseek-ai/cordis-plugin-group": {
+      "path": "vendor/group",
+      "version": "1.2.0"
+    },
+    "@deepseek-ai/cordis-plugin-hmr": {
+      "path": "vendor/hmr",
+      "version": "1.2.0"
+    },
+    "@deepseek-ai/cordis-plugin-http": {
+      "path": "vendor/http",
+      "version": "1.6.1"
+    },
+    "@deepseek-ai/cordis-plugin-im-adapter-lark": {
+      "path": "vendor/im/adapter-lark",
+      "version": "4.0.1"
+    },
+    "@deepseek-ai/cordis-plugin-im-adapter-qq": {
+      "path": "vendor/im/adapter-qq",
+      "version": "4.0.1"
+    },
+    "@deepseek-ai/cordis-plugin-im-adapter-telegram": {
+      "path": "vendor/im/adapter-telegram",
+      "version": "4.0.1"
+    },
+    "@deepseek-ai/cordis-plugin-im-core": {
+      "path": "vendor/im/core",
+      "version": "5.0.1"
+    },
+    "@deepseek-ai/cordis-plugin-im-markdown": {
+      "path": "vendor/im/markdown",
+      "version": "4.0.1"
+    },
+    "@deepseek-ai/cordis-plugin-include": {
+      "path": "vendor/include",
+      "version": "1.2.0"
+    },
+    "@deepseek-ai/cordis-plugin-loader": {
+      "path": "vendor/loader",
+      "version": "1.2.0"
+    },
+    "@deepseek-ai/cordis-plugin-logger-console": {
+      "path": "vendor/logger-console",
+      "version": "1.2.0"
+    },
+    "@deepseek-ai/cordis-plugin-timer": {
+      "path": "vendor/timer",
+      "version": "1.3.0"
+    },
+    "@deepseek-ai/cosmokit": {
+      "path": "vendor/cosmokit",
+      "version": "1.10.0"
+    },
+    "@deepseek-ai/dsh": {
+      "path": "apps/cli",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-acp": {
+      "path": "packages/acp/acp",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-acp-app": {
+      "path": "packages/bundle/acp-app",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-action-cards": {
+      "path": "packages/interaction/action-cards",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-agent": {
+      "path": "packages/core/agent",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-agent-default-model": {
+      "path": "packages/core/agent-default-model",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-agent-instructions": {
+      "path": "packages/context/agent-instructions",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-agent-loop": {
+      "path": "packages/core/agent-loop",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-agent-loop-testkit": {
+      "path": "packages/test-support/agent-loop-testkit",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-agent-preset": {
+      "path": "packages/preset/agent-preset",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-agent-preset-registry": {
+      "path": "packages/preset/agent-preset-registry",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-agent-team": {
+      "path": "packages/team/agent-team",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-agent-tool-presentation": {
+      "path": "packages/core/agent-tool-presentation",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-anonymous-user-id": {
+      "path": "packages/identity/anonymous-user-id",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-api-gateway": {
+      "path": "packages/api/gateway",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-api-job-controller": {
+      "path": "packages/api/job-controller",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-api-remote-access": {
+      "path": "packages/api/remote-access",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-api-remotes": {
+      "path": "packages/api/remotes",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-api-session-controller": {
+      "path": "packages/api/session-controller",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-api-settings-controller": {
+      "path": "packages/api/settings-controller",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-api-terminal-controller": {
+      "path": "packages/api/terminal-controller",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-api-workspace-controller": {
+      "path": "packages/api/workspace-controller",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-api-workspace-files": {
+      "path": "packages/api/workspace-files",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-app-boot": {
+      "path": "packages/boot/app-boot",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-app-cast": {
+      "path": "packages/computer-use/app-cast",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-atomic-write": {
+      "path": "packages/util/atomic-write",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-attachment": {
+      "path": "packages/attachment/attachment",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-attachment-local": {
+      "path": "packages/attachment/attachment-local",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-authorization": {
+      "path": "packages/credentials/authorization",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-base": {
+      "path": "packages/bundle/base",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-bash-local": {
+      "path": "packages/shell/bash-local",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-bash-sandbox": {
+      "path": "packages/shell/bash-sandbox",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-brand": {
+      "path": "packages/util/brand",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-browser-use": {
+      "path": "packages/browser-use/browser-use",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-chunked-list": {
+      "path": "packages/util/chunked-list",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-cli-account": {
+      "path": "packages/connector/cli-account",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-config": {
+      "path": "packages/client/config",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-connection": {
+      "path": "packages/client/connection",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-file-upload": {
+      "path": "packages/client/file-upload",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-hmr": {
+      "path": "packages/client/hmr",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-locale": {
+      "path": "packages/client/locale",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-modules": {
+      "path": "packages/client/modules",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-product-analytics": {
+      "path": "packages/client/product-analytics",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-remote-connection": {
+      "path": "packages/client/remote-connection",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-resources": {
+      "path": "packages/client/resources",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-script-realm": {
+      "path": "packages/client/script-realm",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-script-realm-iframe": {
+      "path": "packages/client/script-realm-iframe",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-shortcuts": {
+      "path": "packages/client/shortcuts",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-store": {
+      "path": "packages/client/store",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-test-runtime": {
+      "path": "packages/test-support/client-runtime",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-account-notifications": {
+      "path": "packages/client/ui-account-notifications",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-action-cards": {
+      "path": "packages/client/ui-action-cards",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-agent-preset": {
+      "path": "packages/client/ui-agent-preset",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-agent-team": {
+      "path": "packages/client/ui-agent-team",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-approval": {
+      "path": "packages/client/ui-approval",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-attachment": {
+      "path": "packages/client/ui-attachment",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-brand-official": {
+      "path": "packages/client/ui-brand-official",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-chat": {
+      "path": "packages/client/ui-chat",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-commands": {
+      "path": "packages/client/ui-commands",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-connector-account": {
+      "path": "packages/client/ui-connector-account",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-connectors": {
+      "path": "packages/experimental/client-ui-connectors",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-context-menu": {
+      "path": "packages/client/ui-context-menu",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-conversation": {
+      "path": "packages/client/ui-conversation",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-cordis": {
+      "path": "packages/extensions/ui-cordis",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-creation-recommendations": {
+      "path": "packages/client/ui-creation-recommendations",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-deliverables": {
+      "path": "packages/client/ui-deliverables",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-device-info": {
+      "path": "packages/client/ui-device-info",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-directory-picker-browse": {
+      "path": "packages/client/ui-directory-picker-browse",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-directory-picker-native": {
+      "path": "packages/client/ui-directory-picker-native",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-dockkit": {
+      "path": "packages/client/ui-dockkit",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-entry-customization": {
+      "path": "packages/client/ui-entry-customization",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-exec-host": {
+      "path": "packages/experimental/client-ui-exec-host",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-file-actions": {
+      "path": "packages/client/ui-file-actions",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-file-drag": {
+      "path": "packages/client/ui-file-drag",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-goal": {
+      "path": "packages/client/ui-goal",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-im-connector": {
+      "path": "packages/experimental/client-ui-im-connector",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-input-trigger": {
+      "path": "packages/client/ui-input-trigger",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-jobs": {
+      "path": "packages/client/ui-jobs",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-layout": {
+      "path": "packages/client/ui-layout",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-message-feedback": {
+      "path": "packages/client/ui-message-feedback",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-model-selection": {
+      "path": "packages/client/ui-model-selection",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-office-frame-forwarding": {
+      "path": "packages/experimental/client-ui-office-frame-forwarding",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-open-in-app": {
+      "path": "packages/client/ui-open-in-app",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-permission-presets": {
+      "path": "packages/client/ui-permission-presets",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-plan": {
+      "path": "packages/client/ui-plan",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-plugin-manager": {
+      "path": "packages/client/ui-plugin-manager",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-plugin-market": {
+      "path": "packages/client/ui-plugin-market",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-plugin-recommendations": {
+      "path": "packages/client/ui-plugin-recommendations",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-primitives": {
+      "path": "packages/client/ui-primitives",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-react": {
+      "path": "packages/client/ui-react",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-read-aloud": {
+      "path": "packages/experimental/client-ui-read-aloud",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-reference": {
+      "path": "packages/client/ui-reference",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-renderer": {
+      "path": "packages/client/ui-renderer",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-responsive": {
+      "path": "packages/client/ui-responsive",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-schedule": {
+      "path": "packages/client/ui-schedule",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-secret-mask": {
+      "path": "packages/client/ui-secret-mask",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-session": {
+      "path": "packages/client/ui-session",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-session-panel": {
+      "path": "packages/client/ui-session-panel",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-session-status": {
+      "path": "packages/client/ui-session-status",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-settings": {
+      "path": "packages/client/ui-settings",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-settings-account": {
+      "path": "packages/client/ui-settings-account",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-settings-agent-loop": {
+      "path": "packages/client/ui-settings-agent-loop",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-settings-general": {
+      "path": "packages/client/ui-settings-general",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-settings-models": {
+      "path": "packages/client/ui-settings-models",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-settings-session-log": {
+      "path": "packages/client/ui-settings-session-log",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-settings-shell": {
+      "path": "packages/client/ui-settings-shell",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-settings-subagent": {
+      "path": "packages/client/ui-settings-subagent",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-settings-web-search": {
+      "path": "packages/client/ui-settings-web-search",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-shortcuts": {
+      "path": "packages/client/ui-shortcuts",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-sidebar": {
+      "path": "packages/client/ui-sidebar",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-sidebar-browser": {
+      "path": "packages/client/ui-sidebar-browser",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-sidebar-documentpreview": {
+      "path": "packages/client/ui-sidebar-documentpreview",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-sidebar-files": {
+      "path": "packages/client/ui-sidebar-files",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-sidebar-right": {
+      "path": "packages/client/ui-sidebar-right",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-sidebar-terminal": {
+      "path": "packages/client/ui-sidebar-terminal",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-sidechat": {
+      "path": "packages/experimental/client-ui-sidechat",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-skill": {
+      "path": "packages/client/ui-skill",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-slot-inspector": {
+      "path": "packages/experimental/client-ui-slot-inspector",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-slots": {
+      "path": "packages/client/ui-slots",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-subagent": {
+      "path": "packages/client/ui-subagent",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-theme": {
+      "path": "packages/client/ui-theme",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-tool": {
+      "path": "packages/client/ui-tool",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-trajectory": {
+      "path": "packages/client/ui-trajectory",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-user-questions": {
+      "path": "packages/client/ui-user-questions",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-workflow-run": {
+      "path": "packages/client/ui-workflow-run",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-ui-workspace": {
+      "path": "packages/client/ui-workspace",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-client-web": {
+      "path": "packages/client/web",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-cmdline": {
+      "path": "packages/boot/cmdline",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-command-compact": {
+      "path": "packages/compaction/command-compact",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-command-feedback": {
+      "path": "packages/feedback/command-feedback",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-command-goal": {
+      "path": "packages/goal/command-goal",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-commands": {
+      "path": "packages/interaction/commands",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-compaction": {
+      "path": "packages/compaction/compaction",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-compaction-basic": {
+      "path": "packages/compaction/compaction-basic",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-compaction-image-offload": {
+      "path": "packages/compaction/compaction-image-offload",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-compaction-tool-result-pruner": {
+      "path": "packages/compaction/compaction-tool-result-pruner",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-computer-use": {
+      "path": "packages/computer-use/computer-use",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-config-editor": {
+      "path": "packages/boot/config-editor",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-cordis-client-runner": {
+      "path": "packages/extensions/cordis-client-runner",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-cordis-host-runner": {
+      "path": "packages/extensions/cordis-host-runner",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-creation-recommendations": {
+      "path": "packages/extensions/creation-recommendations",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-credentials": {
+      "path": "packages/credentials/credentials",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-credentials-local": {
+      "path": "packages/credentials/credentials-local",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-cua": {
+      "path": "packages/computer-use/cua",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-cua-animations": {
+      "path": "packages/computer-use/cua-animations",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-cua-macos": {
+      "path": "packages/computer-use/cua-macos",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-cua-mcp": {
+      "path": "packages/computer-use/cua-mcp",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-cua-windows": {
+      "path": "packages/computer-use/cua-windows",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-deepseek-account": {
+      "path": "packages/account/deepseek-account",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-deepseek-auth": {
+      "path": "packages/account/deepseek-auth",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-deepseek-chat-import": {
+      "path": "packages/account/deepseek-chat-import",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-deepseek-llm-api-extensions": {
+      "path": "packages/llm/deepseek-llm-api-extensions",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-deliverable-file-references": {
+      "path": "packages/deliverables/deliverable-file-references",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-deque": {
+      "path": "packages/util/deque",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-desktop": {
+      "path": "apps/desktop",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-desktop-host": {
+      "path": "apps/desktop-host",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-desktop-publisher": {
+      "path": "apps/desktop-publisher",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-device-hub": {
+      "path": "packages/host/device-hub",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-dingtalk": {
+      "path": "packages/connector/dingtalk",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-error": {
+      "path": "packages/util/error",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-exec-host": {
+      "path": "packages/experimental/exec-host",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-exec-host-local": {
+      "path": "packages/experimental/exec-host-local",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-exec-host-ssh": {
+      "path": "packages/experimental/exec-host-ssh",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-exec-host-ssh-config": {
+      "path": "packages/experimental/exec-host-ssh-config",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-api-speech-to-text": {
+      "path": "packages/experimental/api-speech-to-text",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-auto-review": {
+      "path": "packages/experimental/auto-review",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-badge-skill-bundle": {
+      "path": "packages/experimental/badge-skill-bundle",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-browser-use-chrome-devtools-mcp": {
+      "path": "packages/experimental/browser-use-chrome-devtools-mcp",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-browser-use-playwright-mcp": {
+      "path": "packages/experimental/browser-use-playwright-mcp",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-browser-use-runtime": {
+      "path": "packages/experimental/browser-use-runtime",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-browser-use-stagehand-native": {
+      "path": "packages/experimental/browser-use-stagehand-native",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-claude-code-mods": {
+      "path": "packages/experimental/claude-code-mods",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-client-ui-claude-code-mods": {
+      "path": "packages/experimental/client-ui-claude-code-mods",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-client-ui-cot-translation": {
+      "path": "packages/experimental/client-ui-cot-translation",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-client-ui-forge": {
+      "path": "packages/experimental/client-ui-forge",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-client-ui-stats": {
+      "path": "packages/experimental/client-ui-stats",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-client-ui-voice-input": {
+      "path": "packages/experimental/client-ui-voice-input",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-computer-use-cua-driver-mcp": {
+      "path": "packages/experimental/computer-use-cua-driver-mcp",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-computer-use-cua-driver-native": {
+      "path": "packages/experimental/computer-use-cua-driver-native",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-cot-translation-bundle": {
+      "path": "packages/experimental/cot-translation-bundle",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-forge": {
+      "path": "packages/experimental/forge",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-forge-bundle": {
+      "path": "packages/experimental/forge-bundle",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-forge-github": {
+      "path": "packages/experimental/forge-github",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-forge-session": {
+      "path": "packages/experimental/forge-session",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-inspector": {
+      "path": "packages/experimental/inspector",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-inspector-profile": {
+      "path": "packages/experimental/inspector-profile",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-liveshare": {
+      "path": "packages/experimental/liveshare",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-liveshare-protocol": {
+      "path": "packages/experimental/liveshare-protocol",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-plugin-market-bundle": {
+      "path": "packages/experimental/plugin-market-bundle",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-ralph-bundle": {
+      "path": "packages/experimental/ralph-bundle",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-session-inspector": {
+      "path": "packages/experimental/session-inspector",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-session-search": {
+      "path": "packages/experimental/session-search",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-session-titles-bundle": {
+      "path": "packages/experimental/session-titles-bundle",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-speech-to-text": {
+      "path": "packages/experimental/speech-to-text",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-speech-to-text-sensevoice": {
+      "path": "packages/experimental/speech-to-text-sensevoice",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-subagent-oar": {
+      "path": "packages/experimental/subagent-oar",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-terminal-bundle": {
+      "path": "packages/experimental/terminal-bundle",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-tool-subagent-oar": {
+      "path": "packages/experimental/tool-subagent-oar",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-tool-worktree": {
+      "path": "packages/experimental/tool-worktree",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-translator": {
+      "path": "packages/experimental/translator",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-voice-input-bundle": {
+      "path": "packages/experimental/voice-input-bundle",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-webworker-packer": {
+      "path": "packages/experimental/webworker-packer",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-webworker-runtime": {
+      "path": "packages/experimental/webworker-runtime",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-experimental-worktree": {
+      "path": "packages/experimental/worktree",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-feishu": {
+      "path": "packages/connector/feishu",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-file-reference": {
+      "path": "packages/context/file-reference",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-file-reference-local": {
+      "path": "packages/context/file-reference-local",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-forge-gitlab": {
+      "path": "packages/experimental/forge-gitlab",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-frame-forwarding": {
+      "path": "packages/shared-texture/frame-forwarding",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-fs": {
+      "path": "packages/fs/fs",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-fs-exec-host": {
+      "path": "packages/fs/fs-exec-host",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-fs-local": {
+      "path": "packages/fs/fs-local",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-fs-observation-policy": {
+      "path": "packages/fs/fs-observation-policy",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-fs-patch": {
+      "path": "packages/fs/fs-patch",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-fs-sandbox": {
+      "path": "packages/fs/fs-sandbox",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-fs-ssh": {
+      "path": "packages/ssh/fs-ssh",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-goal": {
+      "path": "packages/goal/goal",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-goal-round-driver": {
+      "path": "packages/goal/goal-round-driver",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-harness-dev-context": {
+      "path": "packages/context/harness-dev-context",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-headless": {
+      "path": "packages/bundle/headless",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-hmr": {
+      "path": "packages/boot/hmr",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-home-paths": {
+      "path": "packages/util/home-paths",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-hook-protocol": {
+      "path": "packages/experimental/hook-protocol",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-hooks-claude-code": {
+      "path": "packages/experimental/hooks-claude-code",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-hooks-codex": {
+      "path": "packages/experimental/hooks-codex",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-host-authentication-desktop": {
+      "path": "packages/host/authentication-desktop",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-host-authentication-token": {
+      "path": "packages/host/authentication-token",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-host-directory-picker": {
+      "path": "packages/host/directory-picker",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-host-directory-picker-auto": {
+      "path": "packages/host/directory-picker-auto",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-host-directory-picker-browse": {
+      "path": "packages/host/directory-picker-browse",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-host-directory-picker-native": {
+      "path": "packages/host/directory-picker-native",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-host-environment": {
+      "path": "packages/telemetry/host-environment",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-host-frontend-static": {
+      "path": "packages/host/frontend-static",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-host-open-in-app": {
+      "path": "packages/host/open-in-app",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-host-plugin-inventory": {
+      "path": "packages/host/plugin-inventory",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-host-product-telemetry-otel": {
+      "path": "packages/host/product-telemetry-otel",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-host-webserver": {
+      "path": "packages/host/webserver",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-http-proxy": {
+      "path": "packages/util/http-proxy",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-im": {
+      "path": "packages/experimental/im",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-im-bundle": {
+      "path": "packages/experimental/im-bundle",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-im-connector": {
+      "path": "packages/experimental/im-connector",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-im-connector-lark": {
+      "path": "packages/experimental/im-connector-lark",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-im-connector-qq": {
+      "path": "packages/experimental/im-connector-qq",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-im-session-commands": {
+      "path": "packages/experimental/im-session-commands",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-im-telegram-store": {
+      "path": "packages/experimental/im-telegram-store",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-jobs": {
+      "path": "packages/jobs/jobs",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-jobs-local": {
+      "path": "packages/jobs/jobs-local",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-latest-reminder": {
+      "path": "packages/context/latest-reminder",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-launch-environment": {
+      "path": "packages/util/launch-environment",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-lazy-require": {
+      "path": "packages/util/lazy-require",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-linear": {
+      "path": "packages/connector/linear",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-llm": {
+      "path": "packages/llm/llm",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-llm-deepseek": {
+      "path": "packages/llm/llm-deepseek",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-llm-deepseek-account": {
+      "path": "packages/llm/llm-deepseek-account",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-llm-deepseek-api-key": {
+      "path": "packages/llm/llm-deepseek-api-key",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-llm-mock": {
+      "path": "packages/experimental/llm-mock",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-llm-mock-server": {
+      "path": "packages/test-support/llm-mock-server",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-llm-pi-ai": {
+      "path": "packages/llm/llm-pi-ai",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-llm-replay": {
+      "path": "packages/test-support/llm-replay",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-llm-retry": {
+      "path": "packages/llm/llm-retry",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-loader-smoke": {
+      "path": "packages/test-support/loader-smoke",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-lsp": {
+      "path": "packages/lsp/lsp",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-lsp-stdio": {
+      "path": "packages/lsp/lsp-stdio",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-mcp-account": {
+      "path": "packages/mcp/mcp-account",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-mcp-client": {
+      "path": "packages/mcp/mcp-client",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-mcp-manager": {
+      "path": "packages/mcp/mcp-manager",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-mcp-resources": {
+      "path": "packages/mcp/mcp-resources",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-message-feedback": {
+      "path": "packages/feedback/message-feedback",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-message-quotes": {
+      "path": "packages/session/message-quotes",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-native-command": {
+      "path": "packages/util/native-command",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-notion": {
+      "path": "packages/connector/notion",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-office-frame-forwarding-bundle": {
+      "path": "packages/experimental/office-frame-forwarding-bundle",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-office-kit": {
+      "path": "packages/document/office-kit",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-official-bundles": {
+      "path": "packages/util/official-bundles",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-otel": {
+      "path": "packages/telemetry/otel",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-output-retention": {
+      "path": "packages/util/output-retention",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-package-manifest": {
+      "path": "packages/util/package-manifest",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-permission-presets": {
+      "path": "packages/interaction/permission-presets",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-persona": {
+      "path": "packages/preset/persona",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-plan-mode": {
+      "path": "packages/plan/plan-mode",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-plugin-detail": {
+      "path": "packages/util/plugin-detail",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-plugin-manager": {
+      "path": "packages/boot/plugin-manager",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-plugin-market": {
+      "path": "packages/boot/plugin-market",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-plugin-market-generator": {
+      "path": "apps/plugin-market-generator",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-plugin-market-index": {
+      "path": "packages/util/plugin-market-index",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-plugin-package-inventory-deepseek": {
+      "path": "packages/llm/plugin-package-inventory-deepseek",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-plugin-recommendations": {
+      "path": "packages/extensions/plugin-recommendations",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-ptc-runtime": {
+      "path": "packages/ptc-runtime/ptc-runtime",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-ptc-runtime-node": {
+      "path": "packages/ptc-runtime/ptc-runtime-node",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-pwsh-local": {
+      "path": "packages/shell/pwsh-local",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-pwsh-sandbox": {
+      "path": "packages/shell/pwsh-sandbox",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-read-aloud": {
+      "path": "packages/experimental/read-aloud",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-read-aloud-bundle": {
+      "path": "packages/experimental/read-aloud-bundle",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-remote-config": {
+      "path": "packages/boot/remote-config",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-remote-mock": {
+      "path": "packages/test-support/remote-mock",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-repeat-tool-reminder": {
+      "path": "packages/guard/repeat-tool-reminder",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-sandbox": {
+      "path": "packages/sandbox/sandbox",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-sandbox-local": {
+      "path": "packages/sandbox/sandbox-local",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-sandbox-policy": {
+      "path": "packages/sandbox/sandbox-policy",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-sandbox-policy-git": {
+      "path": "packages/experimental/sandbox-policy-git",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-sandbox-ssh": {
+      "path": "packages/ssh/sandbox-ssh",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-sandbox-windows-acl": {
+      "path": "packages/sandbox/sandbox-windows-acl",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-schedule": {
+      "path": "packages/schedule/schedule",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-scope": {
+      "path": "packages/core/scope",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-sdk-app": {
+      "path": "packages/bundle/sdk-app",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-sdk-client": {
+      "path": "packages/sdk/client",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-sdk-jsonrpc-server": {
+      "path": "packages/sdk/server",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-sdk-minimal": {
+      "path": "packages/bundle/sdk-minimal",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-sdk-preset": {
+      "path": "packages/bundle/sdk-preset",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-sdk-protocol": {
+      "path": "packages/sdk/protocol",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session": {
+      "path": "packages/core/session",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-auto-resume": {
+      "path": "packages/experimental/session-auto-resume",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-checkpoint-policy": {
+      "path": "packages/session/session-checkpoint-policy",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-data": {
+      "path": "packages/core/session-data",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-data-persisted": {
+      "path": "packages/session/session-data-persisted",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-format": {
+      "path": "packages/session/session-format",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-format-catalog": {
+      "path": "packages/session/session-format-catalog",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-format-v0-to-v1": {
+      "path": "packages/session/session-format-v0-to-v1",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-format-v1-to-v2": {
+      "path": "packages/session/session-format-v1-to-v2",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-format-v2-to-v3": {
+      "path": "packages/session/session-format-v2-to-v3",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-format-v3-to-v4": {
+      "path": "packages/session/session-format-v3-to-v4",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-log-deepseek": {
+      "path": "packages/session/session-log-deepseek",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-log-export": {
+      "path": "packages/session-query/session-log-export",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-persistence": {
+      "path": "packages/session/session-persistence",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-persistence-jsonl": {
+      "path": "packages/session/session-persistence-jsonl",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-persistence-sqlite": {
+      "path": "packages/session/session-persistence-sqlite",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-projection": {
+      "path": "packages/session/session-projection",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-projection-cache": {
+      "path": "packages/session/session-projection-cache",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-query": {
+      "path": "packages/session-query/session-query",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-query-sqlite": {
+      "path": "packages/session-query/session-query-sqlite",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-reference": {
+      "path": "packages/context/session-reference",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-snapshot": {
+      "path": "packages/test-support/session-snapshot",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-stats": {
+      "path": "packages/session/session-stats",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-store": {
+      "path": "packages/core/session-store",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-telemetry": {
+      "path": "packages/session/session-telemetry",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-telemetry-otel": {
+      "path": "packages/session/session-telemetry-otel",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-title": {
+      "path": "packages/session/session-title",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-title-all-prompts-llm": {
+      "path": "packages/experimental/session-title-all-prompts-llm",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-title-first-prompt-llm": {
+      "path": "packages/session/session-title-first-prompt-llm",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-title-llm": {
+      "path": "packages/session/session-title-llm",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-session-turn-outline": {
+      "path": "packages/session/session-turn-outline",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-settings": {
+      "path": "packages/settings/settings",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-shared-texture": {
+      "path": "packages/shared-texture/shared-texture",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-shell": {
+      "path": "packages/shell/shell",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-shell-env": {
+      "path": "packages/shell/shell-env",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-skill": {
+      "path": "packages/skill/skill",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-skill-badge": {
+      "path": "packages/experimental/skill-badge",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-skill-filesystem": {
+      "path": "packages/skill/skill-filesystem",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-skill-office": {
+      "path": "packages/skill/skill-office",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-speech-to-text-deepseek": {
+      "path": "packages/experimental/speech-to-text-deepseek",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-spill": {
+      "path": "packages/spill/spill",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-spill-local": {
+      "path": "packages/spill/spill-local",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-spill-policy": {
+      "path": "packages/spill/spill-policy",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-ssh": {
+      "path": "packages/ssh/ssh",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-ssh-helper-runtime": {
+      "path": "packages/ssh/ssh-helper-runtime",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-storage": {
+      "path": "packages/storage/storage",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-storage-domain": {
+      "path": "packages/storage/storage-domain",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-storage-json": {
+      "path": "packages/storage/storage-json",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-storage-sqlite": {
+      "path": "packages/storage/storage-sqlite",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-subagent": {
+      "path": "packages/subagent/subagent",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-subagent-acp": {
+      "path": "packages/subagent/subagent-acp",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-subagent-claude-code": {
+      "path": "packages/subagent/subagent-claude-code",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-subagent-codex": {
+      "path": "packages/subagent/subagent-codex",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-subagent-dsh-sdk": {
+      "path": "packages/subagent/subagent-dsh-sdk",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-subagent-fork-in-process": {
+      "path": "packages/subagent/subagent-fork-in-process",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-subagent-spawn-in-process": {
+      "path": "packages/subagent/subagent-spawn-in-process",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-subprocess": {
+      "path": "packages/subprocess/subprocess",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-subprocess-local": {
+      "path": "packages/subprocess/subprocess-local",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-subprocess-ssh": {
+      "path": "packages/ssh/subprocess-ssh",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-system-prompt": {
+      "path": "packages/core/system-prompt",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tencent-docs": {
+      "path": "packages/connector/tencent-docs",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tencent-meeting": {
+      "path": "packages/connector/tencent-meeting",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-terminal": {
+      "path": "packages/terminal/terminal",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-terminal-bash": {
+      "path": "packages/terminal/terminal-bash",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-terminal-panel": {
+      "path": "packages/experimental/terminal-panel",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-text-to-speech": {
+      "path": "packages/experimental/text-to-speech",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-text-to-speech-deepseek": {
+      "path": "packages/experimental/text-to-speech-deepseek",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-time-context": {
+      "path": "packages/context/time-context",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-timeline": {
+      "path": "packages/experimental/timeline",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-timeout": {
+      "path": "packages/util/timeout",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tmux-context": {
+      "path": "packages/context/tmux-context",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-token-meter": {
+      "path": "packages/llm/token-meter",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-agent-team": {
+      "path": "packages/team/tool-agent-team",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-ask-user": {
+      "path": "packages/interaction/tool-ask-user",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-bash": {
+      "path": "packages/shell/tool-bash",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-bash-persistent": {
+      "path": "packages/shell/tool-bash-persistent",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-call-timeout-policy": {
+      "path": "packages/guard/timeout-policy",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-cordis": {
+      "path": "packages/extensions/tool-cordis",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-document": {
+      "path": "packages/document/tool-document",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-exec-host": {
+      "path": "packages/experimental/tool-exec-host",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-fs": {
+      "path": "packages/fs/tool-fs",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-fs-search": {
+      "path": "packages/fs/tool-fs-search",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-goal": {
+      "path": "packages/goal/tool-goal",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-jobs": {
+      "path": "packages/jobs/tool-jobs",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-lsp": {
+      "path": "packages/lsp/tool-lsp",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-present": {
+      "path": "packages/deliverables/tool-present",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-pwsh": {
+      "path": "packages/shell/tool-pwsh",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-pwsh-persistent": {
+      "path": "packages/shell/tool-pwsh-persistent",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-ralph": {
+      "path": "packages/experimental/tool-ralph",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-registry-native": {
+      "path": "packages/core/tool-registry-native",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-registry-ptc": {
+      "path": "packages/core/tool-registry-ptc",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-schedule": {
+      "path": "packages/schedule/tool-schedule",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-session-control": {
+      "path": "packages/session/tool-session-control",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-session-list": {
+      "path": "packages/session-query/tool-session-list",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-session-query": {
+      "path": "packages/experimental/tool-session-query",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-skill": {
+      "path": "packages/skill/tool-skill",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-str-replace-editor": {
+      "path": "packages/fs/tool-str-replace-editor",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-subagent": {
+      "path": "packages/subagent/tool-subagent",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-subagent-control": {
+      "path": "packages/subagent/tool-subagent-control",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-terminal": {
+      "path": "packages/experimental/tool-terminal",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-testkit": {
+      "path": "packages/test-support/tool-testkit",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-todo": {
+      "path": "packages/todo/tool-todo",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-web": {
+      "path": "packages/web/tool-web",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-workflow": {
+      "path": "packages/workflow/tool-workflow",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tool-workspace-dependencies": {
+      "path": "packages/skill/tool-workspace-dependencies",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-tools": {
+      "path": "packages/core/tools",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-typert-generator": {
+      "path": "packages/typert/generator",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-typert-loader": {
+      "path": "packages/typert/loader",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-typert-protocol": {
+      "path": "packages/typert/protocol",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-typert-registry": {
+      "path": "packages/typert/registry",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-upstream-skills": {
+      "path": "packages/connector/upstream-skills",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-user-approval": {
+      "path": "packages/interaction/user-approval",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-user-questions": {
+      "path": "packages/interaction/user-questions",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-util-bwrap": {
+      "path": "packages/util/bwrap",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-util-code-language": {
+      "path": "packages/util/code-language",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-util-crypto": {
+      "path": "packages/util/crypto",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-util-file-drag": {
+      "path": "packages/util/file-drag",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-util-file-operations": {
+      "path": "packages/util/file-operations",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-util-ripgrep": {
+      "path": "packages/util/ripgrep",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-util-text-search": {
+      "path": "packages/util/text-search",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-util-time": {
+      "path": "packages/util/time",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-util-values": {
+      "path": "packages/util/values",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-util-workspace-path": {
+      "path": "packages/util/workspace-path",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-web": {
+      "path": "packages/web/web",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-web-app": {
+      "path": "packages/bundle/web-app",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-web-deepseek-api": {
+      "path": "packages/web/web-deepseek-api",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-web-fetch-http": {
+      "path": "packages/web/web-fetch-http",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-web-frontend": {
+      "path": "apps/web",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-web-search-deepseek": {
+      "path": "packages/web/web-search-deepseek",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-webhook": {
+      "path": "packages/experimental/webhook",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-webhook-github": {
+      "path": "packages/experimental/webhook-github",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-wecom": {
+      "path": "packages/connector/wecom",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-win32-process": {
+      "path": "packages/subprocess/win32-process",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-workflow": {
+      "path": "packages/workflow/workflow",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-workflow-ptc": {
+      "path": "packages/workflow/workflow-ptc",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-working-directory": {
+      "path": "packages/session/working-directory",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-working-directory-context": {
+      "path": "packages/context/working-directory-context",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-workspace": {
+      "path": "packages/workspace/workspace",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/dsh-workspace-changes": {
+      "path": "packages/deliverables/workspace-changes",
+      "version": "0.3.0-rc.2"
+    },
+    "@deepseek-ai/node-addon-system": {
+      "path": "native/system/packages/entry",
+      "version": "0.1.2"
+    },
+    "@deepseek-ai/node-addon-system-darwin-arm64": {
+      "path": "native/system/packages/darwin-arm64",
+      "version": "0.1.2"
+    },
+    "@deepseek-ai/node-addon-system-darwin-x64": {
+      "path": "native/system/packages/darwin-x64",
+      "version": "0.1.2"
+    },
+    "@deepseek-ai/node-addon-system-linux-arm64": {
+      "path": "native/system/packages/linux-arm64",
+      "version": "0.1.2"
+    },
+    "@deepseek-ai/node-addon-system-linux-x64": {
+      "path": "native/system/packages/linux-x64",
+      "version": "0.1.2"
+    },
+    "@deepseek-ai/node-addon-system-workspace": {
+      "path": "native/system",
+      "version": "0.1.2"
+    },
+    "@deepseek-ai/satori-element": {
+      "path": "vendor/im/element",
+      "version": "4.0.1"
+    },
+    "@deepseek-ai/schemastery": {
+      "path": "vendor/schemastery",
+      "version": "3.20.0"
+    }
   }
 }

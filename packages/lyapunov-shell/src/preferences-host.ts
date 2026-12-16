@@ -119,9 +119,9 @@ export async function prepareLegacyPreferenceSection(ctx: Context, namespace: st
 export async function apply(ctx: Context, config: Config): Promise<void> {
   validateShortcuts(config.shortcuts.get())
   const owner = ctx.fiber
-  ctx.on('internal/config', function (this: Fiber, _raw, next) {
+  ctx.on('internal/config', (fiber, next) => {
     const raw: unknown = next()
-    if (this === owner) validateShortcuts((Schema.resolve(raw, PreferencesSchema, {})[0] as Preferences).shortcuts)
+    if (fiber === owner) validateShortcuts((Schema.resolve(raw, PreferencesSchema, {})[0] as Preferences).shortcuts)
     return raw
   })
   ctx.effect(() => ctx.settings.configure({ auto: false }, owner))

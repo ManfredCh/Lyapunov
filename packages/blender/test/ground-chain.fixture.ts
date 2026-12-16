@@ -1,4 +1,5 @@
 /** 显式本机验收：真实SDK→Blender→GLB/登记/挂载→MuJoCo；不调用模型，不碰人的场景。 */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
@@ -50,7 +51,7 @@ const loop = await mountAgentLoopTestHarness(ctx)
 const agent = await loop.create(SessionId("isolated-ground-chain"), {}, { cwd: stage })
 let callIndex = 0
 async function tool(name: string, args: Record<string, unknown>) {
-  const call = await ctx.tools.execute({ name, arguments: args, agent, signal: new AbortController().signal, callId: ToolCallId("ground-fixture-" + ++callIndex) })
+  const call = await executeToolCall(ctx, { name, arguments: args, agent, signal: new AbortController().signal, callId: ToolCallId("ground-fixture-" + ++callIndex) })
   if (call.isError) throw new Error(name + ": " + call.content.filter(b => b.type === "text").map(b => b.text).join("\n"))
   return call.value as any
 }

@@ -1,7 +1,7 @@
 /** 文件页的原生电脑目录选择入口；浏览不会改变当前会话的工作目录。 */
 import {useState} from 'react'
 import type {Context} from '@deepseek-ai/cordis'
-import type {PropsLocale,PropsRenderSlots,PropsRuntime} from '@deepseek-ai/dsh-client-ui-slots'
+import type {PropsLocale,PropsRenderFactories,PropsRenderSlots,PropsRuntime} from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
 import type {} from '@deepseek-ai/dsh-client-ui-directory-picker-browse/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
@@ -29,15 +29,24 @@ export function FilesNavigationActions({absolutePath,rootPath,signal,renderSlot,
   catch(reason){if(!signal.aborted)setError(t('error')+String(reason instanceof Error?reason.message:reason))}
   finally{if(!signal.aborted)setBusy(false)}
  }
- return <div style={{padding:'8px 12px',borderBottom:'1px solid var(--dsw-alias-border-l4)'}}>
-  <div>{t('workspace')}: <code style={{overflowWrap:'anywhere'}}>{rootPath}</code></div>
-  <button type='button' disabled={busy} onClick={()=>{setError('');setInitialPath(absolutePath)}}>{t('browse')}</button>
-  <p style={{margin:'6px 0',fontSize:12,color:'var(--dsw-alias-label-secondary)'}}>{t('hint')}</p>
-  {error&&<p role='alert'>{error}</p>}
+ return <div style={{display:'inline-flex',alignItems:'center',gap:6,maxWidth:'100%'}}>
+  <span style={{position:'absolute',width:1,height:1,overflow:'hidden',clip:'rect(0,0,0,0)',whiteSpace:'nowrap'}}>{t('workspace')}: {rootPath}</span>
+  <button
+   type='button'
+   disabled={busy}
+   title={`${t('workspace')}: ${rootPath}\n${t('hint')}`}
+   style={{height:26,padding:'0 8px',borderRadius:6,border:'1px solid var(--dsw-alias-border-l3)',background:'transparent',color:'var(--dsw-alias-label-primary)',fontSize:12,lineHeight:'24px',whiteSpace:'nowrap',cursor:busy?'default':'pointer'}}
+   onClick={()=>{setError('');setInitialPath(absolutePath)}}
+  >{t('browse')}</button>
+  {error&&<span role='alert' style={{fontSize:11,color:'var(--dsw-alias-state-error-primary)',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis',maxWidth:180}} title={error}>{error}</span>}
   {renderSlot('sidebar.right.tab.files.directoryFlow',{
    open:initialPath!==undefined,busy,initialPath:initialPath??absolutePath,onPicked:path=>{void picked(path)},onCancel:()=>setInitialPath(undefined),onError:message=>setError(message),
-  },{fallback:initialPath!==undefined?<p role='alert'>{t('unavailable')}</p>:null})}
+  },{fallback:initialPath!==undefined?<span role='alert' style={{fontSize:11,color:'var(--dsw-alias-state-error-primary)'}}>{t('unavailable')}</span>:null})}
  </div>
+}
+
+function BrowseDirectoryFlowOutlet({open,busy,onPicked,onCancel,onError,renderFactorySlot}:PropsRuntime<'sidebar.workspaces.directoryFlow'>&PropsRenderFactories){
+ return renderFactorySlot('directory.browser.web',{open,busy,onPicked,onCancel,onError},{fallback:null})
 }
 
 /** 通过原生工作区和会话导航打开用户确认的目录，不改已有 Session 的 cwd 或权限。 */
@@ -61,4 +70,12 @@ export function applyFilesNavigationClient(ctx:Context){
   children:{'sidebar.right.tab.files.directoryFlow':{kind:'single',scope:'session'}},
   inject:()=>({openWorkspaceDirectory}),
  },FilesNavigationActions)))
+ // 独立版 Web 禁用了自适应 directory-picker-auto 并直接挂载 lyapunov-directory-browse；
+ // 此时无 __DSH_DIRECTORY_PICKER_BACKEND__ 广告，由本壳把三个工作区目录流槽接到 directory.browser.web。
+ // 官方插件模式下 directory-picker-auto 已发布广告并占用这三槽，此处不重复占位。
+ if(typeof (globalThis as Record<string,unknown>).__DSH_DIRECTORY_PICKER_BACKEND__!=='object'||(globalThis as Record<string,unknown>).__DSH_DIRECTORY_PICKER_BACKEND__===null){
+  for(const hole of ['conversation.hero.workspace.directoryFlow','sidebar.workspaces.directoryFlow','workspace.picker.directoryFlow'] as const){
+   ctx.effect(()=>ctx.slots.inject(hole,()=>ctx.slots.register({name:hole},BrowseDirectoryFlowOutlet)))
+  }
+ }
 }

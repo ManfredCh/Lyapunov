@@ -33,7 +33,7 @@ export function useWorkspaceSessionState(sessionId:string,t:(key:"open")=>string
   const sessionTurn=useRef({sessionId})
   // 读取请求身份与编辑纪元：旧读取响应只有在“仍是最新请求且发出后没出现过新编辑”时才允许覆盖视图。
   const readRequest=useRef(0),editEpoch=useRef(0)
-  const savingRef=useRef(false),autosaveTimer=useRef<ReturnType<typeof setTimeout>>(),autoAttempt=useRef<{path:string;draft:string}>(),section=useRef<HTMLElement|null>(null),pickerInput=useRef<HTMLInputElement>(null),editor=useRef<HTMLTextAreaElement>(null),findInput=useRef<HTMLInputElement>(null)
+  const savingRef=useRef(false),autosaveTimer=useRef<ReturnType<typeof setTimeout> | undefined>(undefined),autoAttempt=useRef<{path:string;draft:string} | undefined>(undefined),section=useRef<HTMLElement|null>(null),pickerInput=useRef<HTMLInputElement>(null),editor=useRef<HTMLTextAreaElement>(null),findInput=useRef<HTMLInputElement>(null)
   const restored=sessionDrafts.get(sessionId)
   const tr=(zh:string,en:string)=>t("open")==="Files & terminal"?en:zh
   // 复合体自己的开合；工作台里由外壳决定呈现，exposed 直接生效。
@@ -172,7 +172,7 @@ export function useWorkspaceSessionState(sessionId:string,t:(key:"open")=>string
 export type WorkspaceSession=ReturnType<typeof useWorkspaceSessionState>
 
 /** 会话级状态座位：工作台把中央视图与抽屉交给它包住，两者共享同一实例。 */
-export function WorkspaceSessionProvider({t,surface,sessionId,exposed,reveal,children}:PropsRuntime<"lyapunov.workbench.session">&PropsLocale<"lyapunovWorkspace">&WorkbenchSessionOwnerProps&{surface:WorkspaceSurface;reveal?:WorkbenchReveal}){
+export function WorkspaceSessionProvider({t,surface,sessionId,exposed,reveal,children,content}:PropsRuntime<"lyapunov.workbench.session">&PropsLocale<"lyapunovWorkspace">&WorkbenchSessionOwnerProps&{surface:WorkspaceSurface;reveal?:WorkbenchReveal}){
   // reveal 由工作台座位传进来（"新建终端后把抽屉露出来"这类会话内跳转）；不再有模块级
   // 命令注册表：输入区那个旧入口已撤掉，工作台工具栏是文件/终端的唯一入口。
   const value=useWorkspaceSessionState(sessionId??"",t,surface,exposed===true,reveal)
@@ -192,7 +192,7 @@ export function WorkspaceSessionProvider({t,surface,sessionId,exposed,reveal,chi
     }
     document.addEventListener('keydown',keydown);return()=>document.removeEventListener('keydown',keydown)
   },[sessionId,surface,value.preferences,value.actions.shortcut])
-  return <><style>{workspaceStyle}</style>{children}</>
+  return <><style>{workspaceStyle}</style>{children ?? content}</>
 }
 
 /** 自包含复合体：Provider + 文件呈现 + 开合按钮（没有工作台外壳时使用）。 */

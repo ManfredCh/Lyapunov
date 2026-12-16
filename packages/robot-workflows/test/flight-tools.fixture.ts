@@ -1,4 +1,5 @@
 /** 真实 Model/Resource/Session/ToolRegistry/Command/Jobs/worker 夹具；需要已有 Python，不使用模型或收费 API。 */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import assert from 'node:assert/strict'
 import {mkdir,writeFile} from 'node:fs/promises'
 import {resolve,join} from 'node:path'
@@ -27,7 +28,7 @@ await ctx.plugin(scenePlugin,{dataRoot:join(output,'scene-runtime'),productRoot}
 await ctx.plugin(workflowPlugin,{recordingRoot:join(output,'recordings')})
 const harness=await mountAgentLoopTestHarness(ctx),agent=await harness.create(SessionId('isolated-flight-a'),{},{cwd:output}),other=await harness.create(SessionId('isolated-flight-b'),{},{cwd:output})
 let count=0
-async function tool(name:string,input:any,caller=agent){const value=await ctx.tools.execute({callId:ToolCallId('flight-fixture-'+ ++count),name,arguments:{input},agent:caller,signal:new AbortController().signal});if(value.isError)throw new Error(JSON.stringify(value.content));return value.value as any}
+async function tool(name:string,input:any,caller=agent){const value=await executeToolCall(ctx, {callId:ToolCallId('flight-fixture-'+ ++count),name,arguments:{input},agent:caller,signal:new AbortController().signal});if(value.isError)throw new Error(JSON.stringify(value.content));return value.value as any}
 async function command(input:any){const value=await ctx.commands.execute(agent,'/robot_flight '+JSON.stringify(input),[],new AbortController().signal);assert(value);const result=value.result as {kind:string;text:string};if(result.kind!=='success')throw new Error(result.text);return JSON.parse(result.text)}
 try{
  // 与发行界面走同一 Scene 初始化器与 ResourceLibrary，不复制模型或另造控制映射。
@@ -52,9 +53,9 @@ try{
  assert.equal(manual.status,'running');const job=await ctx.jobs.wait(JobId(manual.jobId),10000,agent?.id);assert.equal(job.status,'completed')
  const jobValue=JSON.parse((ctx.jobs.read(JobId(manual.jobId),agent?.id).result ?? ''));assert.equal(jobValue.taskAchieved,true)
  const status=await command({...input,operation:'status'});assert.equal(status.status,'completed')
- const foreign=await ctx.tools.execute({callId:ToolCallId('flight-foreign'),name:'robot_flight',arguments:{input:{...input,operation:'status'}},agent:other,signal:new AbortController().signal});assert.equal(foreign.isError,true)
+ const foreign=await executeToolCall(ctx, {callId:ToolCallId('flight-foreign'),name:'robot_flight',arguments:{input:{...input,operation:'status'}},agent:other,signal:new AbortController().signal});assert.equal(foreign.isError,true)
  const reset=await command({...input,operation:'reset'});assert(reset.world.worldGeneration>world.worldGeneration);assert.equal(reset.after.stepIndex,0)
- const stale=await ctx.tools.execute({callId:ToolCallId('flight-stale'),name:'robot_flight',arguments:{input:{...input,operation:'hover',positionM:position,background:false}},agent,signal:new AbortController().signal});assert.equal(stale.isError,true)
+ const stale=await executeToolCall(ctx, {callId:ToolCallId('flight-stale'),name:'robot_flight',arguments:{input:{...input,operation:'hover',positionM:position,background:false}},agent,signal:new AbortController().signal});assert.equal(stale.isError,true)
  await writeFile(join(output,'tool-command.json'),JSON.stringify({status:'passed',imported,snapshot,world,before:state,description:await sim.describe(world.worldId,'quad'),natural,manual,job,jobValue,statusRead:status,foreignRejected:foreign.isError,reset,staleRejected:stale.isError},null,2))
  console.log(JSON.stringify({status:'passed',sourceTier:'真实资源/当前会话Tool+Command+Jobs+MuJoCo，非GUI或原生沙箱签收',naturalActions:natural.actions,commandActions:jobValue.actions,resetGeneration:reset.world.worldGeneration,foreignRejected:foreign.isError}))
 }finally{await factory.dispose();await ctx.fiber.dispose()}

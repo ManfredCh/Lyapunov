@@ -8,6 +8,7 @@ import Include from '@deepseek-ai/cordis-plugin-include'
 import BrowserUse from '@deepseek-ai/dsh-browser-use'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import Tools from '@deepseek-ai/dsh-tools'
+import { executeToolCall } from '../../packages/lyapunov-contracts/src/tool-input.ts'
 import Llm,{ToolCallId} from '@deepseek-ai/dsh-llm'
 import Sessions,{SessionId} from '@deepseek-ai/dsh-session'
 import Agents from '@deepseek-ai/dsh-agent'
@@ -30,7 +31,7 @@ try {
  owner=await ctx.agents.create({sessionId:SessionId('g19-viewer-browser'),meta:{cwd:root}});await owner.agent.whenIdle()
  await ctx.systemPrompt.assemble({agent:owner.agent,scope:owner.agent,signal:new AbortController().signal})
  const run=async(name:string,args:Record<string,unknown>)=>{
-  const result=await ctx.tools.execute({agent:owner!.agent,name:'mcp__chrome-devtools-mcp__'+name,arguments:args,callId:ToolCallId('g19-'+name),signal:new AbortController().signal})
+  const result=await executeToolCall(ctx, {agent:owner!.agent,name:'mcp__chrome-devtools-mcp__'+name,arguments:args,callId:ToolCallId('g19-'+name),signal:new AbortController().signal})
   if(result.isError)throw Error(JSON.stringify(result.content))
   const value=result.value as {content?:Array<{type:string;text?:string}>}
   return (value.content??[]).filter(block=>block.type==='text').map(block=>block.text??'').join('\n')

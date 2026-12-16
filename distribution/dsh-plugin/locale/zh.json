@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Lyapunov 机器人与三维工作台",
+    "description": "为 DeepSeek Harness 增加三维场景工作台、多引擎物理仿真（MuJoCo / Isaac Sim / Newton）、机械臂与运动规划、机器人行走策略执行、人群仿真、Blender 建模与 Agent Graph 任务验证能力。在右侧栏打开「场景工作台」标签使用，并在「设置 → 物理引擎 / 机器人库」管理本机引擎与模型。"
+  }
+}

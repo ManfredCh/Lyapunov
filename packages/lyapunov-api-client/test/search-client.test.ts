@@ -1,3 +1,10 @@
+import AgentRegistry from '@deepseek-ai/dsh-agent'
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { createTestSession, mountTestSessions } from "../../lyapunov-contracts/src/test-session.ts"
+const webAgent=async(ctx:Context)=>{const id=SessionId('web-search-fixture');const session=ctx.get('sessions')?.get(id)??createTestSession(ctx,id);const agent={id,ctx,session,model:{current:()=>undefined}} as never;await ctx.parallel('agent/created',{agent,source:'created' as never,signal:new AbortController().signal});return agent}
+import * as PtcToolExecutor from '@deepseek-ai/dsh-tool-registry-ptc'
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { expect, test } from 'bun:test'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { Context } from '@deepseek-ai/cordis'
@@ -24,8 +31,8 @@ async function localHttp(handler: (request: RecordedRequest, response: ServerRes
 }
 function jsonResponse(response: ServerResponse, status: number, body: unknown) { response.writeHead(status,{'content-type':'application/json'});response.end(JSON.stringify(body)) }
 async function sdk(apiUrl: string, options: { ptc?: boolean; searchTimeoutMs?: number }={}) {
- const ctx=new Context();await ctx.plugin(SystemPrompt);await ctx.plugin(Tools,{mode:options.ptc?'both':'native'})
- if(options.ptc)await ctx.plugin(SearchBindingRuntime)
+ const ctx=new Context();mountTestSessions(ctx); await ctx.plugin(SystemPrompt);await ctx.plugin(Tools);if(!options.ptc)await ctx.plugin(NativeToolRegistry);await ctx.plugin(AgentRegistry)
+ if(options.ptc){ctx.provide('workingDirectory',{get:()=>process.cwd(),ensure:async()=>process.cwd(),host:()=>undefined} as never);await ctx.plugin(SearchBindingRuntime);await ctx.plugin(PtcToolExecutor)}
  await ctx.plugin(Web,{searchProvider:'peiri'});ctx.web.registerSearchProvider(new PeiriSearchProvider({initialMe:READY_ME,apiUrl,sessionToken:()=> 'fixture-account-session'}))
  await ctx.plugin(ToolWeb,{fetch:false,searchTimeoutMs:options.searchTimeoutMs??1000})
  return ctx
@@ -38,19 +45,19 @@ class SearchBindingRuntime extends PtcRuntime {
   const functions=request.bindings[0]!.functions
   let invalid='';try{await functions.web_search!({queries:[18446744073709551615n]})}catch(error){invalid=(error as Error).message}
   const value=await functions.web_search!({queries:[SearchBindingRuntime.query]})
-  return {logs:[],value:{invalid,result:value}}
+  return {output:[{type:'text',text:JSON.stringify({invalid,result:value})}],value:{invalid,result:value}}
  }
 }
 
 test('真实web_search SDK使用中央账号入口，一次查询，供应商credentials不参与', async () => {
  const ctx=new Context();let calls=0
- await ctx.plugin(SystemPrompt);await ctx.plugin(Tools);await ctx.plugin(Web,{searchProvider:'peiri'})
+ mountTestSessions(ctx); await ctx.plugin(SystemPrompt);await ctx.plugin(Tools);await ctx.plugin(NativeToolRegistry);await ctx.plugin(AgentRegistry);await ctx.plugin(Web,{searchProvider:'peiri'})
  ctx.web.registerSearchProvider(new PeiriSearchProvider({initialMe:READY_ME,apiUrl:'https://central.fixture/lyaup-unified',sessionToken:()=> 'fixture-account-session',fetcher:async(url,init)=>{
   calls++;expect(String(url)).toBe('https://central.fixture/lyaup-unified/v1/web/search');expect(new Headers(init?.headers).get('authorization')).toBe('Bearer fixture-account-session');expect(new Headers(init?.headers).get('x-api-key')).toBeNull();expect(init?.redirect).toBe('error')
-  expect(JSON.parse(String(init?.body))).toEqual({query:'公开小文件隔离夹具',maxResults:8})
+  expect(JSON.parse(String(init?.body))).toEqual({query:'公开小文件隔离夹具',maxResults:ToolWeb.WEB_SEARCH_MAX_RESULTS})
   return Response.json({sources:[{url:'https://public.fixture/robots.txt',title:'公开来源'}],truncated:false})
  }}));await ctx.plugin(ToolWeb,{fetch:false})
- try{const result=await ctx.tools.execute({name:'web_search',arguments:{queries:['公开小文件隔离夹具']},signal:new AbortController().signal,callId:ToolCallId('isolated-search')});expect(result.isError).toBe(false);expect(calls).toBe(1)}finally{await ctx.fiber.dispose()}
+ try{const result=await executeToolCall(ctx, {name:'web_search',arguments:{queries:['公开小文件隔离夹具']},agent:await webAgent(ctx),signal:new AbortController().signal,callId:ToolCallId('isolated-search')});expect(result.isError).toBe(false);expect(calls).toBe(1)}finally{await ctx.fiber.dispose()}
 })
 test('缺后台配置/超时/错响应不假成功，无会话/坏参数不发送；不索取客户端API key', async()=>{
  for(const status of [404,503,504]){let calls=0;const provider=new PeiriSearchProvider({initialMe:READY_ME,apiUrl:'https://central.fixture',sessionToken:()=> 'fixture-account-session',fetcher:async()=>{calls++;return Response.json({error:'central_search_unavailable'},{status})}});await expect(provider.search({query:'隔离查询'})).rejects.toThrow(`HTTP ${status}`);expect(calls).toBe(1)}
@@ -75,8 +82,8 @@ test('真实HTTP中央provider与ToolRegistry：账号令牌只发中央，query
  })
  const ctx=await sdk(fixture.apiUrl)
  try{
-  const result=await ctx.tools.execute({name:'web_search',arguments:{queries:[query,query]},signal:AbortSignal.timeout(2000),callId:ToolCallId('http-search')})
-  expect(result.isError).toBe(false);expect(fixture.requests).toHaveLength(1);expect(fixture.requests[0]!.body).toEqual({query,maxResults:8})
+  const result=await executeToolCall(ctx, {name:'web_search',arguments:{queries:[query,query]},agent:await webAgent(ctx),signal:AbortSignal.timeout(2000),callId:ToolCallId('http-search')})
+  expect(result.isError).toBe(false);expect(fixture.requests).toHaveLength(1);expect(fixture.requests[0]!.body).toEqual({query,maxResults:ToolWeb.WEB_SEARCH_MAX_RESULTS})
   expect(fixture.requests[0]!.method).toBe('POST');expect(fixture.requests[0]!.headers.authorization).toBe('Bearer fixture-account-session')
   expect(fixture.requests[0]!.headers['x-api-key']).toBeUndefined();expect(fixture.requests[0]!.headers['idempotency-key']).toMatch(/^search-[0-9a-f-]+$/)
   if(result.isError)throw new Error('有效中央结果不可失败');expect(result.value).toMatchObject({sources:[{url:fixture.apiUrl+'/public.txt',title:'同源公开小文件',publishedAt:'2026-10-01'}],truncated:false})
@@ -86,17 +93,17 @@ test('真实HTTP中央provider与ToolRegistry：账号令牌只发中央，query
 test('真实HTTP/PTC边界：字符串64位身份、换行和反斜线无损；BigInt schema拒绝而不出站',async()=>{
  const fixture=await localHttp((_,response)=>jsonResponse(response,200,{sources:[{url:'https://public.fixture/file.txt'}],truncated:false}));const ctx=await sdk(fixture.apiUrl,{ptc:true})
  try{
-  const result=await ctx.tools.execute({name:RUN_CODE_NAME,arguments:{code:'await tools.web_search({queries})',description:'隔离PTC协议验证'},signal:AbortSignal.timeout(2000),callId:ToolCallId('ptc-search')})
+  const result=await executeToolCall(ctx, {name:RUN_CODE_NAME,arguments:{code:'await tools.web_search({queries})',description:'隔离PTC协议验证'},agent:await webAgent(ctx),signal:AbortSignal.timeout(2000),callId:ToolCallId('ptc-search')})
   expect(result.isError).toBe(false);if(result.isError)throw new Error('合法PTC查询应通过')
-  expect(result.value).toMatchObject({logs:[],result:{invalid:'tool arguments must be lossless JSON (call the tool with an arguments object, e.g. `{}`)',result:{sources:[{url:'https://public.fixture/file.txt'}],truncated:false}}})
-  expect(fixture.requests).toHaveLength(1);expect(fixture.requests[0]!.body).toEqual({query:SearchBindingRuntime.query,maxResults:8})
+  expect(JSON.parse((result.value as {logs:string[]}).logs[0]!)).toMatchObject({invalid:'tool arguments must be lossless JSON (call the tool with an arguments object, e.g. `{}`)',result:{value:{sources:[{url:'https://public.fixture/file.txt'}],truncated:false}}})
+  expect(fixture.requests).toHaveLength(1);expect(fixture.requests[0]!.body).toEqual({query:SearchBindingRuntime.query,maxResults:ToolWeb.WEB_SEARCH_MAX_RESULTS})
  }finally{await ctx.fiber.dispose();await fixture.close()}
 })
 
 test('真实HTTP中央错误：400/502传输/504超时/499取消/未配置准确分类，一次查询，不泄露供应商正文',async()=>{
  for(const [status,error,code] of [[400,'invalid_request','CENTRAL_SEARCH_INVALID_QUERY'],[502,'central_search_transport_error','CENTRAL_SEARCH_TRANSPORT'],[502,'central_search_upstream_error','CENTRAL_SEARCH_UNAVAILABLE'],[504,'central_search_timeout','CENTRAL_SEARCH_TIMEOUT'],[499,'central_search_cancelled','WEB_ABORTED'],[503,'central_search_unavailable','CENTRAL_SEARCH_UNAVAILABLE']] as const){
   const fixture=await localHttp((_,response)=>jsonResponse(response,status,{error,message:'PRIVATE_FIXTURE_PROVIDER_BODY',apiKey:'PRIVATE_FIXTURE_KEY'}));const ctx=await sdk(fixture.apiUrl)
-  try{const result=await ctx.tools.execute({name:'web_search',arguments:{queries:['隔离查询']},signal:AbortSignal.timeout(2000),callId:ToolCallId('http-error-search')});expect(result.isError).toBe(true);if(!result.isError)throw new Error('中央失败不可伪成功');expect(result.error.info?.code).toBe(code);expect(result.error.message).not.toContain('PRIVATE_FIXTURE');expect(result.error.message).not.toContain('DEEPSEEK_API_KEY');expect(fixture.requests).toHaveLength(1)}finally{await ctx.fiber.dispose();await fixture.close()}
+  try{const result=await executeToolCall(ctx, {name:'web_search',arguments:{queries:['隔离查询']},agent:await webAgent(ctx),signal:AbortSignal.timeout(2000),callId:ToolCallId('http-error-search')});expect(result.isError).toBe(true);if(!result.isError)throw new Error('中央失败不可伪成功');expect(result.error.info?.code).toBe(code);expect(result.error.message).not.toContain('PRIVATE_FIXTURE');expect(result.error.message).not.toContain('DEEPSEEK_API_KEY');expect(fixture.requests).toHaveLength(1)}finally{await ctx.fiber.dispose();await fixture.close()}
  }
 })
 

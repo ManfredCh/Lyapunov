@@ -12,6 +12,7 @@
  * 运行：bun test packages/robot-tools/test/output-path.test.ts
  * （node --test 走不了：`sim-contract/src/index.ts` 用了 TS 参数属性，Node 24 的 strip-only 直接拒收。）
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -90,7 +91,7 @@ async function createHarness(): Promise<Harness> {
   return {
     ctx, agent, bareAgent, calls,
     async call(name, args, caller = agent) {
-      return fields(await ctx.tools.execute({ callId: ToolCallId(`robot-tools-test:${name}`), name, arguments: args, agent: caller, signal: new AbortController().signal }))
+      return fields(await executeToolCall(ctx, { callId: ToolCallId(`robot-tools-test:${name}`), name, arguments: args, agent: caller, signal: new AbortController().signal }))
     },
     async command(line, caller = agent) {
       const execution = await ctx.commands.execute(caller, line, [], new AbortController().signal)

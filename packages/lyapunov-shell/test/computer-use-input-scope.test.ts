@@ -1,3 +1,5 @@
+import { mountTestSessions } from "../../lyapunov-contracts/src/test-session.ts"
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
 /**
  * W22 · computer-use 合成输入的作用域/全局快捷键/快照恢复回归（D4）。
  *
@@ -22,6 +24,7 @@
  * `describe("⑥ 拖动修饰键豁免按**机器状态**取反 …")` 给出两个形态的逐条读数；**每一条用例前后都
  * `rememberDesktopMachineFacts(undefined)`**，避免上一条用例读到的机器形态污染下一条。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test"
 import { mkdtempSync, rmSync } from "node:fs"
 import { rm } from "node:fs/promises"
@@ -632,8 +635,8 @@ describe("W22 ⑥ 产品面（plugin.ts 消费点）：拒绝发生在**驱动�
     const workspace = root!
     const ctx = new Context() as any
     await ctx.plugin(JobsLocal as never)
-    await ctx.plugin(SystemPrompt as never, { personaPrefix: "", personaSuffix: "" } as never)
-    await ctx.plugin(ToolRuntime as never)
+    mountTestSessions(ctx); await ctx.plugin(SystemPrompt as never, { personaPrefix: "", personaSuffix: "" } as never)
+    await ctx.plugin(ToolRuntime as never); await ctx.plugin(NativeToolRegistry as never)
     const desktop = fakeDesktop({ [MACHINE_KEY]: mouseButtonModifier })
     const routes = new Map<string, (request: Request) => Promise<Response>>()
     const definitions = new Map<string, { handler: (invocation: any) => any }>()
@@ -642,7 +645,7 @@ describe("W22 ⑥ 产品面（plugin.ts 消费点）：拒绝发生在**驱动�
     ctx.provide("settings", { register: (ns: string) => { namespaces.add(ns); return () => namespaces.delete(ns) }, describe: () => [...namespaces].map(ns => ({ ns, user: undefined, revision: 1, value: {} })), mutate: async () => undefined, replace: async () => undefined })
     ctx.provide("scene", { forSession: () => ({ scene: { snapshot: async (sceneId: string) => ({ sceneId, revision: 0, entities: [] }) }, list: async () => [] }) })
     ctx.provide("sim", { forSession: () => ({ listWorlds: async () => [], dispose: async () => {} }), has: () => false, sessions: () => [] })
-    ctx.provide("sessions", { flush: async () => undefined })
+    // sessions already mounted by mountTestSessions(ctx) above
     ctx.provide("sessionController", { resolveAgent: async (id: unknown) => ({ agent: { session: { header: { id: String(id) } } } }) })
     ctx.provide("sessionQuery", { observeSession: async () => undefined })
     ctx.provide("commands", {
@@ -677,7 +680,7 @@ describe("W22 ⑥ 产品面（plugin.ts 消费点）：拒绝发生在**驱动�
     const registerHotkey = (sendKeys: boolean) => registerTool("cua_driver_native__hotkey", async () => { if (sendKeys) await desktop.legacyGlobalKey("Super+Alt+s"); return { ok: true } })
     let callSeq = 0
     const call = async (args: unknown, tool = "cua_driver_native__hotkey"): Promise<{ isError: boolean; error?: { message?: string } }> =>
-      await ctx.get("tools").execute({ callId: ToolCallId(`w22-${String(++callSeq)}`), name: tool, arguments: args, agent, signal: new AbortController().signal }) as never
+      await executeToolCall(ctx, { callId: ToolCallId(`w22-${String(++callSeq)}`), name: tool, arguments: args, agent, signal: new AbortController().signal }) as never
     const end = async () => {
       const definition = definitions.get("ui_computer_use_end")!
       return await definition.handler({ commandId: "w22-end", agent, rawInput: "{}", attachments: [], signal: new AbortController().signal }) as { kind: string; text: string }
@@ -1490,11 +1493,11 @@ test('原生窗口编号进入模型投影，保留原图片／规范值，拒�
 test('原ToolRuntime和MCP适配器真实串联：结构化窗口编号进入最终content且value保留',async()=>{
  const {createMcpToolDefinition}=await import('@deepseek-ai/dsh-mcp-client')
  const {projectNativeCuaObservation}=await import('../src/native-cua-result.ts')
- const ctx=new Context();await ctx.plugin(SystemPrompt);await ctx.plugin(ToolRuntime)
+ const ctx=new Context();mountTestSessions(ctx); await ctx.plugin(SystemPrompt);await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry)
  ctx.on('tools/post-execute',async(exec,result,next)=>projectNativeCuaObservation(exec.name,result,await next()))
  const payload={content:[{type:'text',text:'Found 1 window(s).'}],structuredContent:{windows:[{pid:17,window_id:23,title:'fixture'}]}}
  ctx.tools.register(createMcpToolDefinition(ctx,{name:'cua_driver_native__list_windows',rawName:'list_windows',description:'明确的驱动结果夹具',inputSchema:{type:'object',properties:{pid:{type:'integer'}},required:['pid']},async call(){return payload}}))
- try{const result=await ctx.tools.execute({callId:ToolCallId('native-window-projection-fixture'),name:'cua_driver_native__list_windows',arguments:{pid:17},signal:new AbortController().signal});expect(result.isError).toBe(false);if(result.isError)throw Error('failed');expect(JSON.stringify(result.content)).toContain('window_id');expect(JSON.stringify(result.value)).toContain('23')}
+ try{const result=await executeToolCall(ctx, {callId:ToolCallId('native-window-projection-fixture'),name:'cua_driver_native__list_windows',arguments:{pid:17},signal:new AbortController().signal});expect(result.isError).toBe(false);if(result.isError)throw Error('failed');expect(JSON.stringify(result.content)).toContain('window_id');expect(JSON.stringify(result.value)).toContain('23')}
  finally{await ctx.fiber.dispose()}
 })
 

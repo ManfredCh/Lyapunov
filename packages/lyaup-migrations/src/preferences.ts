@@ -60,8 +60,8 @@ async function preferenceProfile(home:string,profileDirectory:string|undefined):
  const restrict=(entries:EntryOptions[])=>{for(const row of entries){if(row.group&&Array.isArray(row.config))restrict(row.config);else if(!namespaces.has(row.id)&&!services.has(row.name))overlays.push({id:row.id,disabled:true})}}
  restrict(rows)
  overlays.push({insert:[{id:'migration-preference-import',name:'cordis:migration-preference-import'}]})
- const profile:ProfileContext={name:basename(dir),dir,patchPath:loaded.patchPath,installAnchor:anchor,cwd:home,home,startedBundles:loaded.layers.map(layer=>layer.packageName),overlays,telemetryDisabledEnv:'1'}
- return boot('dsh',join(dir,'cordis.yml'),readProfilePatches('dsh',profile,loaded),ctx=>{
+ const profile:ProfileContext={name:basename(dir),dir,patchPath:loaded.patchPath,installAnchor:anchor,cwd:home,home,startedBundles:loaded.layers.map(layer=>layer.packageName),overlayPaths:[],telemetryDisabledEnv:'1'}
+ return boot('dsh',join(dir,'cordis.yml'),[...readProfilePatches('dsh',profile,loaded),...overlays],ctx=>{
   ctx.provide('profileContext',profile)
   ctx.loader.builtins['migration-preference-import']={inject:['settings','configEditor','profileContext'],apply:async(owner:Context)=>{
    const configured=new Set(owner.configEditor.configuration().map(row=>row.entry.options.id))

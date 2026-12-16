@@ -18,6 +18,7 @@ import {ToolCallId} from '@deepseek-ai/dsh-llm'
 import type {Session,SessionEvent,SessionHeader} from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type {Campaign,CampaignTask} from '../../lyapunov-contracts/src/agent-graph.ts'
+import {executeToolCall} from '../../lyapunov-contracts/src/tool-input.ts'
 import {z} from 'zod'
 
 /** Campaign 观察事件：一张完整的 campaign 快照卡，按 `campaignId` 整卡替换。 */
@@ -126,10 +127,13 @@ export function initCampaigns(header: SessionHeader): CampaignsProjection {
   return { sessionId: String(header.id), campaigns: [] }
 }
 
-/** `lyapunov/campaign-state` 事件折叠：按 `campaignId` 整卡替换或追加。 */
+/** `lyapunov/campaign-state` 事件折叠：按 `campaignId` 整卡替换或追加（同时兼容官方插件 `plugin:lyapunov/campaign-state`）。 */
 export function foldCampaigns(state: CampaignsProjection, event: SessionEvent): CampaignsProjection {
-  if (event.type !== 'lyapunov/campaign-state') return state
-  const card = event.data
+  const type = String(event.type)
+  if (type !== 'lyapunov/campaign-state' && type !== 'plugin:lyapunov/campaign-state') return state
+  const parsed = campaignCardSchema.safeParse(event.data)
+  if (!parsed.success) return state
+  const card = parsed.data
   const index = state.campaigns.findIndex(existing => existing.campaignId === card.campaignId)
   const campaigns = index < 0
     ? [...state.campaigns, card]
@@ -139,7 +143,7 @@ export function foldCampaigns(state: CampaignsProjection, event: SessionEvent): 
 
 /** 本会话当前 campaign 投影读数；投影未注册或无该会话时为 `undefined`。 */
 export function campaignsOf(ctx: Context, session: Session): CampaignsProjection | undefined {
-  return ctx.get('sessionProjections')?.stateOf(session, 'campaigns')
+  return ctx.get('sessionProjections')?.stateOf(session, 'campaigns') as CampaignsProjection | undefined
 }
 
 function object(value: unknown): Record<string, unknown> {
@@ -164,27 +168,45 @@ function campaignOf(value: unknown): Campaign | undefined {
  * 注册 `campaigns` 会话投影并挂 `tools/result` 观察者。
  * @returns `settle()` 等本观察者已发出的补读数回执全部落卡——测试等待点；`stateOf` 读当前投影。
  */
-export function applyCampaignProjection(ctx: Context): { stateOf: (session: Session) => CampaignsProjection | undefined; settle: () => Promise<void> } {
+export function applyCampaignProjection(ctx: Context, appendRecord?: (session: Session, type: 'lyapunov/campaign-state', card: CampaignCard) => void): { stateOf: (session: Session) => CampaignsProjection | undefined; settle: () => Promise<void> } {
   const registry = ctx.get('sessionProjections')
   if (registry === undefined) throw new Error('SESSION_PROJECTION_REQUIRED: campaign 投影需要原生会话投影，不回落进程态')
   const pendingErrors = new Map<string, string>()
   const inFlight = new Set<Promise<void>>()
-  ctx.effect(() => registry.register({
+  let handle: { stateOf: (session: Session) => CampaignsProjection; dispose: () => Promise<void> | void } | undefined
+  let disposed = false
+  ctx.effect(() => () => {
+    disposed = true
+    const current = handle
+    handle = undefined
+    void current?.dispose()
+  }, 'campaign 投影清理')
+  const ready = registry.register({
     key: 'campaigns',
     stateSchema: campaignsSchema,
     stateVersion: 1,
-    wire: { viewSchema: campaignsSchema, view: state => state },
+    wire: { viewSchema: campaignsSchema, view: (state: CampaignsProjection) => state },
     init: initCampaigns,
     apply: foldCampaigns,
-  }), 'campaign 投影注册')
+  }).then(registered => {
+    if (disposed) {
+      void registered.dispose()
+      return
+    }
+    handle = registered
+  })
+  void ready.catch(error => {
+    if (!disposed) ctx.logger.warn('campaign 投影注册失败', error)
+  })
   const append = (session: Session, card: CampaignCard): void => {
-    session.append('lyapunov/campaign-state', card, { ignorable: true })
+    if (appendRecord) appendRecord(session, 'lyapunov/campaign-state', card)
+    else session.append('lyapunov/campaign-state', card, { ignorable: true })
   }
   /** `campaign_transition`/`campaign_record_run` 之后补一次 `campaign_status`，让回执自己把完整卡片写进投影。 */
   const refresh = (agent: Agent, campaignId: string, lastError?: string): void => {
     const callId = ToolCallId(`${REFRESH_CALL_PREFIX}${crypto.randomUUID()}`)
     if (lastError !== undefined) pendingErrors.set(callId, lastError)
-    const settled = Promise.resolve(ctx.tools.execute({
+    const settled = Promise.resolve(executeToolCall(ctx, {
       name: 'campaign_status',
       arguments: { input: { campaignId } },
       callId,
@@ -193,7 +215,8 @@ export function applyCampaignProjection(ctx: Context): { stateOf: (session: Sess
     })).then(result => {
       if (result.isError && lastError !== undefined) {
         // 读数也拿不到（如 campaign 已不存在）：在既有卡片上如实标出最后一次拒绝，不造新卡。
-        const existing = registry.stateOf(agent.session, 'campaigns')?.campaigns.find(card => card.campaignId === campaignId)
+        const current = handle?.stateOf(agent.session) ?? (registry.stateOf(agent.session, 'campaigns') as CampaignsProjection | undefined)
+        const existing = current?.campaigns.find(card => card.campaignId === campaignId)
         if (existing !== undefined) append(agent.session, { ...existing, lastError })
       }
     }).catch((error: unknown) => {
@@ -229,12 +252,12 @@ export function applyCampaignProjection(ctx: Context): { stateOf: (session: Sess
     }
   })
   return {
-    stateOf: session => registry.stateOf(session, 'campaigns'),
-    settle: () => Promise.allSettled([...inFlight]).then(() => undefined),
+    stateOf: session => handle?.stateOf(session) ?? (registry.stateOf(session, 'campaigns') as CampaignsProjection | undefined),
+    settle: () => Promise.allSettled([ready, ...inFlight]).then(() => undefined),
   }
 }
 
 /** Cordis 插件入口：`dist/campaign-projection.js` 作为 `lyapunov-shell-campaigns` 挂进产品装配。 */
-export function apply(ctx: Context): void {
-  applyCampaignProjection(ctx)
+export async function apply(ctx: Context): Promise<void> {
+  await applyCampaignProjection(ctx).settle()
 }

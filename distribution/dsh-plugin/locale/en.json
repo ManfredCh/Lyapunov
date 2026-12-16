@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Lyapunov robotics workbench",
+    "description": "Adds a 3D scene workbench, multi-engine physics simulation (MuJoCo, Isaac Sim, Newton), robot arm control, locomotion policy execution, human crowds, Blender world tools, and Agent Graph verification to DeepSeek Harness. Open the Scene workbench tab from the right sidebar and configure engines under Settings > Physics engine."
+  }
+}

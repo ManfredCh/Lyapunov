@@ -12,6 +12,7 @@
  * 未设置 LYAPUNOV_CAD_PYTHON 时，依赖解释器的用例整组 skip（不静默当成通过）：
  *   "cad_inspect → 隔离 Python" 与本文件末的脚本直跑组会显示为 skipped。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { after, before, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -79,7 +80,7 @@ async function callTool(
   args: Record<string, unknown>,
   scope?: { cwd: string },
 ): Promise<ToolExecutionResult> {
-  return await ctx.tools.execute({
+  return await executeToolCall(ctx, {
     callId: ToolCallId(`cad-test:${String(args.path)}:${scope?.cwd ?? ''}`),
     name: 'cad_inspect',
     arguments: args,

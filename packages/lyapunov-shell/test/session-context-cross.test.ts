@@ -1,3 +1,4 @@
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /**
  * 原生离线回合覆盖：environment-routing 的真实规则注入、跨会话隔离和Sim归属，
  * 以及当前快照替换、迟到工具、技能正文复用、JSONL恢复与checkout可见性。
@@ -22,27 +23,30 @@ import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import JobsLocal from '@deepseek-ai/dsh-jobs-local'
 import LlmRuntime, { createUserMessage, createSystemMessage, createToolResultMessage, LlmAdapter, ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, GenerateOptions, RequestMessage, StreamChunk } from '@deepseek-ai/dsh-llm'
-import SessionStore, { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 // 原生 runtime-context 的声明由其发布类型文件拥有；仅加载类型，不调用私有投影 API。
-import type {} from '../../../.upstream/deepseek-harness-0.2.0-rc.2/packages/core/agent-loop/lib/types/runtime-context.d.ts'
+import type {} from '../../../.upstream/deepseek-harness-0.3.0-rc.2/packages/core/agent-loop/lib/types/runtime-context.d.ts'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import SkillRegistry from '@deepseek-ai/dsh-skill'
 import * as ToolSkill from '@deepseek-ai/dsh-tool-skill'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { simWorldsFor, type SimWorlds } from '../../sim-contract/src/index.ts'
 import { SessionSimFactory } from '../../sim-contract/src/session-provider.ts'
 import { apply } from '../src/plugin.ts'
 import { isolateProviderInstaller } from './fixtures/isolated-provider-installer.ts'
 import { productIdentityText } from '../src/product-context.ts'
 import { formalModelMessageProjection, SKILL_DISCOVERY_GUIDANCE } from '../src/product-input-projection.ts'
+import type {} from '@deepseek-ai/dsh-compaction-basic'
 import { summarizeWithLlm } from '@deepseek-ai/dsh-compaction-basic/src/summarizer.ts'
+import { defineContentToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 
 // Bun applies the pinned loop's source aliases inside its package. Resolve tools from
 // that same importer so the loop and fixture share the scheduler's unique symbol.
 // Keep the public package declarations as the fixture's compile-time interface.
 const nativeToolsUrl = import.meta.resolve('@deepseek-ai/dsh-tools', import.meta.resolve('@deepseek-ai/dsh-agent-loop'))
-const { default: ToolRuntime, defineContentToolFixture }: typeof import('@deepseek-ai/dsh-tools') = await import(nativeToolsUrl)
+const { default: ToolRuntime }: typeof import('@deepseek-ai/dsh-tools') = await import(nativeToolsUrl)
 
 let installerRoot: string | undefined
 beforeEach(() => { installerRoot = mkdtempSync(join(tmpdir(), 'lyapunov-context-installer-')) })
@@ -123,12 +127,13 @@ test('原生循环：两会话当前域指针替换与clear，相同正文不追
   try {
     // 规则路由不出网：不需要 fetch 替身，也不再设置已退役的 Jev 环境变量。
     await ctx.plugin(LlmRuntime)
-    await ctx.plugin(SessionStore)
-    await ctx.plugin(SessionProjectionRegistry)
+    await mountTestSessions(ctx)
     await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false, personaPrefix: '', personaSuffix: '' })
     await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolExecutor)
+    ctx.provide('workingDirectory', { get: (s: { header: { cwd?: string } }) => s.header.cwd ?? process.cwd(), ensure: async (a: { session: { header: { cwd?: string } } }) => a.session.header.cwd ?? process.cwd(), host: () => undefined } as never)
     await ctx.plugin(AgentRegistry)
-    await ctx.plugin(AgentLoop, { agents: [] })
+    await ctx.plugin(AgentLoop)
     await ctx.plugin(JobsLocal)
     const aModel = new TextAdapter(), bModel = new TextAdapter()
     ctx.llm.registerAdapter(['context-a'], aModel)
@@ -136,8 +141,8 @@ test('原生循环：两会话当前域指针替换与clear，相同正文不追
     const shell = {
       // Own the installer's controller and cleanup with native effects; no install is invoked.
       inject: async () => {}, effect: ctx.effect.bind(ctx), jobs: ctx.jobs,
-      root: ctx.root, provide: ctx.provide.bind(ctx), on: ctx.on.bind(ctx), systemPrompt: ctx.systemPrompt,
-      tools: { register: () => {}, get: ctx.tools.get.bind(ctx.tools), schemas: ctx.tools.schemas.bind(ctx.tools) },
+      root: ctx[Context.root], provide: ctx.provide.bind(ctx), on: ctx.on.bind(ctx), systemPrompt: ctx.systemPrompt,
+      tools: { register: () => {}, get: ctx.tools.get.bind(ctx.tools), getAll: ctx.tools.getAll.bind(ctx.tools) },
       commands: { register: () => {}, execute: async () => undefined }, connection: { fetch: { register: () => {} } },
       get: (name: string) => name === 'skills' ? { snapshot: async () => ({ skills: [], complete: true }) } : ctx.get(name as never),
     }
@@ -225,12 +230,13 @@ test('原生循环：迟到工具后当前事实替换，同名世界、真实�
   try {
     // 规则路由不出网：不需要 fetch 替身，也不再设置已退役的 Jev 环境变量。
     await ctx.plugin(LlmRuntime)
-    await ctx.plugin(SessionStore)
-    await ctx.plugin(SessionProjectionRegistry)
+    await mountTestSessions(ctx)
     await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false, personaPrefix: '', personaSuffix: '' })
     await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolExecutor)
+    ctx.provide('workingDirectory', { get: (s: { header: { cwd?: string } }) => s.header.cwd ?? process.cwd(), ensure: async (a: { session: { header: { cwd?: string } } }) => a.session.header.cwd ?? process.cwd(), host: () => undefined } as never)
     await ctx.plugin(AgentRegistry)
-    await ctx.plugin(AgentLoop, { agents: [] })
+    await ctx.plugin(AgentLoop)
     await ctx.plugin(JobsLocal)
     ctx.provide('sim', factory)
     const aModel = new OfflineAdapter('call-a'), bModel = new OfflineAdapter('call-b')
@@ -248,8 +254,8 @@ test('原生循环：迟到工具后当前事实替换，同名世界、真实�
     const shell = {
       // Own the installer's controller and cleanup with native effects; no install is invoked.
       inject: async () => {}, effect: ctx.effect.bind(ctx), jobs: ctx.jobs,
-      root: ctx.root, provide: ctx.provide.bind(ctx), on: ctx.on.bind(ctx), systemPrompt: ctx.systemPrompt,
-      tools: { register: () => {}, get: ctx.tools.get.bind(ctx.tools), schemas: ctx.tools.schemas.bind(ctx.tools) },
+      root: ctx[Context.root], provide: ctx.provide.bind(ctx), on: ctx.on.bind(ctx), systemPrompt: ctx.systemPrompt,
+      tools: { register: () => {}, get: ctx.tools.get.bind(ctx.tools), getAll: ctx.tools.getAll.bind(ctx.tools) },
       commands: { register: () => {}, execute: async () => undefined }, connection: { fetch: { register: () => {} } },
       get: (name: string) => name === 'skills' ? { snapshot: async () => ({ skills: [], complete: true }) } : ctx.get(name as never),
     }
@@ -343,19 +349,20 @@ test('原生循环：迟到工具后当前事实替换，同名世界、真实�
 async function skillContextHost() {
   const ctx = new Context()
   await ctx.plugin(LlmRuntime)
-  await ctx.plugin(SessionStore)
-  await ctx.plugin(SessionProjectionRegistry)
+  await mountTestSessions(ctx)
   await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false, personaPrefix: '', personaSuffix: '' })
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolExecutor)
+  ctx.provide('workingDirectory', { get: (s: { header: { cwd?: string } }) => s.header.cwd ?? process.cwd(), ensure: async (a: { session: { header: { cwd?: string } } }) => a.session.header.cwd ?? process.cwd(), host: () => undefined } as never)
   await ctx.plugin(AgentRegistry)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   await ctx.plugin(JobsLocal)
   await ctx.plugin(SkillRegistry)
   await ctx.plugin(ToolSkill)
   const shell = {
     inject: async () => {}, effect: ctx.effect.bind(ctx), jobs: ctx.jobs,
-    root: ctx.root, provide: ctx.provide.bind(ctx), on: ctx.on.bind(ctx), systemPrompt: ctx.systemPrompt,
-    tools: { register: () => {}, get: ctx.tools.get.bind(ctx.tools), schemas: ctx.tools.schemas.bind(ctx.tools) },
+    root: ctx[Context.root], provide: ctx.provide.bind(ctx), on: ctx.on.bind(ctx), systemPrompt: ctx.systemPrompt,
+    tools: { register: () => {}, get: ctx.tools.get.bind(ctx.tools), getAll: ctx.tools.getAll.bind(ctx.tools) },
     commands: { register: () => {}, execute: async () => undefined }, connection: { fetch: { register: () => {} } },
     get: (name: string) => ctx.get(name as never),
   }
@@ -444,6 +451,7 @@ test('原生skill消费者：同hash正文复用、跨Session首读、JSONL恢�
     const seed = jsonlRoundtrip(a.session.snapshotEvents(), 'skill-reuse-seed.jsonl')
     const restoredHandle = await ctx.agents.create({ sessionId: SessionId('skill-reuse-restored'), seed, agentOptions: { provider: 'reuse-restored', model: 'fixture' } })
     const restored = restoredHandle.agent
+    restored.model.select({ provider: 'reuse-restored', model: 'fixture' })
     restoredModel.plan('skill', 'stop')
     restored.followup(user('RESTORED-skill：继续读取同一动作契约。'))
     await restored.whenIdle()
@@ -498,7 +506,7 @@ test('JSONL旧日志实际恢复：多份legacy当前事实与目录只投影最
     ctx.skills.register({ name: 'fresh-skill', description: '当前真实目录', source: 'runtime', content: '当前技能正文。' })
     const model = new TextAdapter()
     ctx.llm.registerAdapter(['legacy-restored'], model)
-    const legacy = Session.create(SessionId('legacy-context-source'))
+    const legacy = createTestSession(ctx, SessionId('legacy-context-source'))
     legacy.append('system/message', { turn: 1, step: 1, message: createSystemMessage('You are a coding agent powered by the legacy model.\n\nThe DeepSeek Harness implementation checkout is at /fixture/install. Use this checkout only to inspect or extend DSH itself.\n\n' + productIdentityText()) }, { surfaceOp: 'append' })
     for (const revision of [0, 1]) {
       legacy.append('user/message', createUserMessage({ content: [{ type: 'text', text: `LEGACY_RUNTIME_REVISION_${revision}` }], source: { kind: 'runtime-context' } }), { surfaceOp: 'append' })
@@ -569,7 +577,7 @@ test('原生辅助压缩实际输入：旧系统与安装合成提醒退役，�
     const messages=[oldSystem,authorization,annotation,notice,toolImage]
     const tools=[{name:'fixture_read_only',description:'原生工具目录保持',parameters:{type:'object'}}]
     const rawBefore=JSON.stringify(agent.session.snapshotEvents())
-    await summarizeWithLlm(ctx,{summarizationProvider:'compact-prompt-fixture',summarizationModel:'fixture',maxTokens:1000},{messages,tools},agent)
+    await summarizeWithLlm(ctx,{summarizationProvider:'compact-prompt-fixture',summarizationModel:'fixture',maxTokens:1000},{messages,tools},agent,undefined)
     expect(model.requests).toHaveLength(1)
     const request=model.requests[0]!
     captureInputEvidence('formal-compaction',request)

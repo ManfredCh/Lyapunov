@@ -150,18 +150,18 @@ export function useContinuousCaptureSession(input: {
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
   const [orphan, setOrphan] = useState<CaptureOrphan>()
-  const recorderRef = useRef<ContinuousVideoRecorder>()
+  const recorderRef = useRef<ContinuousVideoRecorder | undefined>(undefined)
   const tokenRef = useRef(0)
-  const opRef = useRef<CaptureOperation>()
+  const opRef = useRef<CaptureOperation | undefined>(undefined)
   const samplesRef = useRef<CaptureVideoSample[]>([])
-  const rafRef = useRef<number>()
-  const timerRef = useRef<ReturnType<typeof setInterval>>()
+  const rafRef = useRef<number | undefined>(undefined)
+  const timerRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
   const phaseRef = useRef<CapturePhase>("idle")
   /** 当前操作的停止任务；只与同一个 op 去重，旧 op 的慢保存在新 op 开始时不得挡住新一轮 Stop。 */
-  const finishRef = useRef<{ op: CaptureOperation; promise: Promise<void> }>()
-  const cancelRef = useRef<Promise<void>>()
+  const finishRef = useRef<{ op: CaptureOperation; promise: Promise<void> } | undefined>(undefined)
+  const cancelRef = useRef<Promise<void> | undefined>(undefined)
   /** 原生 stop 尚未 onstop 的确认点；Cancel 在 Stop 期间必须等它，不能领新 Start。 */
-  const stopAckRef = useRef<{ op: CaptureOperation; promise: Promise<void> }>()
+  const stopAckRef = useRef<{ op: CaptureOperation; promise: Promise<void> } | undefined>(undefined)
   const sceneRef = useRef({ sceneId, sceneRevision, worldId: world?.worldId, worldGeneration: world?.worldGeneration })
   sceneRef.current = { sceneId, sceneRevision, worldId: world?.worldId, worldGeneration: world?.worldGeneration }
   // 会话身份只在 SceneId/API 真的变化时换新对象（`useMemo` 依赖变化才重建）：A→B→A 会重建，

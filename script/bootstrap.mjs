@@ -38,7 +38,7 @@ if(pnpmStat&&!pnpmStat.isDirectory())throw new Error(`UPSTREAM_NODE_MODULES_FORE
 const pnpmStore=process.env.LYAPUNOV_PNPM_STORE_DIR
 if(pnpmStore)mkdirSync(pnpmStore,{recursive:true})
 run("pnpm",["install","--frozen-lockfile",...(pnpmStore?["--store-dir",pnpmStore]:[])],upstream)
-run("pnpm",["run","build"],upstream)
+run("pnpm",["run","build:artifacts"],upstream)
 const localBun=process.env.BUN_EXECUTABLE??"bun"
 const probe=spawnSync(localBun,["--version"],{encoding:"utf8"})
 const bun=(args,cwd=root)=>probe.status===0?run(localBun,args,cwd):run("npm",["exec","--yes","--package=bun@1.3.13","--","bun",...args],cwd)

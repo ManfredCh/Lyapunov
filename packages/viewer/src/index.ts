@@ -3543,7 +3543,7 @@ export class SceneViewer {
     this.navigationBar=document.createElement("div")
     this.navigationBar.className="lya-viewer-navigation"
     this.navigationBar.setAttribute("role","group")
-    Object.assign(this.navigationBar.style,{position:"absolute",top:"12px",right:"12px",zIndex:"6",display:"flex",gap:"4px",padding:"4px",borderRadius:"8px",background:"var(--dsw-alias-bg-l1,#222)",color:"var(--dsw-alias-label-primary,#eee)"})
+    Object.assign(this.navigationBar.style,{position:"absolute",top:"12px",right:"12px",zIndex:"6",display:"flex",gap:"4px",padding:"4px",borderRadius:"8px",background:"rgba(24,28,36,0.82)",color:"#eef2f8",border:"1px solid rgba(255,255,255,0.14)",backdropFilter:"blur(6px)"})
     for(const mode of ["orbit","first-person"] as const){
       const button=document.createElement("button");button.type="button"
       Object.assign(button.style,{padding:"4px 10px",border:"1px solid currentColor",borderRadius:"5px",background:"transparent",color:"inherit",cursor:"pointer"})

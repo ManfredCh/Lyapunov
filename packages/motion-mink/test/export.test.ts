@@ -1,3 +1,6 @@
+import { mountTestSessions } from "../../lyapunov-contracts/src/test-session.ts"
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { expect, test } from "bun:test"
 import { motionRequest } from "../src/request.ts"
 import { Context } from "@deepseek-ai/cordis"
@@ -38,8 +41,8 @@ for (const [plugin, name] of [[Mink, "motion_plan"], [Ompl, "motion_path"], [Any
       }
     }
     const ctx = new Context()
-    await ctx.plugin(SystemPrompt)
-    await ctx.plugin(Tools)
+    mountTestSessions(ctx); await ctx.plugin(SystemPrompt)
+    await ctx.plugin(Tools); await ctx.plugin(NativeToolRegistry)
     await ctx.plugin(JobsLocal)
     await ctx.plugin(OfflineSubprocess)
     ctx.jobs.attachController("offline-provider-fixture")
@@ -48,7 +51,7 @@ for (const [plugin, name] of [[Mink, "motion_plan"], [Ompl, "motion_path"], [Any
     let executionSignal: AbortSignal | undefined
     ctx.on('tools/pre-execute', (execution, next) => { executionSignal = execution.signal; return next() })
     try {
-      const started = await ctx.tools.execute({ callId: ToolCallId("offline-provider-call"), name, arguments: { request_json: "{}", background: true }, signal: caller.signal })
+      const started = await executeToolCall(ctx, { callId: ToolCallId("offline-provider-call"), name, arguments: { request_json: "{}", background: true }, signal: caller.signal })
       expect(started.isError).toBe(false)
       const [job] = ctx.jobs.list()
       if (!job) throw new Error("native Job registration missing")

@@ -1,5 +1,13 @@
-import type {Context} from '@deepseek-ai/cordis'
-import {Session,SessionId} from '@deepseek-ai/dsh-session'
+import {Context} from '@deepseek-ai/cordis'
+import {checkSessionLog,SessionId} from '@deepseek-ai/dsh-session'
+import {ArraySessionData,SessionDataService} from '@deepseek-ai/dsh-session-data'
+import {Session} from '@deepseek-ai/dsh-session-store'
+class PrefMigrationDataService extends SessionDataService {
+ constructor(ctx:Context){super(ctx)}
+ protected override createData():never{throw new Error('not used')}
+ override open():never{throw new Error('not used')}
+}
+const prefMigrationDataService=new PrefMigrationDataService(new Context())
 import type {} from '@deepseek-ai/dsh-session-persistence'
 import {readFile} from 'node:fs/promises'
 import {join,resolve} from 'node:path'
@@ -58,7 +66,7 @@ export async function finishPreferenceMigration(ctx:Context,options:PreferenceEn
    try{
     const handle=await ctx.sessionPersistence.open(SessionId(id),'write')
     try{
-     const {events,eventState}=await handle.read(),session=Session.fromRestore(handle.id,events,handle.header,handle.inheritedEventCount,eventState)
+     const {events,eventState}=await handle.read(),session=Session.fromData(new ArraySessionData(checkSessionLog(handle.id,handle.header,events,handle.inheritedEventCount,eventState),prefMigrationDataService),{mode:'restore'})
      const disposition=applyLegacyApprovalPreference(session,false)
      if(disposition.applied){await handle.append(session.snapshotEvents().slice(events.length));await handle.flush()}
      result.approval.push({sessionId:id,...disposition,eventCount:disposition.applied?session.seq:events.length})

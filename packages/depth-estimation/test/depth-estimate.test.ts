@@ -13,6 +13,7 @@
  * 用法：node packages/depth-estimation/test/depth-estimate.test.ts
  * 退出码：0=全部通过；1=有失败；2=缺前置条件。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { Context } from '@deepseek-ai/cordis'
 import LocalSubprocess from '@deepseek-ai/dsh-subprocess-local'
 import JobsLocal from '@deepseek-ai/dsh-jobs-local'
@@ -255,7 +256,7 @@ console.log('[3] 真实同步运行（Tool 全链路 + 图像附件）')
 let result:DepthEstimationResult|undefined
 await check('depth_estimate 同步返回真实 npy/PNG/尺寸/统计，并带一张预览图像',async()=>{
  const started=Date.now()
- const called=await ctx.tools.execute({callId:'test-depth-sync' as never,name:'depth_estimate',arguments:{request_json:JSON.stringify({requestId:'ts-sync',image:{path:image},source:{sceneId:'scene-test',sceneRevision:1,frameId:'frame-test'}})},signal:new AbortController().signal})
+ const called=await executeToolCall(ctx, {callId:'test-depth-sync' as never,name:'depth_estimate',arguments:{request_json:JSON.stringify({requestId:'ts-sync',image:{path:image},source:{sceneId:'scene-test',sceneRevision:1,frameId:'frame-test'}})},signal:new AbortController().signal})
  const seconds=((Date.now()-started)/1000).toFixed(1)
  const payload=await jsonFromToolResult(called as {content?:unknown[]})
  const value=payload.value as unknown as DepthEstimationResult
@@ -394,10 +395,10 @@ await check('worker 非零退出即便打印结果行也判失败（不交 compl
 
 console.log('[5] 后台 Jobs 与取消')
 await check('background=true 走 DSH Jobs 并能读到真实结果字符串',async()=>{
- const started=await ctx.tools.execute({callId:'test-depth-job' as never,name:'depth_estimate',arguments:{request_json:JSON.stringify({requestId:'ts-job',image:{path:image},params:{previewMaxSide:512}}),background:true},signal:new AbortController().signal})
+ const started=await executeToolCall(ctx, {callId:'test-depth-job' as never,name:'depth_estimate',arguments:{request_json:JSON.stringify({requestId:'ts-job',image:{path:image},params:{previewMaxSide:512}}),background:true},signal:new AbortController().signal})
  const payload=await jsonFromToolResult(started as {content?:unknown[]})
  const jobId=String((payload.value as {jobId?:string}).jobId)
- assert(/^depth_estimate-\d+$/.test(jobId),'jobId 形状异常: '+jobId)
+ assert(/^depth_estimate-[A-Za-z0-9]+$/.test(jobId),'jobId 形状异常: '+jobId)
  const deadline=Date.now()+300_000
  let read=ctx.jobs.read(jobId as never)
  while(!['completed','failed','killed'].includes(String(read.job.status))){
@@ -425,7 +426,7 @@ await check('后台作业完成后 owner 收到带真实图像的通知，且相
  const {agent,dispose}=await registerFakeOwner('sess-depth-owner',sessionCwd,inbox)
  try{
   const relativePath=basename(image!)
-  const started=await ctx.tools.execute({callId:'test-depth-owner-job' as never,name:'depth_estimate',arguments:{request_json:JSON.stringify({requestId:'ts-owner-job',image:{path:relativePath},params:{previewMaxSide:384}}),background:true},agent,signal:new AbortController().signal})
+  const started=await executeToolCall(ctx, {callId:'test-depth-owner-job' as never,name:'depth_estimate',arguments:{request_json:JSON.stringify({requestId:'ts-owner-job',image:{path:relativePath},params:{previewMaxSide:384}}),background:true},agent,signal:new AbortController().signal})
   const payload=await jsonFromToolResult(started as {content?:unknown[]})
   const jobId=String((payload.value as {jobId?:string}).jobId)
   const deadline=Date.now()+300_000
@@ -516,7 +517,7 @@ await check('同步路径在附件化期间被取消：不返回结果、不投�
  await withFixtureWorker(async()=>{
   const hold=holdNextSaveImage()
   const controller=new AbortController()
-  const call=ctx.tools.execute({callId:'test-depth-abort-attach' as never,name:'depth_estimate',arguments:{request_json:JSON.stringify({requestId:'ts-abort-attach',image:{path:image}})},signal:controller.signal})
+  const call=executeToolCall(ctx, {callId:'test-depth-abort-attach' as never,name:'depth_estimate',arguments:{request_json:JSON.stringify({requestId:'ts-abort-attach',image:{path:image}})},signal:controller.signal})
   // 等到真的进了附件化（saveImage 已被调用、正被闸门挡住）再取消——确定性的窗口，不是计时赌博。
   assert(await waitForHold(hold,FIXTURE_WAIT_MS),'同步路径没有走到附件化（等闸门超时）')
   controller.abort()
@@ -533,7 +534,7 @@ await check('后台作业在附件化期间被取消：作业 killed、owner 不
  const {agent,dispose}=await registerFakeOwner('sess-depth-abort-job','/home/s18/WS/Lyapunov/SceneGene/assets',inbox)
  try{
   await withFixtureWorker(async()=>{
-   const started=await ctx.tools.execute({callId:'test-depth-abort-job' as never,name:'depth_estimate',arguments:{request_json:JSON.stringify({requestId:'ts-abort-job',image:{path:image}}),background:true},agent,signal:new AbortController().signal})
+   const started=await executeToolCall(ctx, {callId:'test-depth-abort-job' as never,name:'depth_estimate',arguments:{request_json:JSON.stringify({requestId:'ts-abort-job',image:{path:image}}),background:true},agent,signal:new AbortController().signal})
    const payload=await jsonFromToolResult(started as {content?:unknown[]})
    const jobId=String((payload.value as {jobId?:string}).jobId)
    const hold=holdNextSaveImage()
@@ -558,7 +559,7 @@ await check('后台作业在附件化期间被取消：作业 killed、owner 不
 await check('附件化失败时如实报交付状态：不吞异常、不假装有图，产物照常交付',async()=>{
  await withFixtureWorker(async()=>{
   failNextSaveImage('存储不可用（测试注入）')
-  const called=await ctx.tools.execute({callId:'test-depth-attach-fail' as never,name:'depth_estimate',arguments:{request_json:JSON.stringify({requestId:'ts-attach-fail',image:{path:image}})},signal:new AbortController().signal})
+  const called=await executeToolCall(ctx, {callId:'test-depth-attach-fail' as never,name:'depth_estimate',arguments:{request_json:JSON.stringify({requestId:'ts-attach-fail',image:{path:image}})},signal:new AbortController().signal})
   const payload=await jsonFromToolResult(called as {content?:unknown[]})
   const value=payload.value as unknown as DepthEstimationResult
   assert(payload.blocks.length===1&&(payload.blocks[0] as {type?:string}).type==='text','附件化失败不该出现图像块: '+JSON.stringify(payload.blocks.map(block=>(block as {type?:string}).type)))

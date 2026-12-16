@@ -9,6 +9,7 @@
  * 真实公网只跑 REFERENCE_IMAGE_LIVE_URL 指定的少量小图（见文件末尾）。
  * 运行：`bun test packages/scene-kit/test/reference-image-fetch.test.ts`
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import LocalAttachmentStore from '@deepseek-ai/dsh-attachment-local'
@@ -96,7 +97,7 @@ async function mount(overrides: Partial<ReferenceImageDependencies> = {}, withAt
   return {
     ctx,
     downloadRoot,
-    call: (input, signal) => ctx.tools.execute({
+    call: (input, signal) => executeToolCall(ctx, {
       signal: signal ?? new AbortController().signal,
       callId: ToolCallId(`call-${++callCounter}`),
       name: 'reference_image_fetch',
@@ -371,7 +372,7 @@ liveTest('真实公网取回一张小图（真 DNS + 真 https 传输 + 真附�
   const downloadRoot = join(workspace, 'live-download')
   registerReferenceImageTools(ctx, { downloadRootFor: () => downloadRoot })
   context = ctx
-  const result = await ctx.tools.execute({
+  const result = await executeToolCall(ctx, {
     signal: AbortSignal.timeout(60_000),
     callId: ToolCallId('live-call'),
     name: 'reference_image_fetch',

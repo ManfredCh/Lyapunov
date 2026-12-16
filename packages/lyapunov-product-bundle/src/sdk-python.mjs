@@ -104,5 +104,6 @@ export function resolveSdkPython(root, engine, env = process.env, options = {}) 
     const saved = readSdkPythonPreference(engine, env)
     if (saved) return {python: saved, source: 'saved-preference'}
   }
-  return {python: join(root, relative), source: 'package-default'}
+  const pluginData = engine === 'mujoco' ? env?.LYAPUNOV_PLUGIN_DATA_ROOT?.trim() : undefined
+  return {python: pluginData ? join(pluginData, 'mujoco', 'bin', 'python') : join(root, relative), source: 'package-default'}
 }

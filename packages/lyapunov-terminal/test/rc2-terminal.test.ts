@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test'
-import type { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { Context } from '@deepseek-ai/cordis'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { createTestSession } from '../../lyapunov-contracts/src/test-session.ts'
 import { createToolResultMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
-import { JobId } from '@deepseek-ai/dsh-jobs/brand'
+import { JobId } from '@deepseek-ai/dsh-jobs'
 import { RemoteStream, RemoteStreamCarrierError, type RemoteStreamOptions } from '@deepseek-ai/dsh-api-gateway/node'
 import type { ConnectionGeneration } from '@deepseek-ai/dsh-client-connection/node'
 import type { JobListFrame, JobView } from '@deepseek-ai/dsh-api-job-controller/types'
@@ -58,7 +59,7 @@ test(':queue preserves both native Inbox lanes and does not fabricate an empty c
 })
 
 test('V4 tool-role results retain call identity, content, and error outcome in live and history output', () => {
-  const session = Session.create(sid)
+  const session = createTestSession(new Context(), sid)
   const failed = session.append('tool/result', { turn: 1, step: 1, message: createToolResultMessage({ callId: ToolCallId('call-error'), isError: true, content: [{ type: 'text', text: 'failure details' }] }) }, { surfaceOp: 'append' })
   const success = session.append('tool/result', { turn: 1, step: 1, message: createToolResultMessage({ callId: ToolCallId('call-ok'), isError: false, content: [{ type: 'text', text: 'done' }] }) }, { surfaceOp: 'append' })
   expect(eventText(failed)).toBe('[工具结果 call-error 错误] failure details')

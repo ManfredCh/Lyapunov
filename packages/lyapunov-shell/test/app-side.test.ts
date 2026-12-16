@@ -43,7 +43,7 @@ describe("应用层工具面板的工作台边界",()=>{
 })
 
 test('默认保留一个原产品rail且没有执行图按钮；文件页只在用户确认目录后请求切工作区',async()=>{
- const sdkRequire=createRequire(new URL('../../../.upstream/deepseek-harness-0.2.0-rc.2/package.json',import.meta.url))
+ const sdkRequire=createRequire(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json',import.meta.url))
  const {JSDOM}=sdkRequire('jsdom'),dom=new JSDOM('<div id="root"></div>',{url:'http://fixture.invalid'})
  const saved=new Map<string,PropertyDescriptor|undefined>()
  const globals=['window','document','navigator','HTMLElement','Event','MouseEvent','Node','localStorage','IS_REACT_ACT_ENVIRONMENT']

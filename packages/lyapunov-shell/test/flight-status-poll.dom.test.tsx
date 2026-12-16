@@ -2,7 +2,7 @@ import {expect,test} from 'bun:test'
 import {createRequire} from 'node:module'
 
 test('飞控面板用只读状态轮询，只有用户动作调用原命令',async()=>{
- const req=createRequire(new URL('../../../.upstream/deepseek-harness-0.2.0-rc.2/package.json',import.meta.url)),{JSDOM}=req('jsdom')
+ const req=createRequire(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json',import.meta.url)),{JSDOM}=req('jsdom')
  const dom=new JSDOM('<div id="root"></div>',{url:'http://fixture.invalid'}),saved=new Map<string,PropertyDescriptor|undefined>()
  for(const key of ['window','document','HTMLElement','Node','navigator','IS_REACT_ACT_ENVIRONMENT']){saved.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{configurable:true,value:key==='IS_REACT_ACT_ENVIRONMENT'?true:(dom.window as any)[key]})}
  const {createElement,act}=await import('react'),{createRoot}=await import('react-dom/client'),{FlightControlPanel}=await import('../src/flight-control-panel.tsx')

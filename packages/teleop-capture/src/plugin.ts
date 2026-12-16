@@ -2,6 +2,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { defineTool, validateArgs, ToolArgsError, type ParameterSchemaSpec } from '@deepseek-ai/dsh-tools'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import type {} from '@deepseek-ai/dsh-commands'
 import type {} from '@deepseek-ai/dsh-subprocess'
 import { randomUUID } from 'node:crypto'
@@ -112,7 +113,7 @@ export function apply(ctx: Context, config: { python?: string }) {
      return { ...evidence, status: receipt.status, receipts: [receipt] }
     }
     const result = await moveTcp(sim, snapshot, { ...motion, deltaM: output.delta.slice(0, 3) as Vec3 }, async (request, planningSignal) => {
-     const response = await ctx.tools.execute({ name: 'motion_plan', arguments: { request_json: JSON.stringify(request) }, callId: ToolCallId(`${actionId}:plan`), agent, signal: planningSignal ?? opSignal })
+     const response = await executeToolCall(ctx, { name: 'motion_plan', arguments: { request_json: JSON.stringify(request) }, callId: ToolCallId(`${actionId}:plan`), agent, signal: planningSignal ?? opSignal })
      if (response.isError) throw new Error(response.content.filter(item => item.type === 'text').map(item => item.text).join('\n'))
      const value = response.value as { result?: string }
      return typeof value.result === 'string' ? JSON.parse(value.result) : value

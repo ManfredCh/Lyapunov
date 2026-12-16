@@ -19,7 +19,7 @@ mock.module("@lyapunov/viewer/client", () => ({
 
 test("Native 有 Inspector 才给 Viewer 让列；Notes/关闭工具不占空白（真实 DOM 内联样式）", async () => {
  const {createRequire} = await import("node:module")
- const req = createRequire(new URL("../../../.upstream/deepseek-harness-0.2.0-rc.2/package.json", import.meta.url))
+ const req = createRequire(new URL("../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json", import.meta.url))
  const {JSDOM} = req("jsdom")
  const dom = new JSDOM('<div id="root"></div>', {url: "http://fixture.invalid", pretendToBeVisual: true})
  const saved = new Map<string, PropertyDescriptor | undefined>()
@@ -155,7 +155,7 @@ test("Native 有 Inspector 才给 Viewer 让列；Notes/关闭工具不占空白
  */
 test("旧Viewer加载失败不覆盖新版本；卸载后的state响应不写缓存",async()=>{
  const {createRequire}=await import('node:module')
- const req=createRequire(new URL('../../../.upstream/deepseek-harness-0.2.0-rc.2/package.json',import.meta.url))
+ const req=createRequire(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json',import.meta.url))
  const {JSDOM}=req('jsdom')
  const dom=new JSDOM('<div id="root"></div>',{url:'http://fixture.invalid',pretendToBeVisual:true})
  const saved=new Map<string,PropertyDescriptor|undefined>()
@@ -234,7 +234,7 @@ test("旧Viewer加载失败不覆盖新版本；卸载后的state响应不写缓
 
 test("Record this camera 预选真实 native source，且不调用 pilotCameraRig", async () => {
  const {createRequire} = await import("node:module")
- const req = createRequire(new URL("../../../.upstream/deepseek-harness-0.2.0-rc.2/package.json", import.meta.url))
+ const req = createRequire(new URL("../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json", import.meta.url))
  const {JSDOM} = req("jsdom")
  const dom = new JSDOM('<div id="root"></div>', {url: "http://fixture.invalid", pretendToBeVisual: true})
  const saved = new Map<string, PropertyDescriptor | undefined>()
@@ -335,7 +335,7 @@ test("Record this camera 预选真实 native source，且不调用 pilotCameraRi
  */
 async function withP21Workbench(run:(ctx:any)=>Promise<void>,options:{openTerminal?:()=>void;openFiles?:()=>void}={}){
  const {createRequire}=await import("node:module")
- const req=createRequire(new URL("../../../.upstream/deepseek-harness-0.2.0-rc.2/package.json",import.meta.url))
+ const req=createRequire(new URL("../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json",import.meta.url))
  const {JSDOM}=req("jsdom") as any
  const dom=new JSDOM('<div id="root"></div>',{url:"http://fixture.invalid",pretendToBeVisual:true})
  const saved=new Map<string,PropertyDescriptor|undefined>()

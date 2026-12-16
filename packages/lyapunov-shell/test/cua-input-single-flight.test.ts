@@ -1,3 +1,5 @@
+import { mountTestSessions } from "../../lyapunov-contracts/src/test-session.ts"
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
 /**
  * W4 · DEV-006（真实桌面指针与焦点的并发归属）回归：宿主级输入单飞。
  *
@@ -26,6 +28,7 @@ import { join } from "node:path"
 import { Context } from "@deepseek-ai/cordis"
 import JobsLocal from "@deepseek-ai/dsh-jobs-local"
 import SystemPrompt from "@deepseek-ai/dsh-system-prompt"
+import { executeToolCall } from "../../lyapunov-contracts/src/tool-input.ts"
 import ToolRuntime, { defineTool } from "@deepseek-ai/dsh-tools"
 import { ToolCallId } from "@deepseek-ai/dsh-llm"
 import { createScope } from "@deepseek-ai/dsh-scope"
@@ -79,7 +82,7 @@ async function boot() {
   ctx.provide("scene", { forSession: () => ({ scene: { snapshot: async (sceneId: string) => ({ sceneId, revision: 0, entities: [] }) }, list: async () => [], create: async () => { throw new Error("SCENE_CREATE_UNUSED") } }) })
   ctx.provide("sim", { forSession: () => ({ listWorlds: async () => [], dispose: async () => {} }), has: () => false, sessions: () => [] })
   ctx.provide("agents", { get: () => undefined })
-  ctx.provide("sessions", { flush: async () => undefined })
+  // sessions mounted by mountTestSessions(ctx) below
   ctx.provide("sessionController", { resolveAgent: async () => ({ error: new Error("SESSION_NOT_FOUND: fixture") }) })
   ctx.provide("sessionQuery", { observeSession: async () => undefined })
   ctx.provide("commands", {
@@ -87,8 +90,8 @@ async function boot() {
     execute: async () => undefined,
   })
   ctx.provide("attachments", { saveImage: async () => ({}), readImage: async () => ({ data: new Uint8Array() }) })
-  await ctx.plugin(SystemPrompt as never, { personaPrefix: "", personaSuffix: "" } as never)
-  await ctx.plugin(ToolRuntime as never)
+  mountTestSessions(ctx); await ctx.plugin(SystemPrompt as never, { personaPrefix: "", personaSuffix: "" } as never)
+  await ctx.plugin(ToolRuntime as never); await ctx.plugin(NativeToolRegistry as never)
 
   const installerIsolation = isolateProviderInstaller(root)
   /** W22：桌面设置后端换成**只读替身** —— 测试绝不能真的读写用户桌面的 a11y 设置，更不能弹真通知。 */
@@ -108,7 +111,7 @@ async function boot() {
   let callSeq = 0
   /** W22 起：输入必须指名窗口（`target`/`pid`），否则被判"要进用户的活动会话全局层"而拒绝。 */
   const call = async (name: string, body: () => Promise<unknown>, args: unknown = { target: { window_id: 4242, pid: 777 } }): Promise<ToolCallResult> =>
-    await ctx.get("tools").execute({ callId: ToolCallId(`w4-cua-${String(++callSeq)}`), name, agent, arguments: args, signal: new AbortController().signal }) as ToolCallResult
+    await executeToolCall(ctx, { callId: ToolCallId(`w4-cua-${String(++callSeq)}`), name, agent, arguments: args, signal: new AbortController().signal }) as ToolCallResult
 
   /**
    * 输入类工具：记录轨迹，可选地卡在一道闸门上（测试掌握"占用中"这段在途时间）。

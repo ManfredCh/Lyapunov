@@ -54,7 +54,7 @@ export function generateRC2SdkPatch({root,sdk,publish=false}){
     }}}
     const manifestBytes=json(manifest)
     const nextLock={...lock,
-      ...(lock.sdkSourceIntegrity?.baseCommit!==SDK_BASE_COMMIT?{sdkSourceIntegrityLegacy:lock.sdkSourceIntegrity}:{}),
+      ...(lock.sdkSourceIntegrity?.baseCommit!==SDK_BASE_COMMIT&&!lock.sdkSourceIntegrityLegacy?{sdkSourceIntegrityLegacy:lock.sdkSourceIntegrity}:{}),
       sdkSourceIntegrity:{file:RC2_INTEGRITY_MANIFEST,baseCommit:SDK_BASE_COMMIT,sha256:digest(manifestBytes)},
       sdkProductPatch:{file:RC2_PRODUCT_PATCH,baseCommit:SDK_BASE_COMMIT,sha256:digest(patch)},
     }

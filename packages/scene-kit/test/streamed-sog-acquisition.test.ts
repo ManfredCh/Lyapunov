@@ -1,10 +1,13 @@
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /** 真 SceneOperations + 本机 HTTP 夹具；无公网、无用户大文件。 */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { afterEach, beforeEach, describe, expect, it } from "bun:test"
 import { Context } from "@deepseek-ai/cordis"
 import type { Agent } from "@deepseek-ai/dsh-agent"
 import Commands from "@deepseek-ai/dsh-commands"
 import { ToolCallId } from "@deepseek-ai/dsh-llm"
-import Sessions, { SessionId } from "@deepseek-ai/dsh-session"
+import { SessionId } from "@deepseek-ai/dsh-session"
 import SystemPrompt from "@deepseek-ai/dsh-system-prompt"
 import ToolRuntime from "@deepseek-ai/dsh-tools"
 import { createServer, request as httpRequest, type Server } from "node:http"
@@ -211,35 +214,35 @@ describe("公开 SSOG 只给分享页的真实获取与场景合同", () => {
     await writeSogZip(zip, source, ["meta.json", ...WEBPS])
     routes.set("/fixture/tool-direct.sog", { body: await readFile(zip), type: "application/octet-stream" })
     const ctx = new Context()
-    await ctx.plugin(SystemPrompt)
-    await ctx.plugin(ToolRuntime)
-    await ctx.plugin(Sessions)
+    mountTestSessions(ctx); await ctx.plugin(SystemPrompt)
+    await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry)
+    await mountTestSessions(ctx)
     await ctx.plugin(Commands)
     registerAssetAcquisitionTools(ctx, { operationsFor: () => operations, dependencies: deps() })
     try {
-      const schemas = ctx.tools.schemas()
+      const schemas = ctx.tools.getAll()
       const acquire = schemas.find(item => item.name === "scene_asset_acquire")
       const resolve = schemas.find(item => item.name === "scene_asset_resolve")
       expect(JSON.stringify(acquire)).toContain("selectedLod")
       expect(JSON.stringify(acquire)).toContain('"const":"sog"')
       expect(JSON.stringify(resolve)).toContain("streamed-sog")
-      const session = ctx.sessions.create(SessionId("ssog-model-schema"), { meta: { cwd: workspace } })
+      const session = createTestSession(ctx, SessionId("ssog-model-schema"), { meta: { cwd: workspace } })
       const agent = { id: session.id, session } as Agent
-      const resolved = await ctx.tools.execute({ callId: ToolCallId("ssog-resolved"), name: "scene_asset_resolve", arguments: { input: { url: PAGE } }, signal: new AbortController().signal, agent })
+      const resolved = await executeToolCall(ctx, { callId: ToolCallId("ssog-resolved"), name: "scene_asset_resolve", arguments: { input: { url: PAGE } }, signal: new AbortController().signal, agent })
       if (resolved.isError) throw new Error(JSON.stringify(resolved))
       expect(resolved.isError).toBe(false)
       const resolvedText = resolved.content.filter(block => block.type === "text").map(block => (block as { text: string }).text).join("")
       expect(JSON.parse(resolvedText).kind).toBe("streamed-sog")
-      const selected = await ctx.tools.execute({ callId: ToolCallId("ssog-selected"), name: "scene_asset_acquire", arguments: { input: { url: PAGE, selectedLod: 1, splatMaxBytes: 2 * 1024 * 1024 } }, signal: new AbortController().signal, agent })
+      const selected = await executeToolCall(ctx, { callId: ToolCallId("ssog-selected"), name: "scene_asset_acquire", arguments: { input: { url: PAGE, selectedLod: 1, splatMaxBytes: 2 * 1024 * 1024 } }, signal: new AbortController().signal, agent })
       expect(selected.isError).toBe(false)
       const selectedText = selected.content.filter(block => block.type === "text").map(block => (block as { text: string }).text).join("")
       expect(JSON.parse(selectedText).selectedLod).toBe(1)
       expect(selectedText).not.toContain(operations.resources.downloadRoot)
-      const direct = await ctx.tools.execute({ callId: ToolCallId("sog-direct"), name: "scene_asset_acquire", arguments: { input: { url: `${CDN}tool-direct.sog`, formatHint: "sog" } }, signal: new AbortController().signal, agent })
+      const direct = await executeToolCall(ctx, { callId: ToolCallId("sog-direct"), name: "scene_asset_acquire", arguments: { input: { url: `${CDN}tool-direct.sog`, formatHint: "sog" } }, signal: new AbortController().signal, agent })
       expect(direct.isError).toBe(false)
       const directText = direct.content.filter(block => block.type === "text").map(block => (block as { text: string }).text).join("")
       expect(JSON.parse(directText).acquisition.format).toBe("sog")
-      const bad = await ctx.tools.execute({ callId: ToolCallId("sog-bad-arg"), name: "scene_asset_acquire", arguments: { input: { url: PAGE, selectedLod: 1, unexpected: true } }, signal: new AbortController().signal, agent })
+      const bad = await executeToolCall(ctx, { callId: ToolCallId("sog-bad-arg"), name: "scene_asset_acquire", arguments: { input: { url: PAGE, selectedLod: 1, unexpected: true } }, signal: new AbortController().signal, agent })
       expect(bad.isError).toBe(true)
       const command = await ctx.commands.execute(agent, `/scene_asset_acquire ${JSON.stringify({ url: PAGE, selectedLod: 1, splatMaxBytes: 2 * 1024 * 1024 })}`, [], new AbortController().signal)
       expect(command?.result.kind).toBe("success")

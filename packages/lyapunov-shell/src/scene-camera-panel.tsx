@@ -96,7 +96,7 @@ export function SceneCameraPanel({api,scene,world,receipt,error,readOnly,tr,perf
  /** 来源受控投影（R-005）：`mounted`=只处理随 body 的机器人机位；`world`=只处理世界固定机位。同一份 Scene owner，不各存一份。 */
  scope?:"all"|"world"|"mounted"
  /** V8-21：三通道对照浮层的画布内宿主；只影响呈现位置，不改变采集/同帧判据。 */
- compareOverlayHost?:RefObject<HTMLElement>
+ compareOverlayHost?:RefObject<HTMLElement | null>
 }){
  const defaultCameraDraft=()=>({...sceneCameraDraftOf(),name:tr('相机','Camera')})
  const cameras=sceneCamerasOfScene(scene?.entities),[editing,setEditing]=useState(""),[draft,setDraft]=useState<SceneCameraDraft>(defaultCameraDraft)
@@ -116,8 +116,8 @@ export function SceneCameraPanel({api,scene,world,receipt,error,readOnly,tr,perf
  const openPose=(target:'position'|'normal')=>{setPoseOpen(true);focusPoseTarget(target)}
  const editPose=(target:'position'|'normal')=>{setMountedEdit(true);openPose(target)}
  useEffect(()=>{setNormalInput('');setUpInput('')},[editing,scene?.sceneId])
- const pendingSave=useRef<Promise<void>>()
- const prepareInFlight=useRef<Promise<WorldHandle|undefined>>()
+ const pendingSave=useRef<Promise<void> | undefined>(undefined)
+ const prepareInFlight=useRef<Promise<WorldHandle|undefined>>(undefined)
  const identity:CameraWorldIdentity={sceneId:scene?.sceneId,sceneRevision:scene?.revision,worldId:world?.worldId,worldGeneration:world?.worldGeneration},key=cameraWorldKey(identity)
  const current=useRef({key,editing,sceneId:scene?.sceneId,api,sampleCurrent,prepareWorld});current.current={key,editing,sceneId:scene?.sceneId,api,sampleCurrent,prepareWorld}
  const selected=cameras.find(row=>row.entity.entityId===editing)

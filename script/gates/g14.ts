@@ -19,7 +19,7 @@
  *    这样"夹具自身的路径不完整"就不会冒充"迁移器不支持附件"，附件相关的真实读数才有意义。
  */
 import { Context } from "@deepseek-ai/cordis"
-import JsonlSessionPersistence from "@deepseek-ai/dsh-session-persistence-jsonl"
+import * as JsonlSessionPersistence from "@deepseek-ai/dsh-session-persistence-jsonl"
 import { logPath } from "@deepseek-ai/dsh-session-persistence-jsonl/src/format.ts"
 import { SessionId } from "@deepseek-ai/dsh-session"
 import { createHash } from "node:crypto"

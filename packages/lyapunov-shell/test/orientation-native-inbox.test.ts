@@ -6,7 +6,7 @@ import AgentLoop from "@deepseek-ai/dsh-agent-loop"
 import { mountAgentLoopTestDependencies } from "@deepseek-ai/dsh-agent-loop-testkit"
 import { createUserMessage } from "@deepseek-ai/dsh-llm"
 import { SessionId } from "@deepseek-ai/dsh-session"
-import { MockAdapter } from "../../../.upstream/deepseek-harness-0.2.0-rc.2/packages/core/agent-loop/tests/mock-adapter.ts"
+import { MockAdapter } from "../../../.upstream/deepseek-harness-0.3.0-rc.2/packages/core/agent-loop/tests/mock-adapter.ts"
 import type {} from '../../lyapunov-contracts/src/message-sources.ts'
 import { OrientationChecks } from "../src/orientation-check.ts"
 
@@ -20,7 +20,7 @@ describe("真实原生 Inbox：活动导入把图交下一 step，Stop 清掉待
     const ctx = new Context()
     try {
       await mountAgentLoopTestDependencies(ctx)
-      await ctx.plugin(AgentLoop, { agents: [] })
+      await ctx.plugin(AgentLoop)
       const adapter = new MockAdapter(["hang", "hang"])
       ctx.llm.registerAdapter(["mock"], adapter)
       const agent = await ctx.agentLoop.create(SessionId("orientation-inbox-native"), { provider: "mock", model: "mock" })
@@ -51,7 +51,7 @@ describe("真实原生 Inbox：活动导入把图交下一 step，Stop 清掉待
     const ctx = new Context()
     try {
       await mountAgentLoopTestDependencies(ctx)
-      await ctx.plugin(AgentLoop, { agents: [] })
+      await ctx.plugin(AgentLoop)
       const adapter = new MockAdapter(["hang", "hang"])
       ctx.llm.registerAdapter(["mock"], adapter)
       const agent = await ctx.agentLoop.create(SessionId("orientation-keep-inbox-native"), { provider: "mock", model: "mock" })
@@ -75,7 +75,7 @@ describe("真实原生 Inbox：活动导入把图交下一 step，Stop 清掉待
     const ctx = new Context()
     try {
       await mountAgentLoopTestDependencies(ctx)
-      await ctx.plugin(AgentLoop, { agents: [] })
+      await ctx.plugin(AgentLoop)
       const agent = await ctx.agentLoop.create(SessionId("orientation-maintenance-native"), { provider: "mock", model: "mock" })
       let entered!: () => void
       const started = new Promise<void>(resolve => { entered = resolve })
@@ -95,7 +95,7 @@ describe("真实原生 Inbox：活动导入把图交下一 step，Stop 清掉待
     const ctx = new Context()
     try {
       await mountAgentLoopTestDependencies(ctx)
-      await ctx.plugin(AgentLoop, { agents: [] })
+      await ctx.plugin(AgentLoop)
       const adapter = new MockAdapter(["hang"])
       ctx.llm.registerAdapter(["mock"], adapter)
       const agent = await ctx.agentLoop.create(SessionId("orientation-drag-wakeup-native"), { provider: "mock", model: "mock" })
@@ -118,7 +118,7 @@ describe("真实原生 Inbox：活动导入把图交下一 step，Stop 清掉待
     const ctx = new Context()
     try {
       await mountAgentLoopTestDependencies(ctx)
-      await ctx.plugin(AgentLoop, { agents: [] })
+      await ctx.plugin(AgentLoop)
       const adapter = new MockAdapter(["hang", "hang"])
       ctx.llm.registerAdapter(["mock"], adapter)
       const agent = await ctx.agentLoop.create(SessionId("orientation-dedicated-stop-native"), { provider: "mock", model: "mock" })
@@ -131,7 +131,7 @@ describe("真实原生 Inbox：活动导入把图交下一 step，Stop 清掉待
       await agent.runMaintenance(async()=>{agent.send(image,"next-turn",true)})
       await until(()=>adapter.requests.length===1&&imageTurn>0)
       agent.send(user,"next-turn",false)
-      const boundary=ctx.sessionProjections.stateOf(agent.session,"turnBoundary")
+      const boundary=ctx.sessionProjections.stateOf(agent.session,"turnBoundary") as { openTurnStartSeq: number | null; lastTurn: number } | undefined
       expect(boundary?.openTurnStartSeq).not.toBeNull()
       expect(boundary?.lastTurn).toBe(imageTurn)
       expect(agent.status).toBe("running")
@@ -153,7 +153,7 @@ describe("真实原生 Inbox：活动导入把图交下一 step，Stop 清掉待
     const ctx = new Context()
     try {
       await mountAgentLoopTestDependencies(ctx)
-      await ctx.plugin(AgentLoop, { agents: [] })
+      await ctx.plugin(AgentLoop)
       const adapter = new MockAdapter(["hang"])
       ctx.llm.registerAdapter(["mock"], adapter)
       const sessionKey="orientation-long-native"

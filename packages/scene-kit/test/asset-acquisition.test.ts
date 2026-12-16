@@ -1,3 +1,5 @@
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /**
  * scene_asset_acquire / acquireAsset 的真实行为测试：真 Cordis Context + 真 ToolRuntime +
  * 真 SceneOperations/ResourceLibrary（真落盘、真登记、真解析）+ 本机 HTTP 夹具服务器
@@ -12,12 +14,13 @@
  * 夹具是合成资产生成的：它证明本操作的行为，不替代"真实公网资产"——那部分在 .runtime 的验收里跑真源。
  * 运行：`bun test packages/scene-kit/test/asset-acquisition.test.ts`
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import Commands from '@deepseek-ai/dsh-commands'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import Sessions, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime, { type ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 import { createHash } from 'node:crypto'
@@ -882,15 +885,15 @@ describe('会话 cwd 与相对路径', () => {
 
       // ② Tool：会话 header.cwd 决定基准（真实 Sessions/Commands 服务 + 真实 ToolRegistry）。
       const ctx = new Context()
-      await ctx.plugin(SystemPrompt)
-      await ctx.plugin(ToolRuntime)
-      await ctx.plugin(Sessions)
+      mountTestSessions(ctx); await ctx.plugin(SystemPrompt)
+      await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry)
+      await mountTestSessions(ctx)
       await ctx.plugin(Commands)
       context = ctx
       registerAssetAcquisitionTools(ctx, { operationsFor: () => operations, dependencies: fixtureDependencies() })
-      const session = ctx.sessions.create(SessionId('asset-cwd'), { meta: { cwd: sessionDir } })
+      const session = createTestSession(ctx, SessionId('asset-cwd'), { meta: { cwd: sessionDir } })
       const agent = { id: session.id, session } as Agent
-      const viaTool = await ctx.tools.execute({
+      const viaTool = await executeToolCall(ctx, {
         callId: ToolCallId('asset-cwd-tool'), name: 'scene_asset_acquire', arguments: { input: { path: 'model.zip', physicalize: false } },
         signal: new AbortController().signal, agent,
       })
@@ -911,7 +914,7 @@ describe('会话 cwd 与相对路径', () => {
       expect(SHA(await readFile(decoy))).toBe(decoyZipSHA)
 
       // ④ 反证：没有会话 cwd 时才回落进程 cwd（老行为）——正是因为它会落到产品根，工具/命令才必须传会话 cwd。
-      const fallback = await ctx.tools.execute({
+      const fallback = await executeToolCall(ctx, {
         callId: ToolCallId('asset-cwd-fallback'), name: 'scene_asset_acquire', arguments: { input: { path: 'model.zip', physicalize: false } },
         signal: new AbortController().signal,
       })
@@ -932,13 +935,13 @@ describe('工具注册', () => {
     const path = join(workspace, 'tool.glb')
     await writeFile(path, selfContainedGLB())
     const ctx = new Context()
-    await ctx.plugin(SystemPrompt)
-    await ctx.plugin(ToolRuntime)
+    mountTestSessions(ctx); await ctx.plugin(SystemPrompt)
+    await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry)
     registerAssetAcquisitionTools(ctx, { operationsFor: () => operations, dependencies: fixtureDependencies() })
     context = ctx
     expect(ctx.tools.get('scene_asset_acquire')).toBeDefined()
 
-    const result = await ctx.tools.execute({
+    const result = await executeToolCall(ctx, {
       signal: new AbortController().signal,
       callId: ToolCallId('call-asset-1'),
       name: 'scene_asset_acquire',
@@ -953,7 +956,7 @@ describe('工具注册', () => {
     expect((await operations.resources.authoritySnapshot()).records.map(record => record.ref.resourceId)).toEqual([value.resource.ref.resourceId])
 
     // 坏的参数走同一条工具边界：错误可读、不是崩溃，也不产生半条资源。
-    const failed = await ctx.tools.execute({
+    const failed = await executeToolCall(ctx, {
       signal: new AbortController().signal,
       callId: ToolCallId('call-asset-2'),
       name: 'scene_asset_acquire',

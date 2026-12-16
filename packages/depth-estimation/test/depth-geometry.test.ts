@@ -23,6 +23,7 @@
  *       解析不了它的构造函数参数属性 → 脚本自己带 --experimental-strip-types 重进一次；bun 直接跑也兼容）
  * 退出码：0=全部通过；1=有失败；2=缺前置条件。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { Context } from '@deepseek-ai/cordis'
 import LocalSubprocess from '@deepseek-ai/dsh-subprocess-local'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -360,7 +361,7 @@ await ctx.plugin(Commands)
 const disposeGeometry=registerDepthGeometryTools(ctx,{python,dataDirectory:outputRoot})
 const toolAgent={session:{header:{cwd:fixtures}}} as never
 async function callTool(args:Record<string,unknown>){
-  return await ctx.tools.execute({callId:ToolCallId('depth-geometry-test'),name:'depth_geometry',arguments:args,signal:new AbortController().signal,agent:toolAgent})
+  return await executeToolCall(ctx, {callId:ToolCallId('depth-geometry-test'),name:'depth_geometry',arguments:args,signal:new AbortController().signal,agent:toolAgent})
 }
 function toolValue(result:ToolExecutionResult){return result.value as unknown as {result:string;report:Record<string,any>}|undefined}
 

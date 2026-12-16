@@ -15,6 +15,7 @@
  * 运行：bun test packages/robot-workflows/test/recording-root.test.ts
  * （node --test 走不了：`src/recording.ts` 用了 TS 参数属性，Node 24 的 strip-only 直接拒收。）
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, readdir, rm } from 'node:fs/promises'
@@ -54,7 +55,7 @@ async function bootProductPlugin(recordingRoot: string | undefined, worlds?: unk
   return {
     ctx, agent,
     async call(name: string, args: Record<string, unknown>) {
-      const executed = await ctx.tools.execute({ callId: ToolCallId(`recording-root-test:${name}`), name, arguments: args, agent, signal: new AbortController().signal })
+      const executed = await executeToolCall(ctx, { callId: ToolCallId(`recording-root-test:${name}`), name, arguments: args, agent, signal: new AbortController().signal })
       return { isError: executed.isError === true, text: (executed.content ?? []).map((block: any) => block.text ?? '').join('\n') }
     },
     async command(line: string) {

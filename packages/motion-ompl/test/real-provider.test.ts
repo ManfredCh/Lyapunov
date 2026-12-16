@@ -1,4 +1,5 @@
 /** 原 motion_path 工具 + 真实 MuJoCo/OMPL；未提供可用 Python 时明确跳过，不代替正式场景验收。 */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {existsSync} from 'node:fs'
@@ -29,7 +30,7 @@ test('真实工具在通路、完全阻断和可绕行障碍下输出可独立�
   const harness=await mountAgentLoopTestHarness(ctx),agent=await harness.create(SessionId('ompl-real-test'),{},{cwd:work})
   await ctx.plugin(ompl,{python})
   const request=(name:string,two=false)=>({modelPath:join(work,name+'.xml'),entityId:'slider',modelVersion:1,expectedGeneration:1,collisionContextVersion:'fixture',jointNames:two?['x','y']:['x'],startPositions:two?[-.8,0]:[-.8],goalPositions:two?[.8,0]:[.8],minPoints:two?100:30,durationS:2,timeoutS:1.5})
-  const run=async(name:string,two=false)=>{const response:any=await ctx.tools.execute({name:'motion_path',arguments:{request_json:JSON.stringify(request(name,two))},callId:ToolCallId('ompl-'+name),signal:AbortSignal.timeout(30_000),agent});assert.equal(response.isError,false,JSON.stringify(response));return JSON.parse(response.value.result)}
+  const run=async(name:string,two=false)=>{const response:any=await executeToolCall(ctx, {name:'motion_path',arguments:{request_json:JSON.stringify(request(name,two))},callId:ToolCallId('ompl-'+name),signal:AbortSignal.timeout(30_000),agent});assert.equal(response.isError,false,JSON.stringify(response));return JSON.parse(response.value.result)}
   const free=await run('free'),blocked=await run('blocked'),detour=await run('detour',true)
   assert.equal(free.noSolution,false);assert.ok(free.plan.points.length>=30);assert.ok(Math.abs(free.plan.points[0].positions[0]+.8)<1e-5);assert.ok(Math.abs(free.plan.points.at(-1).positions[0]-.8)<1e-5)
   assert.equal(blocked.noSolution,true);assert.ok(blocked.rejectedStates>0)
@@ -38,9 +39,9 @@ test('真实工具在通路、完全阻断和可绕行障碍下输出可独立�
   const checker=`import json,sys,mujoco\nr=json.load(sys.stdin);m=mujoco.MjModel.from_xml_path(r['model']);d=mujoco.MjData(m);bad=[];p=r['points'];samples=0\nfor i in range(len(p)-1):\n for k in range(11):\n  t=k/10;d.qpos[:]=[(1-t)*a+t*b for a,b in zip(p[i]['positions'],p[i+1]['positions'])];mujoco.mj_forward(m,d);samples+=1\n  if any(c.dist < -0.0001 for c in d.contact):bad.append([i,k])\nprint(json.dumps({'bad':bad,'samples':samples,'maxY':max(abs(x['positions'][1]) for x in p)}))`
   const checked=spawnSync(python,['-c',checker],{input:JSON.stringify({model:join(work,'detour.xml'),points:detour.plan.points}),encoding:'utf8'})
   assert.equal(checked.status,0,checked.stderr);const independent=JSON.parse(checked.stdout);assert.deepEqual(independent.bad,[]);assert.ok(independent.samples>=1000);assert.ok(independent.maxY>.28)
-  const background:any=await ctx.tools.execute({name:'motion_path',arguments:{request_json:JSON.stringify(request('detour',true)),background:true},callId:ToolCallId('ompl-background'),signal:AbortSignal.timeout(30_000),agent})
+  const background:any=await executeToolCall(ctx, {name:'motion_path',arguments:{request_json:JSON.stringify(request('detour',true)),background:true},callId:ToolCallId('ompl-background'),signal:AbortSignal.timeout(30_000),agent})
   assert.equal(background.isError,false,JSON.stringify(background));const started=JSON.parse(background.value.result);assert.equal(started.status,'running')
-  const read:any=await ctx.tools.execute({name:'job_output',arguments:{job_id:started.jobId,wait:true,timeout_ms:30_000},callId:ToolCallId('ompl-job-output'),signal:AbortSignal.timeout(35_000),agent})
+  const read:any=await executeToolCall(ctx, {name:'job_output',arguments:{job_id:started.jobId,wait:true,timeout_ms:30_000},callId:ToolCallId('ompl-job-output'),signal:AbortSignal.timeout(35_000),agent})
   assert.equal(read.isError,false,JSON.stringify(read));assert.equal(read.value.job.status,'completed')
   const output=read.value.text;assert.ok(output)
   const line=output.split('\n').findLast((value:string)=>value.startsWith('LYAPUNOV_RESULT='));assert.ok(line)

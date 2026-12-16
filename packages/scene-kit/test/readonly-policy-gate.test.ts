@@ -1,3 +1,5 @@
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /**
  * 有效策略落到**实际操作边界**（138 缺口 1）：场景/资产工具与命令在只读会话里不得再落盘。
  *
@@ -8,13 +10,14 @@
  * 原生 side 用**真的** `@deepseek-ai/dsh-sandbox-policy`（不是自造的策略替身）：模式与授权根按会话解析
  * 这条链是上游拥有的，本包只消费它。场景存储也是真 SceneStore + 真文件 + 真临时 dataRoot。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import Commands from '@deepseek-ai/dsh-commands'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import SandboxPolicy from '@deepseek-ai/dsh-sandbox-policy'
-import Sessions, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjection from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import Tools, { type ToolExecutionResult } from '@deepseek-ai/dsh-tools'
@@ -53,19 +56,17 @@ let base: string, workspace: string, dataRoot: string, calls = 0
 
 async function runtime(mode: Mode, dataRootAt: string): Promise<{ ctx: Context; agent: Agent }> {
   const ctx = new Context()
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(Tools)
-  await ctx.plugin(Sessions)
-  await ctx.plugin(SessionProjection)
+  mountTestSessions(ctx); await ctx.plugin(SystemPrompt)
+  await ctx.plugin(Tools); await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(Commands)
   // 部署默认模式就是这次会话的有效模式（会话没有 sandboxMode 覆盖时按它生效，与产品里同一条链）。
   await ctx.plugin(SandboxPolicy, { mode, workspaceRoot: workspace })
   await ctx.plugin(scenePlugin, { dataRoot: dataRootAt, productRoot: join(base, 'no-bundled-product') })
-  const session = ctx.sessions.create(SessionId(`scene-policy-${mode}-${++calls}`), { meta: { cwd: workspace } })
+  const session = createTestSession(ctx, SessionId(`scene-policy-${mode}-${++calls}`), { meta: { cwd: workspace } })
   return { ctx, agent: { id: session.id, session } as Agent }
 }
 async function callTool(ctx: Context, agent: Agent, name: string, input: unknown): Promise<ToolExecutionResult> {
-  return await ctx.tools.execute({ callId: ToolCallId(`${name}-${++calls}`), name, arguments: { input }, signal, agent })
+  return await executeToolCall(ctx, { callId: ToolCallId(`${name}-${++calls}`), name, arguments: { input }, signal, agent })
 }
 function textOf(result: ToolExecutionResult): string {
   return result.content.filter(block => block.type === "text").map(block => block.text).join("")
@@ -176,7 +177,7 @@ describe('显式写出目标：规范化 + 会话归属（138 定向返修）', 
   test('A 不能替 B 落盘：跨会话私有目录被拒；本会话私有目录与工作区共享路径照常', async () => {
     const { ctx, agent } = await runtime('workspace-write', dataRoot)
     expect((await callTool(ctx, agent, 'scene_create', { sceneId: 'scope_scene' })).isError).toBe(false)
-    const other = ctx.sessions.create(SessionId(`scene-policy-other-${++calls}`), { meta: { cwd: workspace } })
+    const other = createTestSession(ctx, SessionId(`scene-policy-other-${++calls}`), { meta: { cwd: workspace } })
     const foreign = join(workspace, '.lyapunov', 'sessions', other.id, 'sim', 'a-export.json')
     const denied = await callTool(ctx, agent, 'scene_save', { sceneId: 'scope_scene', path: foreign })
     expect(denied.isError).toBe(true)
@@ -225,7 +226,7 @@ describe('显式写出目标：规范化 + 会话归属（138 定向返修）', 
     expect((await callTool(ctx, agent, 'scene_create', { sceneId: 'move_scene' })).isError).toBe(false)
     const imported = await callTool(ctx, agent, 'scene_import', { path: glb, sceneId: 'move_scene', entityId: 'arm', resourceId: 'res_arm', physicalize: false })
     expect(imported.isError).toBe(false)
-    const other = ctx.sessions.create(SessionId(`scene-policy-move-other-${++calls}`), { meta: { cwd: workspace } })
+    const other = createTestSession(ctx, SessionId(`scene-policy-move-other-${++calls}`), { meta: { cwd: workspace } })
     const foreign = join(workspace, '.lyapunov', 'sessions', other.id, 'sim', 'moved.glb')
     const denied = await callTool(ctx, agent, 'asset_move', { resourceId: 'res_arm', targetPath: foreign })
     expect(denied.isError).toBe(true)
@@ -262,7 +263,7 @@ describe('显式写出目标：规范化 + 会话归属（138 定向返修）', 
     expect(allowed.isError).toBe(false)
     expect(existsSync(outside)).toBe(true)
     // 会话归属：同一个工作区里 A 替 B 落盘与文件效果无关，full-access 也拒。
-    const other = ctx.sessions.create(SessionId(`scene-policy-full-other-${++calls}`), { meta: { cwd: workspace } })
+    const other = createTestSession(ctx, SessionId(`scene-policy-full-other-${++calls}`), { meta: { cwd: workspace } })
     const foreign = join(workspace, '.lyapunov', 'sessions', other.id, 'sim', 'a-export.json')
     const denied = await callTool(ctx, agent, 'scene_save', { sceneId: 'full_scope', path: foreign })
     expect(denied.isError).toBe(true)

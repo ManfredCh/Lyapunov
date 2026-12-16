@@ -1,3 +1,5 @@
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 import {afterEach,beforeEach,describe,expect,test} from "bun:test"
 import {mkdtemp,mkdir,readFile,rm,writeFile} from "node:fs/promises"
 import {tmpdir} from "node:os"
@@ -5,7 +7,7 @@ import {join} from "node:path"
 import {Context} from "@deepseek-ai/cordis"
 import SystemPrompt from "@deepseek-ai/dsh-system-prompt"
 import Tools from "@deepseek-ai/dsh-tools"
-import Sessions,{SessionId} from "@deepseek-ai/dsh-session"
+import {SessionId} from "@deepseek-ai/dsh-session"
 import Commands from "@deepseek-ai/dsh-commands"
 import type {Agent} from "@deepseek-ai/dsh-agent"
 import * as scenePlugin from "../../scene-kit/src/plugin.ts"
@@ -44,8 +46,8 @@ async function command<T>(agent:Agent,name:string,input:unknown):Promise<T>{
 }
 beforeEach(async()=>{
  root=await mkdtemp(join(tmpdir(),"scene-node-controls-"));ctx=new Context()
- await ctx.plugin(SystemPrompt);await ctx.plugin(Tools);await ctx.plugin(Sessions);await ctx.plugin(Commands);await ctx.plugin(scenePlugin,{dataRoot:join(root,"data"),productRoot:join(root,"no-bundled-product"),defaultStorage:"cas"})
- const create=(id:string)=>{const session=ctx.sessions.create(SessionId(id),{meta:{cwd:root}});return {id:session.id,session} as Agent}
+ mountTestSessions(ctx); await ctx.plugin(SystemPrompt);await ctx.plugin(Tools); await ctx.plugin(NativeToolRegistry);await mountTestSessions(ctx);await ctx.plugin(Commands);await ctx.plugin(scenePlugin,{dataRoot:join(root,"data"),productRoot:join(root,"no-bundled-product"),defaultStorage:"cas"})
+ const create=(id:string)=>{const session=createTestSession(ctx, SessionId(id),{meta:{cwd:root}});return {id:session.id,session} as Agent}
  a=create("scene-control-a");b=create("scene-control-b")
 })
 afterEach(async()=>{await ctx.fiber.dispose();await rm(root,{recursive:true,force:true})})

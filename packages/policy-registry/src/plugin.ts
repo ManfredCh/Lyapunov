@@ -36,6 +36,8 @@ export type { PolicyMatchInput, PolicyMatchDifference, PolicyMatchResult } from 
 export const name='lyapunov-policy-registry'
 export const inject=['tools','commands','jobs']
 export interface Config extends PolicyRuntimeConfig {guest?:boolean;dataDirectory?:string;endpoint?:string;
+ /** 由插件宿主选择的可写技能库根；桌面发行保留安装内 packs 布局。 */
+ skillPacksRoot?:string
  /** packs 源端点（默认 $PACK_ENDPOINT / https://api.vorynel.com/packs/v1）；鉴权只经 $PACK_TOKEN，任何配置与文件不落 token。 */
  packEndpoint?:string
  /** 正式机器人下载服务地址仅由可信Host配置选择；模型工具不能覆盖携带账号Bearer的目的端点。 */
@@ -479,7 +481,7 @@ export function apply(ctx:Context,config:Config={}){
   }catch(error){return {kind:'error',text:String(error)}}}})
  }
  // packs 技能库（AGENT_GRAPH_CONTRACT §4）：五个冻结名工具 + 同名 commands，packsRoot 取安装根 packs/。
- applySkillTools(ctx)
+ applySkillTools(ctx,{packsRoot:config.skillPacksRoot})
  // 模型路由条目服务（模型面 + 本机缓存事实）：持有端点配置与 dataDirectory 的一方出这一份只读事实，
  // 包面板与取件命令共读——消费方（shell）的运行根不含权重缓存目录，自己拼不出这条路。
  ctx.reflect.provide('policyModels',config.guest?{invalidate(){},async list(){return {status:'UNREACHABLE' as const,code:'GUEST_PRODUCT_SERVICE_FORBIDDEN',checkedAt:new Date().toISOString(),routes:[]}}}:createModelRoutes({dataDirectory:directory,packEndpoint:config.packEndpoint,fetcher:config.packFetcher}))

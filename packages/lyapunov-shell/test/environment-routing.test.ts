@@ -710,7 +710,7 @@ async function applyOnStub(skillNames?: readonly string[],mode:'formal'|'develop
     // 原生技能目录的替身：默认故意不含 cad-import，用来验证"目录完整但缺该技能 → 写成缺口"。
     const skills = { snapshot: async () => ({ skills: (skillNames ?? ["environment-planning", "scene-construction", "architectural-world"]).map(name => ({ name })), complete: true }) }
     const ctx = {
-      root: lifecycle.root,
+      root: lifecycle[Context.root],
       jobs: lifecycle.jobs,
       inject: async () => {},
       effect: lifecycle.effect.bind(lifecycle),
@@ -724,7 +724,7 @@ async function applyOnStub(skillNames?: readonly string[],mode:'formal'|'develop
         section: (section: { name: string; text: string | (() => string) }) => { prompts.push(section); return () => {} },
         context: (section: { name: string; text: string | (() => string) }) => { prompts.push(section); return () => {} },
       },
-      tools: { register: (definition: { name: string }) => { tools.set(definition.name, definition); return () => { tools.delete(definition.name) } }, get: (name: string) => tools.get(name), schemas:()=>[...tools.values()].map((value:any)=>({name:value.name,description:value.description??''})) },
+      tools: { register: (definition: { name: string }) => { tools.set(definition.name, definition); return () => { tools.delete(definition.name) } }, get: (name: string) => tools.get(name), getAll: () => [...tools.values()], schemas:()=>[...tools.values()].map((value:any)=>({name:value.name,description:value.description??''})) },
       commands: { register: () => () => {}, execute: async () => undefined },
       connection: { fetch: { register: (route:{path:string}) => {routes.add(route.path);return()=>routes.delete(route.path)} } },
       get: (service: string) => (service === "sessionProjections" ? { stateOf: () => projection.todos } : service === "skills" ? skills : undefined),

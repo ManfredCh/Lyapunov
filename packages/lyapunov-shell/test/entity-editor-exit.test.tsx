@@ -9,14 +9,14 @@ import {SceneOperations} from '../../scene-kit/src/operations.ts'
 import {SCENE_COORDINATES,identityTransform,type SceneSnapshot,type SceneCommit} from '../../lyapunov-contracts/src/types.ts'
 import {ExitCoordinator,ExitParticipants,type ExitFailureAction} from '../../desktop/src/exit-coordinator.ts'
 
-const sdkRequire=createRequire(new URL('../../../.upstream/deepseek-harness-0.2.0-rc.2/package.json',import.meta.url))
+const sdkRequire=createRequire(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json',import.meta.url))
 async function fixture(surface=false,native=false){
  const {JSDOM}=sdkRequire('jsdom'),dom=new JSDOM('<div id="root"></div><div id="app-side-panel"></div>',{url:'http://fixture.invalid'})
  const previous=new Map<string,PropertyDescriptor|undefined>()
  for(const key of ['window','document','navigator','HTMLElement','Event','MouseEvent','Node','IS_REACT_ACT_ENVIRONMENT']){
   previous.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value:key==='IS_REACT_ACT_ENVIRONMENT'?true:dom.window[key],configurable:true,writable:true})
  }
- const React=await import('react'),{createRoot}=await import('react-dom/client'),{Simulate}=await import('react-dom/test-utils'),{EntityEditor}=await import('../src/entity-editor.tsx'),{NativePhysicsPanel}=await import('../src/native-physics-panel.tsx'),{WorkSurface}=await import('../src/work-surface.tsx'),{useWorkbenchUI}=await import('../src/workbench-ui.ts'),{appSidePanelHost}=await import('../src/app-side.ts')
+ const React=await import('react'),{createRoot}=await import('react-dom/client'),{Simulate}=await import('../../lyapunov-contracts/src/test-dom.ts'),{EntityEditor}=await import('../src/entity-editor.tsx'),{NativePhysicsPanel}=await import('../src/native-physics-panel.tsx'),{WorkSurface}=await import('../src/work-surface.tsx'),{useWorkbenchUI}=await import('../src/workbench-ui.ts'),{appSidePanelHost}=await import('../src/app-side.ts')
  const directory=await mkdtemp(join(tmpdir(),'entity-exit-')),store=new SceneStore(directory),participants=new ExitParticipants(),rootHost=document.getElementById('root')!,root=createRoot(rootHost),host=surface?document.body:rootHost
  const previousPanelHost=appSidePanelHost.current;if(surface)appSidePanelHost.current=document.getElementById('app-side-panel')
  let snapshot:SceneSnapshot={sceneId:'s',revision:0,coordinates:SCENE_COORDINATES,entities:[{entityId:'a',name:'original-a',transform:identityTransform(),resources:[],components:{}},{entityId:'b',name:'original-b',transform:identityTransform(),resources:[],components:{}}]}
@@ -177,7 +177,7 @@ test('两个Session真实同Portal仅active面板可见，隐藏稿不丢且非�
  for(const key of ['window','document','navigator','HTMLElement','Event','MouseEvent','Node','IS_REACT_ACT_ENVIRONMENT']){
   previous.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value:key==='IS_REACT_ACT_ENVIRONMENT'?true:dom.window[key],configurable:true,writable:true})
  }
- const React=await import('react'),{createRoot}=await import('react-dom/client'),{Simulate}=await import('react-dom/test-utils'),{EntityEditor}=await import('../src/entity-editor.tsx'),{NativePhysicsPanel}=await import('../src/native-physics-panel.tsx'),{WorkSurface}=await import('../src/work-surface.tsx'),{useWorkbenchUI}=await import('../src/workbench-ui.ts'),{appSidePanelHost}=await import('../src/app-side.ts'),{ToolRail}=await import('../src/tool-rail.tsx')
+ const React=await import('react'),{createRoot}=await import('react-dom/client'),{Simulate}=await import('../../lyapunov-contracts/src/test-dom.ts'),{EntityEditor}=await import('../src/entity-editor.tsx'),{NativePhysicsPanel}=await import('../src/native-physics-panel.tsx'),{WorkSurface}=await import('../src/work-surface.tsx'),{useWorkbenchUI}=await import('../src/workbench-ui.ts'),{appSidePanelHost}=await import('../src/app-side.ts'),{ToolRail}=await import('../src/tool-rail.tsx')
  const priorPortal=appSidePanelHost.current;appSidePanelHost.current=document.getElementById('shared-panel')
  const directory=await mkdtemp(join(tmpdir(),'two-session-portal-')),participants=new ExitParticipants(),root=createRoot(document.getElementById('root')!),host=document.body
  const stores={a:new SceneOperations(join(directory,'a')),b:new SceneOperations(join(directory,'b'))},writes:Array<{owner:string;input:SceneCommit}>=[]

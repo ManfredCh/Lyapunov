@@ -1,9 +1,12 @@
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /** 真Scene/Resource、原生Session/Scope/CommandRegistry和产品registered HTTP路由；辅助无关服务最薄装配，无Host/GPU。 */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import {expect,test} from 'bun:test'
 import {Context} from '@deepseek-ai/cordis'
 import Commands from '@deepseek-ai/dsh-commands'
 import JobsLocal from '@deepseek-ai/dsh-jobs-local'
-import Sessions,{SessionId} from '@deepseek-ai/dsh-session'
+import {SessionId} from '@deepseek-ai/dsh-session'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import Tools from '@deepseek-ai/dsh-tools'
 import {ToolCallId} from '@deepseek-ai/dsh-llm'
@@ -30,10 +33,10 @@ test('registered HTTP command回机器Scene/CAS结果；原生Scope隔离和未�
  ctx.provide('sessionQuery',{observeSession:async()=>undefined} as never)
  ctx.provide('attachments',{saveImage:async()=>({}),readImage:async()=>({data:new Uint8Array()})} as never)
  ctx.provide('subprocess',{} as never)
- await ctx.plugin(SystemPrompt);await ctx.plugin(Tools);await ctx.plugin(Sessions);await ctx.plugin(Commands);await ctx.plugin(JobsLocal)
+ mountTestSessions(ctx); await ctx.plugin(SystemPrompt);await ctx.plugin(Tools); await ctx.plugin(NativeToolRegistry);await mountTestSessions(ctx);await ctx.plugin(Commands);await ctx.plugin(JobsLocal)
  let toolExecutions=0
  ctx.on('tools/execute',async(_exec,next)=>{toolExecutions++;return next()})
- for(const id of ['owned','other']){const workspace=join(root,id);await mkdir(workspace);const session=ctx.sessions.create(SessionId(id),{meta:{cwd:workspace}});agents.set(id,{id:session.id,session,ctx:createScope(ctx,{session:id}).ctx,send:()=>{},steer:()=>{},inject:()=>{}} as unknown as Agent)}
+ for(const id of ['owned','other']){const workspace=join(root,id);await mkdir(workspace);const session=createTestSession(ctx, SessionId(id),{meta:{cwd:workspace}});agents.set(id,{id:session.id,session,ctx:createScope(ctx,{session:id}).ctx,send:()=>{},steer:()=>{},inject:()=>{}} as unknown as Agent)}
  const fakeFlightWorld={worldId:'flight-world',worldGeneration:4,appliedSceneRevision:2,sceneId:'s'}
  ctx.reflect.provide('sim',{forSession:(id:string)=>({listWorlds:async()=>id==='owned'?[fakeFlightWorld]:[]})} as never)
  applyFlight(ctx)
@@ -67,7 +70,7 @@ test('registered HTTP command回机器Scene/CAS结果；原生Scope隔离和未�
   const flightInput={worldId:'flight-world',entityId:'quad',expectedGeneration:4,expectedSceneRevision:2,operation:'hover',positionM:[0,0,.35],maxDurationS:1}
   const manualFlight=await command('owned','robot_flight',flightInput);expect(manualFlight.body.kind).toBe('success');expect(waits).toHaveLength(1)
   expect(waits[0][0]).toBe(manualFlight.body.ui.jobId);expect(waits[0][2]).toBe(agents.get('owned')!.id)
-  const modelFlight=await ctx.tools.execute({name:'robot_flight',arguments:{input:flightInput},callId:ToolCallId('model-flight-fixture'),agent:agents.get('owned'),signal:new AbortController().signal})
+  const modelFlight=await executeToolCall(ctx, {name:'robot_flight',arguments:{input:flightInput},callId:ToolCallId('model-flight-fixture'),agent:agents.get('owned'),signal:new AbortController().signal})
   expect(modelFlight.isError).toBe(false);expect(waits).toHaveLength(1)
   ctx.jobs.wait=originalWait
   const ok=await command('owned','scene_reconcile_physics',{sceneId:'s',expectedRevision:1})
@@ -93,7 +96,7 @@ test('registered HTTP command回机器Scene/CAS结果；原生Scope隔离和未�
   // 3/4分量、有限数值及非零四元数仍由实际安装执行侧拒绝，拒绝不得落Scene CAS。
   const nativeCameraTool=ctx.tools.get('camera_scene_save',agents.get('owned'));expect(nativeCameraTool).toBeDefined()
   let cameraCall=0
-  const invokeCamera=async(input:unknown)=>ctx.tools.execute({callId:ToolCallId('camera-schema-'+String(++cameraCall)),name:'camera_scene_save',agent:agents.get('owned'),arguments:{input},signal:new AbortController().signal})
+  const invokeCamera=async(input:unknown)=>executeToolCall(ctx, {callId:ToolCallId('camera-schema-'+String(++cameraCall)),name:'camera_scene_save',agent:agents.get('owned'),arguments:{input},signal:new AbortController().signal})
   const valid={sceneId:'s',expectedRevision:(await operations.scene.snapshot('s')).revision,entityId:'camera-registry',name:'registry camera',mode:'install',installation:{referenceFrame:'world',positionM:[1,2,3],normal:[0,0,-1],up:[0,1,0],fovYDeg:65}}
   const installed=await invokeCamera(valid);expect(installed.isError).toBe(false)
   const installedQuaternion=await invokeCamera({...valid,expectedRevision:(await operations.scene.snapshot('s')).revision,entityId:'camera-registry-quaternion',installation:{referenceFrame:'world',positionM:[4,5,6],quaternionXyzw:[0,0,0,2],fovYDeg:50}})

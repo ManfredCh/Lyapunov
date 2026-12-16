@@ -13,6 +13,7 @@
  *
  * 两个替身是**测试夹具**（按真 Provider 契约给出一个活动世界与一份确定性计划），不是被测对象。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { describe, expect, test, beforeEach, afterEach } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import Commands from '@deepseek-ai/dsh-commands'
@@ -112,7 +113,7 @@ afterEach(async () => {
 async function callTool(name: string, args: Record<string, unknown>): Promise<{ isError: boolean; text: string }> {
   mode = name === 'robot_place' ? 'place' : 'pick'
   observes = 0
-  const result = await ctx.tools.execute({ callId: ToolCallId(`lane384-${name}`), name, arguments: args, signal: new AbortController().signal, agent })
+  const result = await executeToolCall(ctx, { callId: ToolCallId(`lane384-${name}`), name, arguments: args, signal: new AbortController().signal, agent })
   return { isError: result.isError === true, text: (result.content ?? []).map((block: any) => block.text ?? '').join('') }
 }
 
@@ -292,7 +293,7 @@ describe('末端反馈后的碰撞检查来源', () => {
     expect(publicFacts(result)).toMatchObject({generation:1,sceneRevision:1,stepIndex:endStep})
     // body-local TCP 没有 site；领域结果也必须能经过原 ToolRegistry 的 lossless JSON 边界。
     ctx.tools.register(defineTool({ name: 'tcp_result_fixture', description: '只核真实工具结果边界的接口夹具，不签原生物理', parameters: {}, output: { schema: { type: 'json' }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] }, execute: async () => result as any }))
-    const rendered = await ctx.tools.execute({ callId: ToolCallId('tcp-result-boundary'), name: 'tcp_result_fixture', arguments: {}, signal: new AbortController().signal, agent })
+    const rendered = await executeToolCall(ctx, { callId: ToolCallId('tcp-result-boundary'), name: 'tcp_result_fixture', arguments: {}, signal: new AbortController().signal, agent })
     expect(rendered.isError).toBe(false)
     expect(rendered.value).toEqual(JSON.parse(JSON.stringify(result)))
     expect(result.taskAchieved).toBe(true)
@@ -307,10 +308,10 @@ describe('末端反馈后的碰撞检查来源', () => {
       const handle=await runtime.createCampaign(agent,{campaignId:'tcp-budget',createdAt:new Date().toISOString(),tasks:[{...task,status:'pending',workerRunIds:[]}],budget:{maxToolCalls:20,maxSimSteps:endStep-1,maxWallSeconds:60},used:{toolCalls:0,simSteps:0,startedAt:new Date().toISOString()},status:'running'})
       await runtime.openRun(agent,handle,handle.campaign.tasks[0]!,'coordinator')
       applyArtifactCollector(ctx,runtime)
-      const replay=await ctx.tools.execute({callId:ToolCallId('tcp-budget-first'),name:'tcp_result_fixture',arguments:{},signal:new AbortController().signal,agent})
+      const replay=await executeToolCall(ctx, {callId:ToolCallId('tcp-budget-first'),name:'tcp_result_fixture',arguments:{},signal:new AbortController().signal,agent})
       expect(replay.isError).toBe(false)
       expect(handle.campaign.used.simSteps).toBe(endStep)
-      const next=await ctx.tools.execute({callId:ToolCallId('tcp-budget-next'),name:'tcp_result_fixture',arguments:{},signal:new AbortController().signal,agent})
+      const next=await executeToolCall(ctx, {callId:ToolCallId('tcp-budget-next'),name:'tcp_result_fixture',arguments:{},signal:new AbortController().signal,agent})
       expect(next.isError).toBe(true)
       expect(next.content.map(block=>block.type==='text'?block.text:'').join('')).toContain('CAMPAIGN_BUDGET_EXCEEDED')
     }finally{await rm(campaignDirectory,{recursive:true,force:true})}

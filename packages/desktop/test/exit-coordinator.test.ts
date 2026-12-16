@@ -282,7 +282,7 @@ test("真实文件草稿沿原FileDocument版本写入，相机物理拒绝不�
     entries.register("camera",{summary:()=>({dirtyDrafts:1,runningActions:0}),flush:async()=>{throw Error("P500 MuJoCo sim_sync rejected")}})
     entries.register("documents",documentExitParticipant())
     await expect(entries.flush()).rejects.toThrow("P500 MuJoCo sim_sync rejected")
-    expect(writes).toEqual([{sessionId:"exit-isolation",action:"write",input:{path:"draft.txt",content:"真实CAS文件稿"}}])
+    expect(writes).toEqual([{sessionId:"exit-isolation",action:"write",input:{path:"/work/draft.txt",content:"真实CAS文件稿"}}])
     expect(doc.snapshot().base?.version).toBe("v2");expect(doc.snapshot().base?.content).toBe(doc.snapshot().draft)
     expect(documentExitParticipant().summary().dirtyDrafts).toBe(0)
   }finally{globalThis.fetch=fetchBefore}

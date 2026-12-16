@@ -83,7 +83,7 @@ test('crowd-control 技能随包登记，行人/人群/绕圈请求注入该技�
 })
 
 test('运行中只禁用同范围「开始」：另一组开始/本组停止照常可用，返回后显示回执并解除',async()=>{
- const {JSDOM}=createRequire(new URL('../../../.upstream/deepseek-harness-0.2.0-rc.2/package.json',import.meta.url))('jsdom') as {JSDOM:new(h:string,o?:{url?:string})=>{window:Window&typeof globalThis}}
+ const {JSDOM}=createRequire(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json',import.meta.url))('jsdom') as {JSDOM:new(h:string,o?:{url?:string})=>{window:Window&typeof globalThis}}
  const dom=new JSDOM('<div id="root"></div>',{url:'http://fixture.invalid'})
  const saved=new Map<string,PropertyDescriptor|undefined>()
  for(const key of['window','document','HTMLElement','Node','navigator','localStorage','IS_REACT_ACT_ENVIRONMENT']){saved.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{configurable:true,value:key==='IS_REACT_ACT_ENVIRONMENT'?true:(dom.window as unknown as Record<string,unknown>)[key]})}

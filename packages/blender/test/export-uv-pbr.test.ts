@@ -14,6 +14,7 @@
  *   · 负对照：同一场景只去掉 UV 层 → 回读必须看到 TEXCOORD_0 **缺失**（判定不是恒真），
  *     并且资源回执里必须出现"有贴图但没 UV"的损失说明（world.py 的最小修复）。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { after, before, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -141,7 +142,7 @@ async function boot(config: { executable: string; workspace: string }) {
 }
 
 async function exportScene(ctx: Context, output: string, script: string): Promise<Record<string, unknown>> {
-  const result: ToolExecutionResult = await ctx.tools.execute({
+  const result: ToolExecutionResult = await executeToolCall(ctx, {
     callId: ToolCallId(`env24-test:${output}`), name: 'blender_run',
     arguments: { output_directory: output, python_script: script, operation: 'export' },
     signal: new AbortController().signal,

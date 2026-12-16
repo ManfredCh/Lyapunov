@@ -10,6 +10,7 @@
  *   3. 具名拒绝 → 同一 campaign 卡片 `lastError` 如实记录错误码，状态不回退猜中间态；
  *   4. 面板渲染 task 状态矩阵 + `used/max` 预算条（token 类名，不硬编码颜色）。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -22,7 +23,7 @@ import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { MockAdapter } from '../../../.upstream/deepseek-harness-0.2.0-rc.2/packages/core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter } from '../../../.upstream/deepseek-harness-0.3.0-rc.2/packages/core/agent-loop/tests/mock-adapter.ts'
 import * as agentGraphPlugin from '@lyapunov/agent-graph/plugin'
 import {
   applyCampaignProjection,
@@ -59,7 +60,7 @@ async function boot() {
     const agent = await createAgent('session-a', workDir)
     let seq = 0
     const call = (name: string, input: unknown, owner: Agent = agent) =>
-      ctx.tools.execute({ name, arguments: { input }, callId: ToolCallId(`campaign-shell-${++seq}`), signal: AbortSignal.timeout(10_000), agent: owner })
+      executeToolCall(ctx, { name, arguments: { input }, callId: ToolCallId(`campaign-shell-${++seq}`), signal: AbortSignal.timeout(10_000), agent: owner })
     /** tools/result 观察是异步补读数：等到卡片满足谓词或如实超时。 */
     const waitCard = async (predicate: (card: CampaignCard) => boolean, campaignId: string): Promise<CampaignCard> => {
       const deadline = Date.now() + 5_000

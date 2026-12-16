@@ -114,8 +114,13 @@ export type RuntimePluginInsert = {id:string;name:string;config?:Record<string,u
 export type RuntimeDomains = {worldsRoot:string;assetsRoot:string;robotsRoot:string;cacheRoot:string;catalogRoot:string}
 export type RuntimePatchInput = {dir?:string;mode:"developer"|"formal"|"local"|"guest";surface:string;sceneRoot:string;domains?:RuntimeDomains;benchmarkOutputRoot?:string;engine?:RuntimeSimEngine;isaac?:IsaacRuntimeOptions;sdkEnvironment?:NodeJS.ProcessEnv;grasp?:"none"|"analytic"|"graspgenx"|"anygrasp";accountApiUrl?:string;accountId?:string;administrator?:VerifiedAdministrator['admin'];modelBilling?:'own-key'}
 
+/** DSH 0.3.0-rc.2 起 macOS/Windows 由原生 dsh-web-app/cua.patch.yml 内置提供 Computer Use（ui-cua + cua-macos/cua-windows）；不重复挂载实验驱动。 */
+export function usesNativeBuiltInComputerUse(platform: NodeJS.Platform = process.platform): boolean {
+  return platform === "darwin" || platform === "win32"
+}
+
 /** 产品 Profile 实际插入的插件表。默认引擎不含官方套件适配器，也不启动其 worker。 */
-export function runtimePluginInsert(input:RuntimePatchInput):RuntimePluginInsert[]{
+export function runtimePluginInsert(input:RuntimePatchInput,platform:NodeJS.Platform=process.platform):RuntimePluginInsert[]{
   const plugins:RuntimePluginInsert[]=[]
   // 引擎选择、解释器路径与 Isaac 设备配置读取同一份父环境；不把整个环境写进 Profile。
   const sdkEnvironment=input.sdkEnvironment??process.env
@@ -295,14 +300,15 @@ export function runtimePluginInsert(input:RuntimePatchInput):RuntimePluginInsert
     {id:"lyapunov-workspace",name:"@lyapunov/workspace",config:{dataDirectory:outsideRoot("review-comments")}},
     {id:"lyapunov-pty",name:"@deepseek-ai/dsh-terminal"},
     {id:"lyapunov-terminal",name:"@deepseek-ai/dsh-terminal-bash",config:{shellDialect:process.platform==="win32"?"pwsh":"bash"}},
-    {id:"lyapunov-tool-terminal",name:join(UPSTREAM,"packages/terminal/tool-terminal/lib/index.js")},
+    {id:"lyapunov-tool-terminal",name:join(UPSTREAM,"packages/experimental/tool-terminal/lib/index.js")},
     {id:"lyapunov-directory-browse",name:"@deepseek-ai/dsh-host-directory-picker-browse",config:{homeDirectory:publicChooserHome(input.sdkEnvironment??process.env)}},
     {id:"lyapunov-directory-browse-ui",name:"@deepseek-ai/dsh-client-ui-directory-picker-browse"},
   )
-  // 原生 computer-use 会访问宿主桌面，只有显式 LYAPUNOV_COMPUTER_USE=1 才挂载；普通启动不取得桌面能力。
+  // 原生 computer-use：macOS/Windows 使用 DSH 0.3.0-rc.2 内置的 ui-cua（cua-macos/cua-windows + app-cast + cua-animations）；
+  // 仅在无内置原生 CUA 的 Linux 上，显式 LYAPUNOV_COMPUTER_USE=1 时挂载实验驱动。
   const desktopEnv=input.sdkEnvironment??process.env
-  const desktopAvailable=hostDesktopAvailable(desktopEnv)
-  if(input.surface==="web"&&desktopEnv.LYAPUNOV_COMPUTER_USE==="1"&&desktopAvailable)plugins.push(
+  const desktopAvailable=hostDesktopAvailable(desktopEnv,platform)
+  if(input.surface==="web"&&!usesNativeBuiltInComputerUse(platform)&&desktopEnv.LYAPUNOV_COMPUTER_USE==="1"&&desktopAvailable)plugins.push(
     {id:"lyapunov-computer-use",name:join(UPSTREAM,"packages/computer-use/computer-use/lib/index.js")},
     {id:"lyapunov-computer-use-cua-native",name:join(UPSTREAM,"packages/experimental/computer-use-cua-driver-native/lib/index.js")},
   )
@@ -315,7 +321,7 @@ export function runtimePluginInsert(input:RuntimePatchInput):RuntimePluginInsert
   if(input.mode==="developer"){
     if(input.surface!=="web")plugins.push({id:"lyapunov-cordis-host-runner",name:"@deepseek-ai/dsh-cordis-host-runner"})
     plugins.push({id:"lyapunov-tool-cordis",name:"@deepseek-ai/dsh-tool-cordis"})
-    plugins.push({id:"lyapunov-cordis-skills",name:"@deepseek-ai/dsh-skill-filesystem",config:{providerName:"lyapunov-cordis",includeDefaultRoots:false,customSkillDirs:[join(UPSTREAM,"packages/preset/agent-presets/presets/cordis/skills")]}})
+    plugins.push({id:"lyapunov-cordis-skills",name:"@deepseek-ai/dsh-skill-filesystem",config:{providerName:"lyapunov-cordis",includeDefaultRoots:false,customSkillDirs:[join(UPSTREAM,"packages/preset/agent-preset/skills")]}})
   }
   return plugins
 }
@@ -348,6 +354,14 @@ export type {
   ProductLinkSwitchScope,
 } from "./profile.ts"
 
+/** macOS/Windows 内置原生 Computer Use 开关覆盖（仅显式 LYAPUNOV_COMPUTER_USE=1/0 时覆写，未设时保留用户设置页开关）。 */
+function nativeComputerUsePatch(input: RuntimePatchInput, platform: NodeJS.Platform = process.platform): string {
+  if (input.surface !== "web" || !usesNativeBuiltInComputerUse(platform)) return ""
+  const cuaEnv = (input.sdkEnvironment ?? process.env).LYAPUNOV_COMPUTER_USE
+  if (cuaEnv !== "1" && cuaEnv !== "0") return ""
+  return `- id: ui-cua\n  config:\n    enabled: ${cuaEnv === "1" ? "true" : "false"}\n`
+}
+
 /** 每个 realm 只装配所选模拟与候选 Provider；其余依赖不启动。 */
 export async function runtimePatch(input:RuntimePatchInput&{dir:string}){
   if(input.mode==="formal"&&(!input.accountApiUrl||!input.accountId))throw new Error("正式Profile缺少已验证账户的身份或API地址")
@@ -371,7 +385,7 @@ export async function runtimePatch(input:RuntimePatchInput&{dir:string}){
     if(!input.accountApiUrl)throw new Error("正式Profile缺少已验证账户的API地址")
     for(const row of formalModelRows({apiUrl:input.accountApiUrl}))patch+="- "+JSON.stringify(row)+"\n"
   }
-  if(input.surface==="web")patch+="- id: directory-picker\n  disabled: true\n- id: workspace-controller\n  config:\n    autoInitializeDefault: false\n"
+  if(input.surface==="web")patch+="- id: directory-picker\n  disabled: true\n- id: workspace-controller\n  config:\n    autoInitializeDefault: false\n"+nativeComputerUsePatch(input)
   // 正式/离线产品/guest 共用一处短角色与界面事实；权限、cwd、WebRuntime 与 HMR 仍由原生 owner 提供。
   if(input.mode!=="developer"){
     patch+="- id: system-prompt\n  config:\n    includeHarnessIdentity: false\n    includeRuntimeContext: true\n    personaPrefix: ''\n    personaSuffix: Your working directory is {{cwd}}.\n"

@@ -1,0 +1,103 @@
+- insert:
+    - id: lyapunov-scene
+      name: '@lyapunov/dsh-plugin/scene'
+    - id: lyapunov-simulation
+      name: '@lyapunov/dsh-plugin/simulation'
+    - id: lyapunov-robot-tools
+      name: '@lyapunov/dsh-plugin/robot-tools'
+    - id: lyapunov-recording
+      name: '@lyapunov/dsh-plugin/recording'
+    - id: lyapunov-workbench
+      name: '@lyapunov/dsh-plugin'
+    - id: lyapunov-policy-registry
+      name: '@lyapunov/dsh-plugin/policy'
+    - id: lyapunov-agent-graph
+      name: '@lyapunov/dsh-plugin/agent-graph'
+    - id: lyapunov-sim-task-check
+      name: '@lyapunov/dsh-plugin/task-check'
+    - id: lyapunov-campaign-projection
+      name: '@lyapunov/dsh-plugin/campaign-projection'
+    - id: lyapunov-domain-skills
+      name: '@lyapunov/dsh-plugin/skills'
+    - id: lyapunov-motion-mink
+      name: '@lyapunov/dsh-plugin/motion-mink'
+      config:
+        python: !!js process.env.LYAPUNOV_MUJOCO_PYTHON || dshHomePath('lyapunov', 'mujoco', 'bin', 'python')
+    - id: lyapunov-motion-ompl
+      name: '@lyapunov/dsh-plugin/motion-ompl'
+      config:
+        python: !!js process.env.LYAPUNOV_MUJOCO_PYTHON || dshHomePath('lyapunov', 'mujoco', 'bin', 'python')
+    - id: lyapunov-asset-bake
+      name: '@lyapunov/dsh-plugin/asset-bake'
+      config:
+        python: !!js process.env.LYAPUNOV_ALGORITHM_PYTHON || process.env.LYAPUNOV_MUJOCO_PYTHON || dshHomePath('lyapunov', 'mujoco', 'bin', 'python')
+    - id: lyapunov-human-crowd
+      name: '@lyapunov/dsh-plugin/human-crowd'
+    - id: lyapunov-teleop-capture
+      name: '@lyapunov/dsh-plugin/teleop-capture'
+      config:
+        python: !!js process.env.LYAPUNOV_CAPTURE_PYTHON || process.env.LYAPUNOV_MUJOCO_PYTHON || dshHomePath('lyapunov', 'mujoco', 'bin', 'python')
+    - id: lyapunov-blender
+      name: '@lyapunov/dsh-plugin/blender'
+      config:
+        executable: !!js process.env.BLENDER_EXECUTABLE || 'blender'
+    - id: lyapunov-depth-estimation
+      name: '@lyapunov/dsh-plugin/depth-estimation'
+      disabled: !!js '!process.env.LYAPUNOV_DEPTH_ESTIMATION_PYTHON && !process.env.LYAPUNOV_DEPTH_ESTIMATION_MODEL_DIR'
+      config:
+        pythonPath: !!js process.env.LYAPUNOV_DEPTH_ESTIMATION_PYTHON
+        modelDirectory: !!js process.env.LYAPUNOV_DEPTH_ESTIMATION_MODEL_DIR
+        dataDirectory: !!js dshHomePath('lyapunov', 'cache', 'depth-estimation')
+    - id: lyapunov-segment-sam3
+      name: '@lyapunov/dsh-plugin/segment-sam3'
+      config:
+        pythonPath: !!js process.env.LYAPUNOV_SAM3_PYTHON || dshHomePath('lyapunov', 'sam3', 'bin', 'python')
+        checkpointPath: !!js process.env.LYAPUNOV_SAM3_CHECKPOINT
+        dataDirectory: !!js dshHomePath('lyapunov', 'cache', 'sam3')
+    - id: lyapunov-grasp-analytic
+      name: '@lyapunov/dsh-plugin/grasp-analytic'
+      disabled: !!js "process.env.LYAPUNOV_GRASP_PROVIDER !== 'analytic'"
+    - id: lyapunov-grasp-anygrasp
+      name: '@lyapunov/dsh-plugin/grasp-anygrasp'
+      disabled: !!js "process.env.LYAPUNOV_GRASP_PROVIDER !== 'anygrasp'"
+    - id: lyapunov-grasp-graspgenx
+      name: '@lyapunov/dsh-plugin/grasp-graspgenx'
+      disabled: !!js "process.env.LYAPUNOV_GRASP_PROVIDER !== 'graspgenx'"
+    - id: lyapunov-generate-image
+      name: '@lyapunov/dsh-plugin/generate-image'
+      disabled: !!js '!process.env.DASHSCOPE_API_KEY && !process.env.LYAPUNOV_IMAGE_API_URL'
+      config:
+        apiKey: !!js process.env.DASHSCOPE_API_KEY
+        baseURL: !!js process.env.LYAPUNOV_IMAGE_API_URL
+        outputDir: !!js dshHomePath('lyapunov', 'cache', 'generate-image')
+    - id: lyapunov-generate-hunyuan
+      name: '@lyapunov/dsh-plugin/generate-hunyuan'
+      disabled: !!js '!process.env.HUNYUAN_API_KEY && !process.env.LYAPUNOV_HUNYUAN_API_URL'
+      config:
+        apiKey: !!js process.env.HUNYUAN_API_KEY
+        baseURL: !!js process.env.LYAPUNOV_HUNYUAN_API_URL
+        outputDir: !!js dshHomePath('lyapunov', 'cache', 'generate-hunyuan')
+    - id: lyapunov-generate-marble
+      name: '@lyapunov/dsh-plugin/generate-marble'
+      disabled: !!js '!process.env.WORLDLABS_API_KEY && !process.env.WORLDLABS_API_BASE_URL'
+      config:
+        apiKey: !!js process.env.WORLDLABS_API_KEY
+        baseURL: !!js process.env.WORLDLABS_API_BASE_URL
+        outputDir: !!js dshHomePath('lyapunov', 'cache', 'generate-marble')
+    - id: lyapunov-generate-tripo
+      name: '@lyapunov/dsh-plugin/generate-tripo'
+      disabled: !!js '!process.env.TRIPO_API_KEY && !process.env.TRIPO_API_BASE_URL'
+      config:
+        apiKey: !!js process.env.TRIPO_API_KEY
+        baseURL: !!js process.env.TRIPO_API_BASE_URL
+        outputDir: !!js dshHomePath('lyapunov', 'cache', 'generate-tripo')
+    - id: lyapunov-share
+      name: '@lyapunov/dsh-plugin/share'
+      disabled: !!js '!process.env.LYAPUNOV_SHARE_ENDPOINT'
+      config:
+        endpoint: !!js process.env.LYAPUNOV_SHARE_ENDPOINT
+        previewDirectory: !!js dshHomePath('lyapunov', 'cache', 'share-previews')
+    - id: lyapunov-terminal-registry
+      name: '@deepseek-ai/dsh-terminal'
+    - id: lyapunov-workspace
+      name: '@lyapunov/dsh-plugin/workspace'

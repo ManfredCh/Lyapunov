@@ -39,9 +39,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
  const value = Object.fromEntries(Object.entries(config).map(([key, field]) => [key, field.get()]))
  validate(Schema.resolve(value, WorkspacePreferencesSchema, {})[0] as WorkspacePreferences)
  const owner = ctx.fiber
- ctx.on('internal/config', function (this: Fiber, _raw, next) {
+ ctx.on('internal/config', (fiber, next) => {
   const raw: unknown = next()
-  if (this === owner) validate(Schema.resolve(raw, WorkspacePreferencesSchema, {})[0] as WorkspacePreferences)
+  if (fiber === owner) validate(Schema.resolve(raw, WorkspacePreferencesSchema, {})[0] as WorkspacePreferences)
   return raw
  })
  ctx.effect(() => ctx.settings.configure({ auto: false }, owner))

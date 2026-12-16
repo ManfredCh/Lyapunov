@@ -17,7 +17,7 @@
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Context } from '@deepseek-ai/cordis'
-import { compatibleToolInput } from '../../lyapunov-contracts/src/tool-input.ts'
+import { compatibleToolInput, executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { defineTool, validateArgs, ToolArgsError, type ToolExecution, type ParameterSchemaSpec } from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-commands'
 import { simWorldsFor, type RobotDescription, type SimWorlds } from '../../sim-contract/src/index.ts'
@@ -133,7 +133,7 @@ export function apply(ctx: Context, config: Config = {}) {
       try {
         const parsed = JSON.parse(invocation.rawInput)
         if (typeof ctx.tools?.execute === 'function') {
-          const result = await ctx.tools.execute({
+          const result = await executeToolCall(ctx, {
             name: 'sim_task_check',
             arguments: { input: parsed },
             callId: `sim-task-check-cmd-${Date.now()}` as never,

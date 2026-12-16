@@ -16,6 +16,7 @@
  * 运行：LYAPUNOV_MUJOCO_PYTHON=<sdk python> bun test packages/robot-tools/test/output-path-mujoco.test.ts
  * 没有可用的 MuJoCo SDK 解释器时整组跳过（判据与产品一致：LYAPUNOV_MUJOCO_PYTHON，否则包内默认落点）。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
@@ -205,7 +206,7 @@ async function createHarness(pythonPath: string, sessionCwd: string): Promise<Ha
   return {
     ctx, agent, bareAgent,
     async call(name, input, caller = agent) {
-      const executed = await ctx.tools.execute({ callId: ToolCallId(`robot-tools-mujoco:${name}`), name, arguments: { input }, agent: caller, signal: new AbortController().signal })
+      const executed = await executeToolCall(ctx, { callId: ToolCallId(`robot-tools-mujoco:${name}`), name, arguments: { input }, agent: caller, signal: new AbortController().signal })
       return { isError: executed.isError === true, value: executed.value, text: (executed.content ?? []).map((block: any) => block.text ?? '').join('\n') }
     },
     async command(line, caller = agent) {

@@ -23,6 +23,7 @@
  * 用法：`node script/gates/run-g19.mts`
  */
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
+import { executeToolCall } from "../../packages/lyapunov-contracts/src/tool-input.ts"
 import { existsSync } from "node:fs"
 import { spawn } from "node:child_process"
 import { tmpdir } from "node:os"
@@ -120,7 +121,7 @@ export async function gateG19(): Promise<GateResult> {
       name: "g19-blender", inject: plugin.inject ?? ["tools", "subprocess", "jobs"],
       apply: (scoped: Context) => plugin.apply!(scoped, { executable: BLENDER, workspace: PRODUCT_ROOT }),
     } as never, undefined as never)
-    const tools = ctx.get("tools") as { schemas(): Array<{ name: string }>; execute(input: unknown): Promise<unknown> }
+    const tools = ctx.get("tools") as unknown as { getAll(): Array<{ name: string }>; execute(input: unknown): Promise<unknown> }
     const agent = { id: "g19-agent" as SessionId, steer() {}, inject() {}, session: { header: { cwd: PRODUCT_ROOT } } } as unknown as Agent
 
     // 参照取自**真实测量**：比例尺 500px=5m；窗台 107px=1m；门高 209px=2.1m。
@@ -130,7 +131,7 @@ export async function gateG19(): Promise<GateResult> {
       { name: "门高", pixels: 209, metres: 2.1 },
     ])
     const world = join(root, "world")
-    const call = await tools.execute({
+    const call = await executeToolCall(ctx, {
       signal: new AbortController().signal, callId: ToolCallId("g19-1"), name: "blender_run", agent,
       arguments: {
         output_directory: world, architecture: true, render: true, scale_anchors: anchors,
@@ -277,7 +278,7 @@ export async function gateG19(): Promise<GateResult> {
     }
 
     // ── 7) 新增能力挂在同一个工具上，没有平行工具 ──────────────────────────
-    const names = tools.schemas().map(schema => schema.name)
+    const names = tools.getAll().map(schema => schema.name)
     checks.push({
       name: "tool_surface_still_single_and_registered",
       ok: names.includes("blender_run"),

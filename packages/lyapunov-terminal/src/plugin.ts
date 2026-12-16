@@ -11,6 +11,7 @@ import type {} from '@deepseek-ai/dsh-agent-loop'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
 import type { ApprovalOutcome, ApprovalRequestEvent } from '@deepseek-ai/dsh-user-approval/types'
 import type { AskUserQuestionAnswer, AskUserQuestionRequestEvent } from '@deepseek-ai/dsh-user-questions/types'
+import type {} from '@deepseek-ai/dsh-api-settings-controller'
 import type {} from '@deepseek-ai/dsh-session-title'
 import { eventText, highestReasoningEffort, terminalText } from './format.ts'
 import { firstFrame } from './workspace-actions.ts'
@@ -374,11 +375,11 @@ export function apply(ctx: Context, config: Config = {}): void {
       await select(forked.sessionId, inputSignal); await history(inputSignal); return
     }
     if (text === ':commands') { line(ctx.commands.list(await agentFor(selected, inputSignal)).map(command => `/${command.name} ${command.description}`).join('\n')); return }
-    if (text === ':models') { line(JSON.stringify(await ctx.sessionController.modelCatalog(), null, 2)); return }
+    if (text === ':models') { line(JSON.stringify(await ctx.modelController.catalog(), null, 2)); return }
     if (text.startsWith(':model ')) {
       const [, provider, model, reasoningEffort] = text.split(/\s+/)
       if (!provider || !model) throw new Error('用法：:model <provider> <model> [effort]')
-      const effort = reasoningEffort ?? highestReasoningEffort(await ctx.sessionController.modelCatalog(), provider, model)
+      const effort = reasoningEffort ?? highestReasoningEffort(await ctx.modelController.catalog(), provider, model)
       line(JSON.stringify(await ctx.sessionController.selectModel({ sessionId: (await agentFor(selected, inputSignal)).id, provider, model, reasoningEffort: effort }))); return
     }
     if (text === ':status') {

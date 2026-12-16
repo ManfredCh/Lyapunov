@@ -1,3 +1,5 @@
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /**
  * ENV-29 第二层接线测试：`scene_replace_resource` 在**真实 ToolRegistry / CommandRegistry**上的行为。
  *
@@ -8,12 +10,13 @@
  *
  * 本文件只覆盖 Tool 与 Command 两层的行为，不重复 operations 层的拒绝矩阵（那在 replace-resource.test.ts）。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { Context } from "@deepseek-ai/cordis"
 import type { Agent } from "@deepseek-ai/dsh-agent"
 import Commands from "@deepseek-ai/dsh-commands"
 import { ToolCallId } from "@deepseek-ai/dsh-llm"
-import Sessions, { SessionId } from "@deepseek-ai/dsh-session"
+import { SessionId } from "@deepseek-ai/dsh-session"
 import SystemPrompt from "@deepseek-ai/dsh-system-prompt"
 import Tools, { type ToolExecutionResult } from "@deepseek-ai/dsh-tools"
 import { createHash } from "node:crypto"
@@ -38,13 +41,13 @@ beforeEach(async () => {
   await mkdir(fixtures, { recursive: true })
   calls = 0
   ctx = new Context()
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(Tools)
-  await ctx.plugin(Sessions)
+  mountTestSessions(ctx); await ctx.plugin(SystemPrompt)
+  await ctx.plugin(Tools); await ctx.plugin(NativeToolRegistry)
+  await mountTestSessions(ctx)
   await ctx.plugin(Commands)
   await ctx.plugin(scenePlugin, { dataRoot, productRoot: join(base, "no-bundled-product") })
   // 真实会话：命令运行时把 command/run、command/done 记在 agent.session 上。
-  const session = ctx.sessions.create(SessionId(sessionKey))
+  const session = createTestSession(ctx, SessionId(sessionKey))
   agent = { id: session.id, session } as Agent
 })
 
@@ -52,7 +55,7 @@ afterEach(async () => { await rm(base, { recursive: true, force: true }) })
 
 /** 真实 ToolRegistry 调用：参数按 schema 的 input 包装（与模型调用同一形状）。 */
 async function callTool(name: string, input: unknown): Promise<ToolExecutionResult> {
-  return await ctx.tools.execute({ callId: ToolCallId(`${name}-${++calls}`), name, arguments: { input }, signal, agent })
+  return await executeToolCall(ctx, { callId: ToolCallId(`${name}-${++calls}`), name, arguments: { input }, signal, agent })
 }
 
 function valueOf(result: ToolExecutionResult): any {

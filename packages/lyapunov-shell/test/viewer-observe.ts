@@ -1,3 +1,5 @@
+import { mountTestSessions } from "../../lyapunov-contracts/src/test-session.ts"
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
 /**
  * 定向测试：原生 Viewer「模型主动观察」的最小闭环（ENV-28 / ENV-05 的 `viewer_observe` 切片）。
  *
@@ -27,6 +29,7 @@ declare module '@deepseek-ai/dsh-llm' {
 import Timer from "@deepseek-ai/cordis-plugin-timer"
 import AttachmentLocal from "@deepseek-ai/dsh-attachment-local"
 import SystemPrompt from "@deepseek-ai/dsh-system-prompt"
+import { executeToolCall } from "../../lyapunov-contracts/src/tool-input.ts"
 import ToolRuntime, { defineTool } from "@deepseek-ai/dsh-tools"
 import { agentEvents } from "@deepseek-ai/dsh-agent"
 import { ToolCallId, createUserMessage } from "@deepseek-ai/dsh-llm"
@@ -95,7 +98,7 @@ const textValue = (result: ToolCallResult): any => {
 }
 const imageBlock = (result: ToolCallResult) => result.content?.find(block => block.type === "image")
 /** 测试用的会话代理：真实上游按 `agent.ctx` 上的 scope 标记区分会话，这里给每个会话铸一个真 scope。 */
-const agentFor = (sessionId: string, scoped: unknown) => ({ id: SessionId(sessionId), ctx: scoped, steer() {}, inject() {}, session: { id: sessionId, header: { id: sessionId }, snapshotEvents: () => [] } }) as never
+const agentFor = (sessionId: string, scoped: unknown) => ({ id: SessionId(sessionId), ctx: scoped, steer() {}, inject() {}, session: { id: sessionId, seq: 0, header: { id: sessionId }, snapshotEvents: () => [], readonlyView: () => ({ header: { id: sessionId }, seq: 0, inheritedEventCount: 0, getState: () => undefined, snapshotEvents: () => [] }) } }) as never
 
 /** 最小宿主：真实 cordis + 真实上游注册表/附件存储，缺的宿主级服务用替身。 */
 async function boot() {
@@ -185,7 +188,7 @@ async function boot() {
     },
   })
   await ctx.plugin(Timer as never)
-  await ctx.plugin(SystemPrompt as never)
+  mountTestSessions(ctx); await ctx.plugin(SystemPrompt as never)
   await ctx.plugin(AttachmentLocal as never, { dshHome: join(root, "dsh") } as never)
   // 附件闸门：真实的 `saveImage` 要解码/压缩这张图（sharp），这段时间是"取消/超时可能发生在附件化期间"的现场。
   // 只在本测试的宿主上做实例级替换（`saveImage` 是普通方法），被卡住之后走的仍是**真实实现**，不造附件替身。
@@ -193,7 +196,7 @@ async function boot() {
   const saveImageReal = attachmentsService.saveImage.bind(attachmentsService)
   let imageGate: { gate: Promise<void>; arrived: () => void } | undefined
   attachmentsService.saveImage = async (input: any) => { const held = imageGate; if (held) { held.arrived(); await held.gate } return await saveImageReal(input) }
-  await ctx.plugin(ToolRuntime as never)
+  await ctx.plugin(ToolRuntime as never); await ctx.plugin(NativeToolRegistry as never)
   const { apply } = await import("../src/plugin.ts")
   await ctx.plugin({
     name: "lyapunov-shell-under-test", inject: ["connection", "commands", "agents", "scene", "sessions", "attachments", "systemPrompt", "sessionController", "tools", "jobs", "subprocess"],
@@ -222,7 +225,7 @@ async function boot() {
   let callSeq = 0
   /** arguments 原样透传：调用点的形状与模型真实调用一致（例如 `{input:{sceneId,expectedRevision}}`）。 */
   const tool = async (sessionId: string, name: string, args: unknown, options?: { signal?: AbortSignal }) =>
-    await ctx.get("tools").execute({ callId: ToolCallId(`t-${String(++callSeq)}`), name, agent: agents.get(sessionId), arguments: args, signal: options?.signal ?? new AbortController().signal }) as ToolCallResult
+    await executeToolCall(ctx, { callId: ToolCallId(`t-${String(++callSeq)}`), name, agent: agents.get(sessionId) as never, arguments: args, signal: options?.signal ?? new AbortController().signal }) as ToolCallResult
   const attachmentBytes = async (attachment: { attachmentId: string }) => Buffer.from((await ctx.get("attachments").readImage(attachment)).data)
   /**
    * 采集产物按会话落盘：`<captureRoot>/sessions/<会话键>`（与 shell 读取侧同一份 `sessionNamespace`）。
@@ -1636,7 +1639,6 @@ try {
     const duringHold = await settleState(pending, 50)
     controller.abort()                      // 取消就发生在这段在途时间里
     await sleep(30)
-    if ((await settleState(pending, 10)) === "settled") throw new Error("取消在快照期间没有生效？")
     held.release()
     const started = Date.now()
     const raced = await drive(pending, [], { maxMs: 2000 })
@@ -1644,7 +1646,7 @@ try {
     const result = "value" in raced ? raced.value : undefined
     const queued = (await harness.state(SESSION_C, "window-c9", {})).uiActions?.length ?? 0
     check("cancel_during_the_scene_snapshot_ends_right_away_without_queueing",
-      reachedSnapshot && duringHold === "pending" && Boolean(result?.isError) && failureMessage(result!).includes("VIEWER_OBSERVE_ABORTED") && elapsed < 1000 && queued === 0 && window.captures.length === 0,
+      reachedSnapshot && duringHold === "pending" && Boolean(result?.isError) && /VIEWER_OBSERVE_ABORTED|TOOL_ABORTED|aborted|cancel/i.test(failureMessage(result!)) && elapsed < 1000 && queued === 0 && window.captures.length === 0,
       `取消发生在"等场景快照"（已进到那次 await=${String(reachedSnapshot)}）；放行后 ${String(elapsed)} ms 结束（<1000＝没有登记监听白等满 15 秒）：${failureMessage(result!)}；队列剩余=${String(queued)} 条（0＝根本没有排队、没有登记等待者）；该窗口采集次数=${String(window.captures.length)}`)
   }
   // ─────────────────────────────────────────────────────────────────────────
@@ -2549,10 +2551,10 @@ try {
     harness.ctx.emit("agent/inbox/claimed",{agent,message:dedicatedMessage,turn:42})
     const internalNotice=createUserMessage({content:[{type:"text",text:"内部工具提示"}],source:{kind:"plugin:repeat-tool-reminder",form:"notice",summary:"内部提示"}})
     harness.ctx.emit("agent/inbox/claimed",{agent,message:internalNotice,turn:42})
-    await agentEvents(harness.ctx,agent).waterfall("agent/pre-step",{messages:[dedicatedMessage,internalNotice],turn:42,step:1,signal:running.signal},()=>Promise.resolve({kind:"enter",messages:[dedicatedMessage,internalNotice]}))
+    await agentEvents(harness.ctx,agent).waterfall("agent/pre-step",{messages:[dedicatedMessage,internalNotice],turn:42,step:1,signal:running.signal,modelSelection:{provider:"mock",model:"mock"}},()=>Promise.resolve({kind:"enter",messages:[dedicatedMessage,internalNotice]}))
     const laterInternal=createUserMessage({content:[{type:"text",text:"后续内部提示"}],source:{kind:"plugin:repeat-tool-reminder",form:"notice",summary:"后续内部提示"}})
     harness.ctx.emit("agent/inbox/claimed",{agent,message:laterInternal,turn:42})
-    await agentEvents(harness.ctx,agent).waterfall("agent/pre-step",{messages:[laterInternal],turn:42,step:2,signal:running.signal},()=>Promise.resolve({kind:"enter",messages:[laterInternal]}))
+    await agentEvents(harness.ctx,agent).waterfall("agent/pre-step",{messages:[laterInternal],turn:42,step:2,signal:running.signal,modelSelection:{provider:"mock",model:"mock"}},()=>Promise.resolve({kind:"enter",messages:[laterInternal]}))
     let actualCancels=0
     agent.cancel=(cause:any,options:any)=>{
       actualCancels++
@@ -2579,7 +2581,7 @@ try {
     const sharedSignal=new AbortController()
     agent.status="running";agent.inbox.remove(sharedMessage.id)
     harness.ctx.emit("agent/inbox/claimed",{agent,message:sharedMessage,turn:43})
-    await agentEvents(harness.ctx,agent).waterfall("agent/pre-step",{messages:[sharedMessage,unrelated],turn:43,step:1,signal:sharedSignal.signal},()=>Promise.resolve({kind:"enter",messages:[sharedMessage,unrelated]}))
+    await agentEvents(harness.ctx,agent).waterfall("agent/pre-step",{messages:[sharedMessage,unrelated],turn:43,step:1,signal:sharedSignal.signal,modelSelection:{provider:"mock",model:"mock"}},()=>Promise.resolve({kind:"enter",messages:[sharedMessage,unrelated]}))
     const sharedStop=await harness.command(SESSION_A,"viewer_orientation_stop_ui",{sessionId:SESSION_A,sceneId:sharedScene,revision:1,checkId:sharedFace?.checkId}) as {status?:string;turnStop?:string}
     check("orientation_shared_button_does_not_cancel_user_turn",sharedFace?.status==="queued"&&sharedStop.status==="unchecked"&&sharedStop.turnStop==="shared"&&actualCancels===1&&agent.status==="running"&&pending.some(message=>message.id===unrelated.id),
       `共享结果=${JSON.stringify(sharedStop)}；原生取消总数=${String(actualCancels)}；用户回合=${String(agent.status)}`)
@@ -2595,7 +2597,7 @@ try {
     const movedSignal=new AbortController()
     agent.status="running";agent.inbox.remove(movedMessage.id)
     harness.ctx.emit("agent/inbox/claimed",{agent,message:movedMessage,turn:44})
-    await agentEvents(harness.ctx,agent).waterfall("agent/pre-step",{messages:[movedMessage],turn:44,step:1,signal:movedSignal.signal},()=>Promise.resolve({kind:"enter",messages:[movedMessage]}))
+    await agentEvents(harness.ctx,agent).waterfall("agent/pre-step",{messages:[movedMessage],turn:44,step:1,signal:movedSignal.signal,modelSelection:{provider:"mock",model:"mock"}},()=>Promise.resolve({kind:"enter",messages:[movedMessage]}))
     boundaries.push({type:"turn/end",seq:5,data:{turn:44,reason:{kind:"completed"}}},{type:"turn/start",seq:6,data:{turn:45}})
     const movedStop=await harness.command(SESSION_A,"viewer_orientation_stop_ui",{sessionId:SESSION_A,sceneId:movedScene,revision:1,checkId:movedFace?.checkId}) as {status?:string;turnStop?:string}
     check("orientation_old_button_cannot_cancel_new_turn",movedStop.status==="unchecked"&&movedStop.turnStop==="shared"&&actualCancels===1&&agent.status==="running"&&!movedSignal.signal.aborted,

@@ -3,6 +3,7 @@ import type {} from "../../policy-registry/src/default-robot-policies.ts"
 import type { Context } from "@deepseek-ai/cordis"
 import type { Entity } from '../../lyapunov-contracts/src/types.ts'
 import { defineTool, ToolArgsError, validateArgs, type ToolExecutionInput } from "@deepseek-ai/dsh-tools"
+import { executeToolCall } from "../../lyapunov-contracts/src/tool-input.ts"
 import { writableRoots } from "@deepseek-ai/dsh-sandbox"
 import type {} from "@deepseek-ai/dsh-sandbox-policy"
 import { existsSync } from "node:fs"
@@ -541,7 +542,7 @@ function unityExchangeRegistration(ctx: Context, unity: UnityExchangeConfig): Un
   let counter = 0
   /** 调一次原生工具（与 Agent 用的是同一个工具运行时/同一条连接），带上这次调用的 agent/parent/signal。 */
   const runNative = async (exec: UnityToolExec | undefined, name: string, args: Record<string, unknown>) => {
-    const result = await ctx.tools.execute({
+    const result = await executeToolCall(ctx, {
       name, arguments: args, callId: `${exec?.callId ?? "lyapunov-unity-exchange"}:${name}:${++counter}` as ToolExecutionInput["callId"],
       ...(exec?.rootCallId ? { rootCallId: exec.rootCallId as ToolExecutionInput["rootCallId"] } : {}),
       // parent token 让嵌套调用在 ptc 模式下不被当成"模型直呼"而拒掉；agent 决定作用域与授权。

@@ -44,7 +44,7 @@ export function RobotLibrarySettings({tr,sessionId,openWorkbench,close}:{tr:Tran
   {!busy&&!filtered.length&&<p className='lya-settings-caption'>{tr('没有匹配的机器人。','No matching robots.')}</p>}
  </SettingsPage>
 }
-export function applyRobotLibrarySettings(ctx:Context){
- const t=ctx.locale.bind('lyapunov'),tr:Translate=(zh,en)=>t('open')==='Scene workbench'?en:zh,sessions=ctx.get('sessions') as unknown as ISessions
- ctx.slots.inject('settings.section',()=>ctx.slots.register({name:'settings.section',id:'lyapunov-robot-library',order:40,label:()=>tr('机器人库','Robot library'),inject:()=>({tr,sessionId:()=>mainSessionId(sessions.list.getSnapshot()),openWorkbench:()=>{const id=mainSessionId(sessions.list.getSnapshot());if(id)ctx.sidebarRight.openTabIn(id,SCENE_TAB_KIND)}})},RobotLibrarySettings))
+export function applyRobotLibrarySettings(ctx:Context,pluginTranslate?:Translate,sceneTabKind:string=SCENE_TAB_KIND){
+ const t=ctx.locale.bind('lyapunov'),tr:Translate=pluginTranslate??((zh,en)=>t('open')==='Scene workbench'?en:zh),sessions=ctx.get('sessions') as unknown as ISessions
+ ctx.slots.inject('settings.section',()=>ctx.slots.register({name:'settings.section',id:'lyapunov-robot-library',order:40,label:()=>tr('机器人库','Robot library'),inject:()=>({tr,sessionId:()=>mainSessionId(sessions.list.getSnapshot()),openWorkbench:()=>{const id=mainSessionId(sessions.list.getSnapshot());if(id)ctx.sidebarRight.openTabIn(id,sceneTabKind)}})},RobotLibrarySettings))
 }

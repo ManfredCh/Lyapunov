@@ -43,7 +43,7 @@ function sceneFixture() {
 // 预算会截断。仅为这条流程显式声明 20_000ms；全部步骤/断言/DOM 真实 handler 与文件级 120_000ms 上限不动。
 test("真实 Workbench：工具轨、Objects 清单/二级 Inspector 与草稿、Environment 二级、独立 Physics", async () => {
   const {createRequire} = await import("node:module")
-  const req = createRequire(new URL("../../../.upstream/deepseek-harness-0.2.0-rc.2/package.json", import.meta.url))
+  const req = createRequire(new URL("../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json", import.meta.url))
   const {JSDOM} = req("jsdom")
   const dom = new JSDOM('<div id="root"></div>', {url: "http://fixture.invalid", pretendToBeVisual: true})
   const saved = new Map<string, PropertyDescriptor | undefined>()
@@ -158,7 +158,7 @@ test("真实 Workbench：工具轨、Objects 清单/二级 Inspector 与草稿�
     expect(document.querySelectorAll('input[aria-label="Entity name"]').length).toBe(1)
     const nameInput = () => document.querySelector<HTMLInputElement>('input[aria-label="Entity name"]')!
     expect(nameInput().value).toBe("alpha")
-    await act(async () => { const {Simulate} = await import("react-dom/test-utils"); Simulate.change(nameInput(), {target: {value: "draft-alpha"}} as any) })
+    await act(async () => { const {Simulate} = await import("../../lyapunov-contracts/src/test-dom.ts"); Simulate.change(nameInput(), {target: {value: "draft-alpha"}} as any) })
     expect(document.body.textContent).toContain("Unsaved draft")
     await click(byTestId("object-inspector-header")!.querySelector("button"))
     expect(byTestId("object-list")).not.toBeNull()
@@ -168,7 +168,7 @@ test("真实 Workbench：工具轨、Objects 清单/二级 Inspector 与草稿�
     // --- 目标切换：beta 打开是干净稿，回到 alpha 仍是未提交草稿 ---
     await click(document.querySelector('[aria-label="Open properties beta"]'))
     expect(nameInput().value).toBe("beta")
-    await act(async () => { const {Simulate} = await import("react-dom/test-utils"); Simulate.change(nameInput(), {target: {value: "draft-beta"}} as any) })
+    await act(async () => { const {Simulate} = await import("../../lyapunov-contracts/src/test-dom.ts"); Simulate.change(nameInput(), {target: {value: "draft-beta"}} as any) })
     await click(byTestId("object-inspector-header")!.querySelector("button"))
     await click(alphaProps())
     expect(nameInput().value).toBe("draft-alpha")

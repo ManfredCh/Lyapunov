@@ -20,7 +20,7 @@ function createDraft(sceneId:string,revision:number,entity:Entity):Draft{return 
 export function EntityEditor({sceneId,revision,entity,entities,tr,commit,exitBridge,exitId}:{sceneId:string;revision:number;entity:Entity;entities:Entity[];tr:Translate;commit:(input:SceneCommit)=>Promise<SceneSnapshot>;exitBridge?:CameraExitBridge;exitId?:string}){
  const key=sceneId+":"+entity.entityId,drafts=useRef(new Map<string,Draft>()),activeKey=useRef(key)
  const [draft,setDraft]=useState(()=>createDraft(sceneId,revision,entity)),[saving,setSaving]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("")
- const draftRef=useRef(draft),pendingSave=useRef<Promise<void>>()
+ const draftRef=useRef(draft),pendingSave=useRef<Promise<void> | undefined>(undefined)
  draftRef.current=draft
  const visible=useRef({key,sceneId,revision,entity});visible.current={key,sceneId,revision,entity}
  useEffect(()=>{

@@ -17,6 +17,7 @@
  *   LYAPUNOV_CAD_PYTHON=<装了 ezdxf 的隔离解释器> node --test packages/blender/test/cad-plugin.test.ts
  * 未设置 LYAPUNOV_CAD_PYTHON 时，依赖解释器的用例整组 skip（不静默当成通过）。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -84,7 +85,7 @@ async function bootProductPlugin(config: BlenderConfig = {}) {
 
 /** 调工具；scope.cwd 就是原生会话的 header.cwd（相对路径的基准事实）。 */
 async function callTool(ctx: Context, name: string, args: Record<string, unknown>, scope?: { cwd: string }): Promise<ToolExecutionResult> {
-  return await ctx.tools.execute({
+  return await executeToolCall(ctx, {
     callId: ToolCallId(`cad-plugin-test:${name}:${String(args.path ?? '')}:${scope?.cwd ?? ''}`),
     name,
     arguments: args,

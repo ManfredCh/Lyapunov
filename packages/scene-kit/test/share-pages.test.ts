@@ -1,3 +1,5 @@
+import { mountTestSessions } from "../../lyapunov-contracts/src/test-session.ts"
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
 /**
  * 分享页解析（scene_asset_resolve / acquirePublicAsset 的前置）的**真实行为**测试：
  * 本机 HTTP 夹具按 SuperSplat 的真实页面形状提供 HTML/JSON（页面自带的结构化元数据、viewer 的 sse-bootstrap、
@@ -8,6 +10,7 @@
  * 302/404 保持既有安全与永久失败语义；acquirePublicAsset 对不适用分享页给结构化事实而非假装导入。
  * 运行：`bun test packages/scene-kit/test/share-pages.test.ts`
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import Commands from '@deepseek-ai/dsh-commands'
@@ -191,13 +194,13 @@ describe('统一入口把分享页结论交给调用方，不假装导入', () =
     try {
       const operations = new SceneOperations(join(workspace, 'data'))
       const ctx = new Context()
-      await ctx.plugin(SystemPrompt)
-      await ctx.plugin(ToolRuntime)
+      mountTestSessions(ctx); await ctx.plugin(SystemPrompt)
+      await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry)
       await ctx.plugin(Commands)
       registerAssetAcquisitionTools(ctx, { operationsFor: () => operations, dependencies: { resolve: async () => [{ address: '93.184.216.34', family: 4 }], transport } as AssetAcquisitionDependencies })
       try {
         expect(ctx.tools.get('scene_asset_resolve')).toBeDefined()
-        const result = await ctx.tools.execute({
+        const result = await executeToolCall(ctx, {
           signal: new AbortController().signal, callId: ToolCallId('call-resolve-1'), name: 'scene_asset_resolve', arguments: { input: { url: SOURCE } },
         })
         expect(result.isError).toBe(false)

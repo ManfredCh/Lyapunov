@@ -1,4 +1,5 @@
 /** 复用随包策略、原工具和真实 CPU 物理；缺发行供给或解释器时明确跳过。 */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {existsSync} from 'node:fs'
@@ -35,7 +36,7 @@ test('随包 Go1/G1 经原工具执行，运行中停止后可在同一世界重
   // 原 Guest 配置不自行供给内置策略；此处使用已由原供给器校验的独立数据目录。
   await ctx.plugin(policy,{guest:true,dataDirectory:data,pythonPath:policyPython})
   let seq=0
-  const call=async(name:string,args:any)=>{const response:any=await ctx.tools.execute({name,arguments:args,callId:ToolCallId('native-policy-'+(++seq)),signal:AbortSignal.timeout(60_000),agent});assert.equal(response.isError,false,JSON.stringify(response));return response.value}
+  const call=async(name:string,args:any)=>{const response:any=await executeToolCall(ctx, {name,arguments:args,callId:ToolCallId('native-policy-'+(++seq)),signal:AbortSignal.timeout(60_000),agent});assert.equal(response.isError,false,JSON.stringify(response));return response.value}
   for(const row of selected){
    const sceneId='policy-'+row.packId,entityId=row.packId,base=await scene.create({sceneId,template:'physics-workspace'})
    const snapshot=await scene.scene.commit({sceneId,expectedRevision:base.revision,patch:[{op:'add',entity:{entityId,name:entityId,resources:[],transform:{position:[0,0,0],quaternion:[0,0,0,1],scale:[1,1,1]},components:row.prepared!.components}}]})

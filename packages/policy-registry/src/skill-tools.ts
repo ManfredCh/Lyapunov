@@ -20,7 +20,7 @@ import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { PairResult } from '../../lyapunov-contracts/src/agent-graph.ts'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { compatibleToolInput } from '../../lyapunov-contracts/src/tool-input.ts'
+import { compatibleToolInput, executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { listSkills, promoteSkill, readSkill, recordVerify, skillError, writeProposal } from './skill-library.ts'
 
 /** 产品安装根的 packs/：本文件位于 packages/policy-registry/src/，向上三级即仓库/安装根。 */
@@ -79,7 +79,7 @@ export function applySkillTools(ctx: Context, options: { packsRoot?: string } = 
           passed: input.passed,
         }, input.packId, async () => {
           if (!execution?.agent || typeof input.safetyCampaignId !== 'string') return undefined
-          const result = await ctx.tools.execute({ name: 'campaign_status', arguments: { input: { campaignId: input.safetyCampaignId } },
+          const result = await executeToolCall(ctx, { name: 'campaign_status', arguments: { input: { campaignId: input.safetyCampaignId } },
             agent: execution.agent, signal: execution.signal, callId: ToolCallId(`${execution.callId}:safety-campaign`) })
           if (result.isError) return undefined
           const found = result.value as { campaign?: { status?: string }; comparison?: {
@@ -119,11 +119,11 @@ export function applySkillTools(ctx: Context, options: { packsRoot?: string } = 
         try {
           const parsed = JSON.parse(invocation.rawInput || '{}')
           if (typeof (ctx.tools as { execute?: unknown })?.execute === 'function') {
-            const result = await (ctx.tools as { execute: (input: unknown) => Promise<{ isError?: boolean; value?: unknown; content: Array<{ type: string; text?: string }> }> }).execute({
+            const result = await executeToolCall(ctx, {
               name,
               arguments: { input: parsed },
-              callId: `${name}-cmd-${Date.now()}`,
-              ...(invocation.agent !== undefined ? { agent: invocation.agent } : {}),
+              callId: ToolCallId(`${name}-cmd-${Date.now()}`),
+              ...(invocation.agent !== undefined ? { agent: invocation.agent as never } : {}),
               signal: invocation.signal ?? new AbortController().signal,
             })
             const text = result.content.filter(b => b.type === 'text').map(b => b.text ?? '').join('\n')

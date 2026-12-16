@@ -1,3 +1,5 @@
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /**
  * P0 会话隔离（场景侧）的**最短反例**：两个真实会话在同一个 Host 上，用**完全相同的**
  * sceneId / entityId，各自成立、互不覆盖。
@@ -15,7 +17,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { Context } from "@deepseek-ai/cordis"
 import Commands from "@deepseek-ai/dsh-commands"
-import Sessions, { SessionId } from "@deepseek-ai/dsh-session"
+import { SessionId } from "@deepseek-ai/dsh-session"
 import SystemPrompt from "@deepseek-ai/dsh-system-prompt"
 import Tools from "@deepseek-ai/dsh-tools"
 import { mkdtemp, rm } from "node:fs/promises"
@@ -38,14 +40,14 @@ beforeEach(async () => {
   ctx = new Context()
   // 与 scene-replace-tool.test.ts 同一套真实上游装配：scene-kit 声明 inject=["tools","commands"]，
   // 只有这两个服务真的就绪它才会 apply（才会 provide("scene")）；tools 自身还要 systemPrompt。
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(Tools)
-  await ctx.plugin(Sessions)
+  mountTestSessions(ctx); await ctx.plugin(SystemPrompt)
+  await ctx.plugin(Tools); await ctx.plugin(NativeToolRegistry)
+  await mountTestSessions(ctx)
   await ctx.plugin(Commands)
   await ctx.plugin(scenePlugin, { dataRoot, productRoot: join(dataRoot, 'no-bundled-product') })
   // 两个都是**真实会话**（原生 SessionId），身份来自会话本身而不是测试自编的字符串。
-  ctx.sessions.create(SessionId(SESSION_A))
-  ctx.sessions.create(SessionId(SESSION_B))
+  createTestSession(ctx, SessionId(SESSION_A))
+  createTestSession(ctx, SessionId(SESSION_B))
 })
 
 afterEach(async () => { await rm(base, { recursive: true, force: true }) })

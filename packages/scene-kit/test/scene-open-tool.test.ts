@@ -1,3 +1,5 @@
+import * as NativeToolRegistry from "@deepseek-ai/dsh-tool-registry-native"
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /**
  * 67/73 接线测试：`scene_open` / `scene_save` / `scene_import` 在**真实 ToolRegistry / CommandRegistry**上的行为。
  *
@@ -17,12 +19,13 @@
  *    最后一节把进程 cwd 换成一个**放着同名诱饵文件**的目录，再按会话工作区里的那一份核对 sha256，
  *    证明读到的是会话工作区件而不是同名诱饵。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { Context } from "@deepseek-ai/cordis"
 import type { Agent } from "@deepseek-ai/dsh-agent"
 import Commands from "@deepseek-ai/dsh-commands"
 import { ToolCallId } from "@deepseek-ai/dsh-llm"
-import Sessions, { SessionId } from "@deepseek-ai/dsh-session"
+import { SessionId } from "@deepseek-ai/dsh-session"
 import SystemPrompt from "@deepseek-ai/dsh-system-prompt"
 import Tools, { type ToolExecutionResult } from "@deepseek-ai/dsh-tools"
 import { snapshotJsonValue } from "@deepseek-ai/dsh-util-values"
@@ -173,17 +176,17 @@ function negativeZeroPaths(value: unknown, path = "$"): string[] {
 
 async function composeSession(data: string, withCwd: boolean): Promise<{ ctx: Context; agent: Agent }> {
   const composed = new Context()
-  await composed.plugin(SystemPrompt)
-  await composed.plugin(Tools)
-  await composed.plugin(Sessions)
+  mountTestSessions(composed); await composed.plugin(SystemPrompt)
+  await composed.plugin(Tools); await composed.plugin(NativeToolRegistry)
+  await mountTestSessions(composed)
   await composed.plugin(Commands)
   await composed.plugin(scenePlugin, { dataRoot: data, productRoot: join(base, "no-bundled-product") })
-  const session = composed.sessions.create(SessionId(`scene-open-${Math.trunc(Date.now() % 1e9)}`), withCwd ? { meta: { cwd: workspace } } : {})
+  const session = createTestSession(composed, SessionId(`scene-open-${Math.trunc(Date.now() % 1e9)}`), withCwd ? { meta: { cwd: workspace } } : {})
   return { ctx: composed, agent: { id: session.id, session } as Agent }
 }
 
 async function callTool(name: string, input: unknown, target: Agent = agent): Promise<ToolExecutionResult> {
-  return await ctx.tools.execute({ callId: ToolCallId(`${name}-${++calls}`), name, arguments: { input }, signal, agent: target })
+  return await executeToolCall(ctx, { callId: ToolCallId(`${name}-${++calls}`), name, arguments: { input }, signal, agent: target })
 }
 
 function valueOf(result: ToolExecutionResult): any {
@@ -332,7 +335,7 @@ describe("scene_open / scene_save 的 Tool 接线（真实 ToolRegistry）", () 
 
     // 换一个空 catalog 打开 portable 件：sceneId/entityId/revision 不变，资源都在便携目录里闭合。
     const second = await composeSession(join(base, "portable-data"), true)
-    const reopened = await second.ctx.tools.execute({ callId: ToolCallId("scene_open-portable"), name: "scene_open", arguments: { input: { path: saved.path, sceneId: SCENE_ID } }, signal, agent: second.agent })
+    const reopened = await executeToolCall(second.ctx, { callId: ToolCallId("scene_open-portable"), name: "scene_open", arguments: { input: { path: saved.path, sceneId: SCENE_ID } }, signal, agent: second.agent })
     const snapshot = valueOf(reopened) as SceneSnapshot
     expect(snapshotJsonValue(reopened.value)).toBeDefined()
     expect(snapshot.sceneId).toBe(SCENE_ID)

@@ -11,13 +11,51 @@ import { Context } from '@deepseek-ai/cordis'
 import { TerminalController, type Config } from '@deepseek-ai/dsh-api-terminal-controller'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { SessionId } from '@deepseek-ai/dsh-session'
-import type { TerminalAttachmentId, WebTerminalId } from '@deepseek-ai/dsh-api-terminal-controller/types'
+import type { PeerId, RemoteInvocation } from '@deepseek-ai/dsh-typert-protocol'
+import type { TerminalInput, WebTerminalId } from '@deepseek-ai/dsh-api-terminal-controller/types'
 
 const config: Config = {
   shell: { path: '/bin/bash', name: 'bash', args: ['--noprofile', '--norc', '-i'] },
-  shellCandidates: ['bash'], maxTerminals: 4, maxCols: 200, maxRows: 100, scrollback: 100,
+  shellCandidates: ['bash'], maxTerminals: 4, maxAgentTerminals: 4, maxCols: 200, maxRows: 100, scrollback: 100,
   maxBufferedBytes: 100_000, maxInputBytes: 1000, disposeGraceMs: 100,
   unattendedTimeoutMs: 0, activityPollIntervalMs: 30_000, cleanupRetryMs: 60_000,
+}
+
+function inputQueue<T>() {
+  const buffered: T[] = []
+  let waiting: ((result: IteratorResult<T>) => void) | undefined
+  let ended = false
+  return {
+    push(value: T) {
+      if (waiting) { const resolve = waiting; waiting = undefined; resolve({ done: false, value }) }
+      else buffered.push(value)
+    },
+    end() {
+      ended = true
+      if (waiting) { const resolve = waiting; waiting = undefined; resolve({ done: true, value: undefined }) }
+    },
+    source: {
+      [Symbol.asyncIterator](): AsyncIterator<T> {
+        return {
+          next() {
+            if (buffered.length > 0) return Promise.resolve({ done: false, value: buffered.shift()! })
+            if (ended) return Promise.resolve({ done: true, value: undefined })
+            return new Promise(resolve => { waiting = resolve })
+          },
+          return() { ended = true; return Promise.resolve({ done: true, value: undefined }) },
+        }
+      },
+    },
+  }
+}
+
+function attachController(controller: TerminalController, agent: Agent, terminalId: WebTerminalId, abortSignal: AbortSignal, input: AsyncIterable<TerminalInput>) {
+  const invocation: RemoteInvocation = {
+    request: { namespace: 'terminal', method: 'attach', args: {} }, service: 'terminalController', signal: abortSignal,
+    peer: { id: 'test-peer' as PeerId, ctx: agent.ctx, principal: { kind: 'owner' }, interactions: 'answer', signal: abortSignal, dispose: async () => {} },
+    uplink: <In>() => input as AsyncIterable<In>,
+  }
+  return controller.attach.call(agent.ctx.extend({ invocation }).terminalController, agent, terminalId, abortSignal)
 }
 const signal = () => new AbortController().signal
 const id = 'same-terminal' as WebTerminalId
@@ -53,6 +91,7 @@ function fixture() {
     },
   }
   ctx.provide('subprocess', subprocess as never)
+  ctx.provide('workingDirectory', { get: (s: Agent['session']) => s.header.cwd ?? '/workspace', ensure: async (a: Agent) => a.session.header.cwd ?? '/workspace', host: () => undefined } as never)
   ctx.provide('sandboxPolicy', { defaultMode: 'danger-full-access', workspaceRoot: '/workspace', resolve: () => ({ mode: 'danger-full-access', workspaceRoot: '/workspace' }) } as never)
   return { ctx, controller: new TerminalController(ctx, config), handles }
 }
@@ -67,17 +106,29 @@ describe('工作区终端收敛到原生会话 owner', () => {
       expect(controller.list(a.id)).toHaveLength(1)
       expect(controller.list(b.id)).toHaveLength(1)
 
-      const streamA = controller.follow(a, id, 'attach-a' as TerminalAttachmentId, signal())[Symbol.asyncIterator]()
-      const streamB = controller.follow(b, id, 'attach-b' as TerminalAttachmentId, signal())[Symbol.asyncIterator]()
+      const inputA = inputQueue<TerminalInput>(), inputB = inputQueue<TerminalInput>()
+      const streamA = attachController(controller, a, id, signal(), inputA.source)[Symbol.asyncIterator]()
+      const streamB = attachController(controller, b, id, signal(), inputB.source)[Symbol.asyncIterator]()
       expect((await streamA.next()).value).toMatchObject({ type: 'snapshot' })
       expect((await streamB.next()).value).toMatchObject({ type: 'snapshot' })
 
-      await controller.write(a, id, 'attach-a' as TerminalAttachmentId, 'a')
-      await controller.write(b, id, 'attach-b' as TerminalAttachmentId, 'b')
+      inputA.push({ type: 'write', sequence: 1, data: 'a' })
+      inputB.push({ type: 'write', sequence: 1, data: 'b' })
+      expect((await streamA.next()).value).toMatchObject({ type: 'ack', sequence: 1 })
+      expect((await streamB.next()).value).toMatchObject({ type: 'ack', sequence: 1 })
       expect(handles[0]!.written).toEqual(['a'])
       expect(handles[1]!.written).toEqual(['b'])
-      await expect(controller.write(a, id, 'attach-b' as TerminalAttachmentId, 'cross')).rejects.toThrow('another attachment')
+      // 同一会话挂载新连接会取代旧 attachment，跨会话写入保持隔离。
+      const inputA2 = inputQueue<TerminalInput>()
+      const streamA2 = attachController(controller, a, id, signal(), inputA2.source)[Symbol.asyncIterator]()
+      expect((await streamA2.next()).value).toMatchObject({ type: 'snapshot' })
+      inputA2.push({ type: 'write', sequence: 1, data: 'a2' })
+      expect((await streamA2.next()).value).toMatchObject({ type: 'ack', sequence: 1 })
+      expect(handles[0]!.written).toEqual(['a', 'a2'])
+      expect(handles[1]!.written).toEqual(['b'])
+      inputA.end(); inputA2.end(); inputB.end()
       await streamA.return?.()
+      await streamA2.return?.()
       await streamB.return?.()
     } finally {
       handles.forEach(handle => handle.release())

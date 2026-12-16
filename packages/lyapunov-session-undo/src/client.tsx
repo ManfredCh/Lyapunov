@@ -12,7 +12,7 @@ export function apply(ctx: Context): void {
     const conversation = ctx.get('conversation') as unknown as ConversationController
     const client: HistoryDraftClient = {
       input: conversation.input.for(scope),
-      createDrafts: files => conversation.createDrafts(event.sessionId, files),
+      createDrafts: files => conversation.createDrafts(event.sessionId, files, true),
       release: id => conversation.releaseDraftAttachment(id),
     }
     try {

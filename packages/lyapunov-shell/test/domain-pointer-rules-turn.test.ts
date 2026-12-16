@@ -1,3 +1,4 @@
+import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /**
  * W4 · DEV-019（域指针和技能加载的**真实模型回合**）· 规则路径验收。
  *
@@ -19,6 +20,7 @@
  * 已知残留（本轮未改，属 `environment-routing.ts` 的写入域）：注入体在模型侧没有来源标记
  * （模型看不到 `lyapunov-domain-pointer` 这个身份），最小方案是表头/首行加来源；登记在回执里。
  */
+import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { rmSync } from "node:fs"
 import { mkdtempSync } from "node:fs"
@@ -30,13 +32,14 @@ import AgentLoop from "@deepseek-ai/dsh-agent-loop"
 import JobsLocal from "@deepseek-ai/dsh-jobs-local"
 import LlmRuntime, { createUserMessage, LlmAdapter, ToolCallId } from "@deepseek-ai/dsh-llm"
 import type { GenerateOptions, RequestMessage, StreamChunk } from "@deepseek-ai/dsh-llm"
-import SessionStore, { SessionId } from "@deepseek-ai/dsh-session"
+import { SessionId } from "@deepseek-ai/dsh-session"
 import type { SessionEvent } from "@deepseek-ai/dsh-session"
 import SessionProjectionRegistry from "@deepseek-ai/dsh-session-projection"
 import SkillRegistry from "@deepseek-ai/dsh-skill"
 import SystemPrompt from "@deepseek-ai/dsh-system-prompt"
 // 这个包只导出 `{Config, apply, inject, name}`（没有 default），按命名空间插件装配。
 import * as ToolSkill from "@deepseek-ai/dsh-tool-skill"
+import * as NativeToolExecutor from "@deepseek-ai/dsh-tool-registry-native"
 // Bun 会在 agent-loop 包内按源码别名解析 `@deepseek-ai/dsh-tools`：工具注册表必须从**同一个**入口解析，
 // 否则调度器的私有 symbol 对不上（真实症状：`ctx.tools[TOOL_RUNTIME_SCHEDULER]` 为 undefined，回合以 error 结束）。
 const nativeToolsUrl = import.meta.resolve("@deepseek-ai/dsh-tools", import.meta.resolve("@deepseek-ai/dsh-agent-loop"))
@@ -123,12 +126,13 @@ async function boot(models: { a: SkillLoadingAdapter; b: SkillLoadingAdapter }) 
   const routes = new Map<string, (request: Request) => Promise<Response>>()
   const namespaces = new Set<string>()
   await ctx.plugin(LlmRuntime)
-  await ctx.plugin(SessionStore)
-  await ctx.plugin(SessionProjectionRegistry)
+  await mountTestSessions(ctx)
   await ctx.plugin(SystemPrompt, { personaPrefix: "", personaSuffix: "" })
   await ctx.plugin(NativeToolRuntime)
+  await ctx.plugin(NativeToolExecutor)
+  ctx.provide("workingDirectory", { get: (s: { header: { cwd?: string } }) => s.header.cwd ?? process.cwd(), ensure: async (a: { session: { header: { cwd?: string } } }) => a.session.header.cwd ?? process.cwd(), host: () => undefined } as never)
   await ctx.plugin(AgentRegistry)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   await ctx.plugin(JobsLocal)
   // 真实技能注册表 + 真实 `skill` 工具（模型真正会调的那一个）。
   await ctx.plugin(SkillRegistry)
@@ -164,7 +168,7 @@ test("DEV-019 规则路径：命中输入注入一张域指针，模型同回合
   const models = { a: new SkillLoadingAdapter(), b: new SkillLoadingAdapter() }
   const host = await boot(models)
   try {
-    const direct = await host.ctx.tools.execute({ callId: ToolCallId("w4-019-direct"), name: "skill", arguments: { name: "environment-planning" }, agent: host.a, signal: new AbortController().signal })
+    const direct = await executeToolCall(host.ctx, { callId: ToolCallId("w4-019-direct"), name: "skill", arguments: { name: "environment-planning" }, agent: host.a, signal: new AbortController().signal })
     // 先证明"这个回合里真的挂着一个能加载技能正文的 `skill` 工具"（不是只注册了个名字）。
     expect(direct.isError).toBe(false)
     expect(JSON.stringify(direct.content)).toContain(SENTINEL("environment-planning"))
