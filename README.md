@@ -9,7 +9,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=flat" alt="License: Apache-2.0" /></a>
   <a href="https://github.com/ManfredCh/Lyapunov/releases"><img src="https://img.shields.io/github/v/release/ManfredCh/Lyapunov?include_prereleases&amp;style=flat&amp;label=release" alt="Release" /></a>
-  <a href="README.zh-CN.md"><img src="https://img.shields.io/badge/Language-English%20%7C%20%E4%B8%AD%E6%96%87-blue.svg?style=flat" alt="Language: English | 中文" /></a>
+  <a href="README.zh-CN.md"><img src="https://img.shields.io/badge/Language-English%20%7C%20Chinese-blue.svg?style=flat" alt="Language: English | Chinese" /></a>
 </p>
 
 <p align="center">
@@ -22,31 +22,41 @@
 | Publication metadata | Value |
 | --- | --- |
 | Author team | Mingjun Cheng; Zongjian Ding; Yudong Gao; [Yi Yang](https://github.com/SANS-223); Lidong Chen; Jiale Liu; Xinling Yu |
-| Produced by | [Vorynel Co., Ltd. (杭州奇异宇宙人工智能有限公司)](https://vorynel.com/?lang=en) |
-| Sponsored by | [UAD（浙江大学建筑设计研究院有限公司）](https://www.uad.com.cn/) |
+| Produced by | [Vorynel Co., Ltd.](https://vorynel.com/?lang=en) |
+| Sponsored by | [UAD (The Architectural Design & Research Institute of Zhejiang University Co., Ltd.)](https://www.uad.com.cn/) |
 | Copyright | © 2026 Vorynel Co., Ltd. |
 | Project license | [Apache License 2.0](LICENSE) · [Retained notices](NOTICE) |
 | Source repository | [ManfredCh/Lyapunov](https://github.com/ManfredCh/Lyapunov) |
 
-We thank [UAD — The Architectural Design & Research Institute of Zhejiang University Co., Ltd. (浙江大学建筑设计研究院有限公司)](https://www.uad.com.cn/) for the support that made the development of Lyapunov possible.
+We thank [UAD — The Architectural Design & Research Institute of Zhejiang University Co., Ltd.](https://www.uad.com.cn/) for the support that made the development of Lyapunov possible.
 
-Lyapunov is an **LLM-first, 3D-native robotics and agent desktop framework**, produced by **Vorynel Co., Ltd. (杭州奇异宇宙人工智能有限公司)**. For robotics developers, simulation/research teams and 3D creators, it brings scene construction, robot preparation, controlled simulation and camera data into one workspace. Chat, code, files, the 3D viewer, and physics share one desktop workspace.
+Lyapunov is an **LLM-first, 3D-native robotics and agent desktop framework**, produced by **Vorynel Co., Ltd.** For robotics developers, simulation/research teams and 3D creators, it brings scene construction, robot preparation, controlled simulation and camera data into one workspace. Chat, code, files, the 3D viewer, and physics share one desktop workspace.
 
 Lyapunov builds on [DSH](https://github.com/deepseek-ai/deepseek-harness)'s “everything-is-a-plugin” architecture and uses Cordis's composition mechanism to integrate tools and capabilities. We thank the authors and contributors of DSH and Cordis; the Cordis design is described in [A Programming Paradigm for Spatiotemporal Composability](https://arxiv.org/abs/2608.25512).
 
 **Linux installation:** The [installation page](https://vorynel.com/lyapunov/) and its release manifest are the authority for release identifiers, downloads, and system requirements. This repository contains the product source; the [release notes](docs/releases) describe product changes and their verified scope.
 
-[Install](#install-on-linux) · [First run](#first-run) · [Robots and cameras](#robots-and-cameras) · [Full manual / 完整操作手册](https://vorynel.com/lyapunov/manual.html) · [Installation guide / 历史安装指南](https://vorynel.com/lyapunov/guide.html) · [Release notes / 发布说明](docs/releases)
+[What's new in 0.3.0](#whats-new-in-030) · [Install](#install-on-linux) · [First run](#first-run) · [Robots and cameras](#robots-and-cameras) · [Full manual (Chinese)](https://vorynel.com/lyapunov/manual.html) · [Installation guide](https://vorynel.com/lyapunov/guide.html) · [Release notes](docs/releases)
 
 <!-- Workbench screenshot placeholder: add the correct image here when available. -->
 
 **Recommended workflow:** ask the agent to use native product tools, or use workbench controls for scene, robot and simulation operations.
 
+## What's new in 0.3.0
+
+Lyapunov `0.3.0` is a major core and architecture release built on official DeepSeek Harness `dsh-v0.3.0-rc.2` (`3c8592f5`):
+
+- **DSH `0.3.0-rc.2` core upgrade:** Migrated the entire workspace stack across `0.2.0-rc.2` → `0.2.2-rc.5` → `0.3.0-rc.1` → `0.3.0-rc.2` with React 19.3, the new `ui-sidebar-right` dockable workbench, adaptive `directory-picker-auto`, plugin manager, and updated `dsh-session-store` / `dsh-session-data` contracts. Streamlined the repository by removing 34,600+ lines of obsolete 0.2.x transitional patches and manifests, retaining a single signed product patch and integrity manifest for `dsh-v0.3.0-rc.2`.
+- **Official DSH plugin bundle (`@lyapunov/dsh-plugin@0.3.0`):** Added [`distribution/dsh-plugin/`](distribution/dsh-plugin/README.md) to package Lyapunov's 3D viewer, Scene Kit, MuJoCo physics, recording, Agent Graph orchestration, offline GLB-to-USD conversion, bundled crowd assets, and skills as a standard DSH bundle installable directly into unmodified official DSH Web profiles (`dsh plugin add`), with isolated storage under `$DSH_HOME/lyapunov`. Standalone desktop and Web modes remain intact.
+- **Built-in native Computer Use:** On macOS and Windows, Lyapunov now reuses DSH `0.3.0-rc.2`'s built-in `ui-cua` (`@deepseek-ai/dsh-web-app/cua.patch.yml` with `cua-macos` / `cua-windows` and `cua_run_code`), configurable under **Plugins → Built-in plugin settings → Computer use** (or overridden via `LYAPUNOV_COMPUTER_USE=1/0`) without mounting conflicting experimental drivers. On Linux, `computer-use-linux` MCP and explicit `LYAPUNOV_COMPUTER_USE=1` remain available.
+- **Browser, workspace, and UI fixes:** Fixed a WebSocket mux config-proxy failure in `dsh-api-gateway/client`, restored standalone Web workspace directory-picker slots without colliding with plugin mode, compacted Files tab header actions to fit the 38 px toolbar without overlapping file rows, aligned fullscreen right tool-rail stacking (`z-index`), and improved 3D viewport Orbit/Roam HUD contrast across light and dark themes.
+- **Verified scope and limits:** Clean `ubuntu-latest` GitHub Actions CI passes `Bootstrap` (8/8 artifact gates), dual `tsc --noEmit` checks (0 errors), offline behavior tests (`429/429 PASS`, 74 GPU/external-tool suites excluded), and the asset layout gate (`53/53 PASS`). Local verification covered X11 desktop walkthroughs with MuJoCo 3.13.0, `computer-use-linux` MCP (18 tools), and `@lyapunov/dsh-plugin` standard and `--graph` smokes. Native macOS/Windows CUA on physical hardware and `0.3.0` offline binary desktop installers are not yet verified or published.
+
 ## Release channels
 
-- **[Lyapunov 0.3.0 发布说明](docs/releases/0.3.0.md)** · 升级底座至官方 DSH `0.3.0-rc.2`，推出可安装到官方 DSH 的标准插件包 [`@lyapunov/dsh-plugin`](distribution/dsh-plugin/README.md)，并接入内置原生 Computer Use。
-- **[Lyapunov 0.2.7 发布说明](docs/releases/0.2.7.md)** · Linux x64、Windows WSL2 和 macOS Apple Silicon。新增机器人配对评测、腕相机纠偏和可选 SOMA 动作补间。
-- **[下载安装](https://vorynel.com/lyapunov/)** · 官网提供各平台当前安装包、版本清单和安装命令。
+- **[Lyapunov 0.3.0 release notes](docs/releases/0.3.0.md)** · Major source and plugin release: DSH `0.3.0-rc.2` core upgrade, official [`@lyapunov/dsh-plugin`](distribution/dsh-plugin/README.md) bundle, built-in native Computer Use, and browser/UI fixes.
+- **[Lyapunov 0.2.7 release notes](docs/releases/0.2.7.md)** · Linux x64, Windows WSL2, and macOS Apple Silicon binary release with paired robotics evaluation, wrist-camera correction, `robotics-composition`, and optional SOMA motion in-betweening.
+- **[Downloads and installation](https://vorynel.com/lyapunov/)** · Official website with current platform archives, release manifests, and install commands.
 - **Previous release — [0.2.3](docs/releases/0.2.3.md):** first Apple Silicon release, with crowd, exit/recovery and platform compatibility updates.
 - **[0.2.2](docs/releases/0.2.2.md):** historical release with people/crowds, first-class USD/SimReady assets and NVIDIA rendering.
   - **People and crowds:** 12 bundled Rocketbox characters, a default 20-person crowd in four appearances, routes with obstacle stops and optional fixed-plane navigation.
@@ -69,8 +79,8 @@ curl -fsSL https://vorynel.com/lyapunov/install.sh | sh
 
 **Direct downloads**
 
-- Linux x64 / WSL2 · [当前下载与安装要求](https://vorynel.com/lyapunov/#install) · [JSON 清单](https://vorynel.com/lyapunov/releases/latest/linux-x64.json)
-- macOS Apple Silicon · [当前下载与安装要求](https://vorynel.com/lyapunov/#install) · [JSON 清单](https://vorynel.com/lyapunov/releases/latest/darwin-arm64.json)。使用便携包时保留完整解包目录。
+- Linux x64 / WSL2 · [Current download & requirements](https://vorynel.com/lyapunov/#install) · [JSON manifest](https://vorynel.com/lyapunov/releases/latest/linux-x64.json)
+- macOS Apple Silicon · [Current download & requirements](https://vorynel.com/lyapunov/#install) · [JSON manifest](https://vorynel.com/lyapunov/releases/latest/darwin-arm64.json) (keep the extracted portable directory intact).
 
 After installation succeeds and reports ready, start Lyapunov separately:
 
@@ -204,7 +214,7 @@ These are instructions and readback criteria, not claims that the final package 
 | Camera and annotation capture | Synced scene, supported camera and renderer | Same-frame RGB-D/K/depth identity, editable saved annotation and real export references. |
 | Indoor collision alignment | Indoor visual asset and aligned static geometry | Actual wall contact and empty-space control, voxel pitch/budget and scene-specific clearance. |
 
-Read the [step-by-step quickstart](docs/QUICKSTART.md) ([简体中文](docs/QUICKSTART.zh-CN.md)) for inputs, action order, example requests and output checks.
+Read the [step-by-step quickstart](docs/QUICKSTART.md) ([Chinese](docs/QUICKSTART.zh-CN.md)) for inputs, action order, example requests and output checks.
 
 ## Physics engines and optional runtimes
 
@@ -291,7 +301,7 @@ Share ideas in [Discussions](https://github.com/ManfredCh/Lyapunov/discussions),
 
 ## Develop and contribute
 
-This source repository builds the product on a pinned DSH revision. Development requires Git, Node.js 24+, Bun 1.4.2, and pnpm 11.7.0; the packaged installation above supplies its own runtime.
+This source repository builds the product on a pinned DSH revision (`dsh-v0.3.0-rc.2`). Development requires Git, Node.js 24.22.3+, Bun 1.4.2, and pnpm 11.28.5; the packaged installation above supplies its own runtime.
 
 ```sh
 git clone https://github.com/ManfredCh/Lyapunov.git
@@ -300,26 +310,10 @@ export HF_ENDPOINT=https://hf-mirror.com
 node script/bootstrap.mjs
 ```
 
-See the [development guide](development/README.md) and [standards and checks](docs/DEVELOPMENT_STANDARDS.md) for developer account setup, model configuration, source startup, builds, and validation. The [release notes](docs/releases) document product changes and their scope. Account and deployment services are maintained separately from this client repository.
+See the [development guide](development/README.md), [standards and checks](docs/DEVELOPMENT_STANDARDS.md), [human crowds](docs/HUMAN_CROWD.md), [SimReady & USD assets](docs/SIMREADY_USD.md), and [`@lyapunov/dsh-plugin`](distribution/dsh-plugin/README.md) for developer account setup, model configuration, the Extension Market, source startup, plugin packaging, and validation. The [release notes](docs/releases) document product changes and their scope. Account and deployment services are maintained separately from this client repository.
 
 The project-owned Lyapunov code is licensed under the [Apache License 2.0](LICENSE), copyright © 2026 Vorynel Co., Ltd. The completed project copyright and license declaration is in [NOTICE](NOTICE); the LICENSE appendix retains Apache's standard example for applying the license. Use, modification and redistribution follow Apache 2.0, without additional monthly-user or revenue thresholds. Existing published archives retain their original bytes and historical license notices; future packages will carry the updated LICENSE and NOTICE. The existing OpenCode MIT copyright and permission notice is retained in NOTICE. Individual packages, bundled DSH/Node/MuJoCo components, robot assets, model weights and external services retain their respective licenses.
 
-## 中文快速说明
+## Maintainer release
 
-Lyapunov 将 Agent、文件与代码、三维场景、机器人仿真和相机采集放在同一桌面工作台。安装版本标识、下载内容和运行要求以[官网安装页](https://vorynel.com/lyapunov/)为准。
-
-默认安装命令为 `curl -fsSL https://vorynel.com/lyapunov/install.sh | sh`，包含 MuJoCo 运行环境的准备与验证；Isaac Sim 与 Newton 可按需选择安装。安装成功并报告就绪后，由使用者单独启动 Lyapunov。首次启动可通过官网授权登录，使用官网模型服务需先注册账号并充值 Credits，登录后使用 Peiri／中央 Credits；也可显式进入 Guest，使用本地功能并自行配置 provider。游客不连接产品服务器，包括产品账户与计费后端，没有默认模型，也不使用 Peiri 或中央 Credits。机器人按“准备 → 初始化 → 就绪 → 显式执行”操作；相机可从绑定或保存视角返回主视图，WASD 只用于自由视角导航。
-
-完整中文步骤见[安装、升级、回滚与卸载手册](https://vorynel.com/lyapunov/guide.html)，各引擎与机器人差异见[能力总表](docs/CAPABILITY_MATRIX.md)。
-
-开发版可从工作台右侧工具栏打开「扩展市场」，也可从「设置 → 集成 → 发现扩展」进入。顶部可按 MCP、Skill、软件、模型、DSH 插件和人物筛选；「全部」按同样的类别分组。点卡片或加号查看说明、来源和本机状态，确认后提交安装或下载。公开目录候选提供来源详情。
-
-机器人任务可从 `robotics-composition` 技能组合相机定位、避障规划、资产审计、原生抓放及评测。当前版本的 DSH `0.3.0-rc.2` 底座、官方插件包、原生 Computer Use 与验证范围见 [0.3.0 发布说明](docs/releases/0.3.0.md) 与 [0.2.7 发布说明](docs/releases/0.2.7.md)。
-
-人体创建、合法蒙皮角色导入与物理时间动作见 [人体创建与运动](docs/HUMAN_CROWD.md)。MuJoCo支持运动学分段碰撞、有界固定Z平面绕障、拥堵解除与原生ragdoll受力；Isaac CPU/none支持同世界原生USD资产+运动学人体、基础路径、原生停障与停止。稳定平衡/恢复控制器、Isaac高级ragdoll/A*与RTX人体成像尚未完成。
-
-原生 USD/USDA/USDC/USDZ 与 SimReady 来源接入、运行时准备、工具示例和显示/引擎边界见 [SimReady 与 USD 资产](docs/SIMREADY_USD.md)。
-
-## 维护者发布
-
-已提交 main 与双平台出包准备完成后，运行 `bun run release:publish`，自动同步 GitHub、OSS 和官网；下载入口与 main 汇总全部通过才报告完成。配置、重跑及核验方式见[一条命令发布](docs/RELEASE_PUBLISH.md)。
+Once `main` is committed and platform archives are prepared, run `bun run release:publish` to synchronize GitHub, OSS, and the official website; completion requires verified download endpoints and green `main` checks. See [one-command release publishing](docs/RELEASE_PUBLISH.md) for configuration, reruns, and verification.
