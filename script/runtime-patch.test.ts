@@ -805,7 +805,7 @@ test.skipIf(process.platform!=='linux')('fresh HOME没有Codex仍优先产品固
   expect(installedKnownMcpDefaults({...env,COMPUTER_USE_LINUX_PERSIST_REMOTE_DESKTOP:'0'},'linux').find(row=>row.kind==='computer-use-linux')?.env.COMPUTER_USE_LINUX_PERSIST_REMOTE_DESKTOP).toBe('0')
   expect(installedKnownMcpDefaults({...env,LYAPUNOV_COMPUTER_USE_LINUX_VARIANT:'official'},'linux').find(row=>row.kind==='computer-use-linux')?.command).toBe(computerUseLinuxPaths(undefined,'official').command)
   expect(()=>installedKnownMcpDefaults({...env,LYAPUNOV_COMPUTER_USE_LINUX_VARIANT:'unknown'},'linux')).toThrow('COMPUTER_USE_LINUX_VARIANT_INVALID')
-  expect(JSON.parse(await readFile(computerUseLinuxPaths().provenance,'utf8'))).toMatchObject({version:'0.7.13',activeDefault:'official',license:'MIT',assets:expect.arrayContaining([expect.objectContaining({name:'computer-use-linux',sha256:'c0f90d7249dfedfdb19a49fd4460799ae0a7d8f00e6a76bfea73cb4df36c170e'})])})
+  expect(JSON.parse(await readFile(computerUseLinuxPaths().provenance,'utf8'))).toMatchObject({version:'0.7.72',activeDefault:'official',license:'MIT',assets:expect.arrayContaining([expect.objectContaining({name:'computer-use-linux',sha256:'282074f6f81ca77d4bc19516503a33d31baf269699e1703faa5f667163591b94'})])})
   await expect(ensureComputerUseLinux({root:box,env,offline:true})).rejects.toThrow('COMPUTER_USE_LINUX_LOCAL_ARCHIVE_MISSING')
   await expect(ensureComputerUseLinux({root:box,platform:'darwin'})).rejects.toThrow('COMPUTER_USE_LINUX_PLATFORM_UNSUPPORTED')
  }finally{await rm(box,{recursive:true,force:true})}
