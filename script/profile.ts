@@ -5,6 +5,7 @@ import { runtimePaths, ensureWorkspaceMapping, RUNTIME_ENV, LEGACY_RUNTIME_ENV, 
 import { SDK_PYTHON_ENV } from "../packages/lyapunov-product-bundle/src/sdk-python.mjs"
 import { IMAGE_DEVELOPER_ENV_KEYS } from "../packages/generate-image/src/provider.ts"
 import { TRIPO_DEVELOPER_ENV_KEYS } from "../packages/generate-tripo/src/provider.ts"
+import { MESHY_DEVELOPER_ENV_KEYS } from "../packages/generate-meshy/src/provider.ts"
 import { HUNYUAN_DEVELOPER_ENV_KEYS } from "../packages/generate-hunyuan/src/provider.ts"
 import { MARBLE_DEVELOPER_ENV_KEYS } from "../packages/generate-marble/src/provider.ts"
 import { HUMAN_AVATAR_ROOT_ENV, SOMA_MODEL_DIR_ENV, SOMA_PYTHON_ENV } from "../packages/human-crowd/src/env.ts"
@@ -367,7 +368,7 @@ export async function backendEnvironment(mode:RunMode, paths:ReturnType<typeof r
   // 四份清单互有交集，按名字去重后各搬一次），
   // **不是**把父进程环境整体透传：清单外的任何变量（含 HOME/XDG 与其它凭据）继续按隔离规则处理。
   // 正式模式永不搬运（上面的 inherited 分支已经把它挡在外面）：那条路由经中央账户网关，供应商 key 只在服务端。
-  if(mode==="developer"&&options.isolated)for(const key of new Set<string>([...IMAGE_DEVELOPER_ENV_KEYS,...TRIPO_DEVELOPER_ENV_KEYS,...HUNYUAN_DEVELOPER_ENV_KEYS,...MARBLE_DEVELOPER_ENV_KEYS]))if(parent[key]!==undefined)env[key]=parent[key]
+  if(mode==="developer"&&options.isolated)for(const key of new Set<string>([...IMAGE_DEVELOPER_ENV_KEYS,...TRIPO_DEVELOPER_ENV_KEYS,...MESHY_DEVELOPER_ENV_KEYS,...HUNYUAN_DEVELOPER_ENV_KEYS,...MARBLE_DEVELOPER_ENV_KEYS]))if(parent[key]!==undefined)env[key]=parent[key]
   // 本地工具的目录/解释器覆盖在正式、开发入口均有效；逐键搬运明确登记的路径配置。
   // HUMAN_AVATAR_ROOT_ENV 同属本地路径配置（人群外观目录覆盖，读处在 rocketbox-catalog.ts），三种模式同样逐键搬运。
   for(const key of [...FASTGS_RUNTIME_ENV_KEYS,HUMAN_AVATAR_ROOT_ENV,SOMA_MODEL_DIR_ENV,SOMA_PYTHON_ENV])if(parent[key]!==undefined)env[key]=parent[key]

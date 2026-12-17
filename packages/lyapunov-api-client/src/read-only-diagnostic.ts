@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto'
 import {formalGenerationRoute,type GenerationProduct,type GenerationFetch} from './generation.ts'
 import type {PeiriSearchProvider} from './search.ts'
 import {centralDiagnostic,type CentralDiagnostic} from './service-contract.ts'
-const PRODUCTS:readonly GenerationProduct[]=['marble','hunyuan','tripo','image']
+const PRODUCTS:readonly GenerationProduct[]=['marble','hunyuan','tripo','meshy','image']
 export interface CentralReadOnlyInput {action:'me'|'quote'|'lookup';domain?:'generation'|'model'|'search';product?:GenerationProduct;requestId?:string}
 export interface CentralReadOnlyReceipt {version:1;action:string;identityMatch:boolean;canonicalBaseMatch:boolean;pathTemplate:string;status:number|null;publicCode:string;product:GenerationProduct|null;unit:'points'|null;pricing:'configured-fixed'|null;points:number|null;reservationCreated:false;found:boolean|null;search?:ReturnType<PeiriSearchProvider['cachedReadiness']>;operationStatus?:'reserved'|'succeeded'|'failed'|'reconciliation_required'|'reserving'|'searching'|'settling'|'releasing';diagnostic?:CentralDiagnostic}
 /** @param options - 既有中央API与当前认证闭包。 @returns 只允许/me/quote/lookup的诊断函数。 */

@@ -568,6 +568,27 @@
       "reason": "在途 lane 新建的测试文件，由 preflight 的 UNCLASSIFIED 报出。Lead 登记；覆盖细节待该 lane 交付后补全。"
     },
     {
+      "path": "packages/generate-meshy/test/env-forwarding.test.ts",
+      "declaredRunner": "node:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "本地纯逻辑：只测隔离启动的环境搬运清单（MESHY_DEVELOPER_ENV_KEYS 与读取处一一对应），父环境给占位值。无 HTTP、无出网、无供应商调用。"
+    },
+    {
+      "path": "packages/generate-meshy/test/operations.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "本地纯逻辑：替身 fetcher/artifactFetch 驱动真 runGeneration（状态机/JobRecord 落盘/产物转存/remote-lost/中央路由投影），不发真实请求、不产生费用。"
+    },
+    {
+      "path": "packages/generate-meshy/test/provider.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "本地纯逻辑：替身 fetch 验证 Meshy API v2 请求构建（ai_model='latest'）、User-Agent、轮询与错误/取消语义。不发真实请求、不产生费用。"
+    },
+    {
       "path": "packages/generate-tripo/test/artifact-transfer.test.ts",
       "declaredRunner": "bun:test",
       "markers": [],

@@ -68,7 +68,7 @@ const SECRET_SHAPES: readonly RegExp[] = [
   /\b(?:sk|pk|rk|hf|ghp|github_pat|xox[baprs])[-_][A-Za-z0-9_-]{8,}\b/g,
   /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi,
   /\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\b/g,
-  /\b(?:PACK_TOKEN|LYAPUNOV_ACCOUNT_TOKEN|DEEPSEEK_API_KEY|OPENROUTER_API_KEY|IMAGE_API_KEY|TRIPO_API_KEY|HUNYUAN_API_KEY|MARBLE_API_KEY)\s*[=:]\s*\S+/g,
+  /\b(?:PACK_TOKEN|LYAPUNOV_ACCOUNT_TOKEN|DEEPSEEK_API_KEY|OPENROUTER_API_KEY|IMAGE_API_KEY|TRIPO_API_KEY|MESHY_API_KEY|HUNYUAN_API_KEY|MARBLE_API_KEY)\s*[=:]\s*\S+/g,
 ]
 
 export const REDACTED = "[已脱敏]"
