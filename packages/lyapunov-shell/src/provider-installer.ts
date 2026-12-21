@@ -132,6 +132,8 @@ function atomicReceipt(path: string, receipt: InstallReceipt): void {
     try { writeFileSync(fd, JSON.stringify(receipt) + "\n"); fsyncSync(fd) }
     finally { closeSync(fd) }
     renameSync(temporary, path)
+    // Windows 不支持 POSIX 目录 fsync。文件本身已在原子改名前完成刷盘。
+    if (process.platform === "win32") return
     const directory = openSync(dirname(path), "r")
     try { fsyncSync(directory) } finally { closeSync(directory) }
   } finally {

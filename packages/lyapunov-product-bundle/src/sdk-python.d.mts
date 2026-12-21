@@ -10,7 +10,7 @@ export declare const SDK_PYTHON_ENV: {
   readonly newton: 'LYAPUNOV_NEWTON_PYTHON'
 }
 export declare const SDK_PYTHON_PACKAGE_PATH: {
-  readonly mujoco: '.runtime/sim-python/bin/python'
+  readonly mujoco: '.runtime/sim-python/bin/python' | '.runtime/sim-python/Scripts/python.exe'
   readonly isaac: '.runtime/conda/envs/isaac/bin/python'
   readonly newton: '.runtime/newton-env/bin/python'
 }

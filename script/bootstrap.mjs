@@ -1,11 +1,27 @@
 import {spawnSync} from "node:child_process"
 import {existsSync,readFileSync,mkdirSync,lstatSync,readlinkSync} from "node:fs"
-import {resolve,join} from "node:path"
+import {resolve,join,delimiter} from "node:path"
 import {applyUpstreamPatches,preflightUpstreamPatches} from "./upstream-patches.mjs"
 const root=resolve(import.meta.dirname,"..")
 const lock=JSON.parse(readFileSync(join(root,"UPSTREAM_LOCK.json"),"utf8"))
 const upstream=join(root,lock.directory)
 preflightUpstreamPatches(root)
+// Windows 上的 npm 全局入口和 node_modules/.bin 通常只有 .cmd。
+// 在首次安装依赖前就需要运行它们，直接传 argv 给 JS 入口或 exe，不经 cmd.exe。
+function tool(name){
+  if(process.platform!=="win32")return [name]
+  for(const dir of (process.env.PATH??"").split(delimiter).filter(Boolean)){
+    const exe=join(dir,name+".exe")
+    if(existsSync(exe))return [exe]
+    if(!existsSync(join(dir,name+".cmd")))continue
+    const pkg=join(dir,dir.endsWith(".bin")?"..":"node_modules",name,"bin")
+    if(name==="bun"&&existsSync(join(pkg,"bun.exe")))return [join(pkg,"bun.exe")]
+    const entry=join(pkg,name==="npm"?"npm-cli.js":"pnpm.cjs")
+    if(name!=="bun"&&existsSync(entry))return [process.execPath,entry]
+  }
+  if(name==="npm")throw new Error("找不到 npm-cli.js，请安装 Node.js 和 npm")
+  return [...tool("npm"),"exec","--yes","--package="+(name==="pnpm"?lock.upstreamPackageManager:lock.productPackageManager),"--",name]
+}
 function run(command,args,cwd=root){
   const result=spawnSync(command,args,{cwd,stdio:"inherit",env:{...process.env,HF_ENDPOINT:"https://hf-mirror.com",DSH_TELEMETRY_DISABLED:"1"}})
   if(result.error)throw result.error
@@ -13,7 +29,7 @@ function run(command,args,cwd=root){
 }
 if(!existsSync(upstream)){
   mkdirSync(resolve(upstream,".."),{recursive:true})
-  run("git",["clone","--no-checkout",lock.repository,upstream])
+  run("git",["clone","--no-checkout",...(process.platform==="win32"?["-c","core.autocrlf=false","-c","core.longpaths=true"]:[]),lock.repository,upstream])
   run("git",["checkout","--detach",lock.commit],upstream)
 }
 const current=spawnSync("git",["rev-parse","HEAD"],{cwd:upstream,encoding:"utf8"})
@@ -37,11 +53,13 @@ if(pnpmStat&&!pnpmStat.isDirectory())throw new Error(`UPSTREAM_NODE_MODULES_FORE
 // LYAPUNOV_PNPM_STORE_DIR 只用于把 pnpm store 固定到本工作区/受控缓存；不改变上游锁或依赖 pin。
 const pnpmStore=process.env.LYAPUNOV_PNPM_STORE_DIR
 if(pnpmStore)mkdirSync(pnpmStore,{recursive:true})
-run("pnpm",["install","--frozen-lockfile",...(pnpmStore?["--store-dir",pnpmStore]:[])],upstream)
-run("pnpm",["run","build:artifacts"],upstream)
-const localBun=process.env.BUN_EXECUTABLE??"bun"
-const probe=spawnSync(localBun,["--version"],{encoding:"utf8"})
-const bun=(args,cwd=root)=>probe.status===0?run(localBun,args,cwd):run("npm",["exec","--yes","--package=bun@1.3.13","--","bun",...args],cwd)
+const [pnpm,...pnpmArgs]=tool("pnpm")
+run(pnpm,[...pnpmArgs,"install","--frozen-lockfile",...(pnpmStore?["--store-dir",pnpmStore]:[])],upstream)
+run(pnpm,[...pnpmArgs,"run","build:artifacts"],upstream)
+const [localBun,...bunArgs]=process.env.BUN_EXECUTABLE?[process.env.BUN_EXECUTABLE]:tool("bun")
+const probe=spawnSync(localBun,[...bunArgs,"--version"],{encoding:"utf8"})
+const [npm,...npmArgs]=probe.status===0?[]:tool("npm")
+const bun=(args,cwd=root)=>probe.status===0?run(localBun,[...bunArgs,...args],cwd):run(npm,[...npmArgs,"exec","--yes","--package="+lock.productPackageManager,"--","bun",...args],cwd)
 bun(["install","--frozen-lockfile"])
 bun(["run","script/link-upstream.ts","--replace-owned"])
 bun(["run","script/build-plugins.ts"])
@@ -49,7 +67,7 @@ bun(["run","script/build-plugins.ts"])
 // 而不是等用户第一次跑 dev:architecture 才被"建筑依赖不存在"挡住。
 // 但**不因它失败而中止整个 bootstrap**：它需要联网与图形会话，缺了只影响建筑工作台一条线，
 // 其余能力可独立工作（合同 §6.2 的「缺引擎能力→该项 BLOCKED，其他继续」）。失败必须**响亮**。
-const mcp = spawnSync(localBun, ["run", "script/blender-mcp.ts"], {cwd:root,stdio:"inherit"})
+const mcp = spawnSync(localBun, [...bunArgs,"run", "script/blender-mcp.ts"], {cwd:root,stdio:"inherit"})
 if(mcp.status!==0){
   console.warn("⚠ Blender MCP 未就绪（建筑工作台的建模侧会退到批处理路径 blender_run）。")
   console.warn("  重试：bun run ensure:blender-mcp    只查状态：bun run doctor:blender-mcp")

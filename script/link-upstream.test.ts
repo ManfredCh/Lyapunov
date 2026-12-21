@@ -32,7 +32,7 @@ async function fixture() {
   return { root, sdk, consumer, viewer }
 }
 async function alias(owner: string, name: string, target: string): Promise<string> {
-  const link = join(owner, "node_modules", name); await mkdir(dirname(link), { recursive: true }); await symlink(target, link, "dir"); return link
+  const link = join(owner, "node_modules", name); await mkdir(dirname(link), { recursive: true }); await symlink(target, link, "junction"); return link
 }
 function probe(root: string, consumer: string) {
   return spawnSync(process.execPath, ["--no-env-file", "-e", `
@@ -93,7 +93,7 @@ test("同名外部包及用户自定义node_modules父链接均拒绝且不写�
   await expect(linkUpstream(root, { replaceOwned: true })).rejects.toThrow("保留非本安装包管理")
   expect(await readlink(link)).toBe(join(outside, "cordis"))
   await rm(join(consumer, "node_modules"), { recursive: true })
-  await symlink(outside, join(consumer, "node_modules"), "dir")
+  await symlink(outside, join(consumer, "node_modules"), "junction")
   await expect(linkUpstream(root, { replaceOwned: true })).rejects.toThrow("保留自定义父路径")
   expect(existsSync(join(outside, "@deepseek-ai"))).toBe(false)
 })
@@ -102,7 +102,7 @@ test("经.upstream中用户自定义软链指向外部同名包仍拒绝接管",
   const { root, consumer } = await fixture()
   const outside = await mkdtemp(join(realpathSync(tmpdir()), "lyapunov-user-sdk-")); temporaryRoots.push(outside)
   await pkg(outside, "@deepseek-ai/cordis", "4.0.4")
-  const indirect = join(root, ".upstream/user-custom"); await symlink(outside, indirect, "dir")
+  const indirect = join(root, ".upstream/user-custom"); await symlink(outside, indirect, "junction")
   const link = await alias(consumer, "@deepseek-ai/cordis", indirect)
   await expect(linkUpstream(root, { replaceOwned: true })).rejects.toThrow("保留非本安装包管理")
   expect(await readlink(link)).toBe(indirect)
@@ -122,7 +122,7 @@ test("当前source的产品alias只替换可核实旧产品安装，未知同名
   expect(existsSync(join(old, "packages/viewer/index.ts"))).toBe(true)
   await rm(link)
   const external = join(root, "custom/viewer"); await pkg(external, "@lyapunov/viewer", "0.1.0")
-  await symlink(external, link, "dir")
+  await symlink(external, link, "junction")
   await expect(linkUpstream(root, { replaceOwned: true })).rejects.toThrow("保留非本安装包管理")
   expect(await readlink(link)).toBe(external)
 })

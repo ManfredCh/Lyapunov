@@ -458,6 +458,13 @@ describe("PRIV-04/05 字段分级与目录最小化：内部字段零穿透", ()
   test("机器面逐命令白名单：未登记命令一律不下发（没有 result 兜底）", () => {
     expect(uiCommandFields("policy_bogus_command", leakyReceipt(), ROOTS)).toBeNull()
     expect(uiCommandFields("scene_bogus_command", leakyReceipt(), ROOTS)).toBeNull()
+    // 逐步监控只投影验收统计，不公开检查点或其他评估结果
+    const stats = { samples: 4, jointRanges: { joint1: { maxOverflow: 0 } }, robotContacts: { self: { count: 0 } },
+      targetClearance: { distanceM: .1 } }
+    const result = { ...stats, checkpointId: "private", _pairs: [[0, 1]] }
+    expect(uiCommandFields("sim_evaluation", result)).toBeNull()
+    expect(uiCommandFields("sim_evaluation", { ...result, source: "mujoco-native-step-peak" })).toEqual(stats)
+
     const scene = uiCommandFields("scene_edit", { snapshot: { revision: 7, entities: [{ entityId: "a" }] }, secret: MARKER_TOKEN, nextSteps: [MARKER_NEXT_STEP] }, ROOTS)
     expect(scene?.snapshot).toBeTruthy()
     expect(browserFace(scene)).not.toContain(MARKER_TOKEN)

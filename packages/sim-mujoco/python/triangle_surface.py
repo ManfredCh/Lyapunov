@@ -1,6 +1,7 @@
 """明确三角面意图的源几何消费校验；无SDK步进、无派生或引擎切换。"""
 from pathlib import Path
-from urllib.parse import urlparse,unquote
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 import numpy as np
 
 MAX_VERTEX_FACE_WORK=20_000_000
@@ -62,6 +63,8 @@ def validate_exact_triangle_surfaces(scene,error):
         if not isinstance(parts,list)or not parts:raise error('INVALID_ARGUMENT',eid+' 明确三角表面缺真实parts')
         for part in parts:
             if not isinstance(part,str):raise error('INVALID_ARGUMENT',eid+' 三角parts必须是本地路径/URI')
-            parsed=urlparse(part)
-            if parsed.scheme and(parsed.scheme!='file'or parsed.netloc not in ('','localhost')):raise error('INVALID_ARGUMENT',eid+' 三角parts必须是本地文件')
-            convex_surface(unquote(parsed.path)if parsed.scheme=='file'else part,error,eid)
+            if not Path(part).is_absolute():
+                parsed=urlparse(part)
+                if parsed.scheme and(parsed.scheme!='file'or parsed.netloc not in ('','localhost')):raise error('INVALID_ARGUMENT',eid+' 三角parts必须是本地文件')
+                if parsed.scheme=='file':part=url2pathname(parsed.path)
+            convex_surface(part,error,eid)

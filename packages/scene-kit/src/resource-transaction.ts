@@ -3,7 +3,7 @@ import { copyFile, link, mkdir, open, stat, unlink } from "node:fs/promises"
 import { dirname, resolve } from "node:path"
 
 /**
- * 资源文件事务的持久化原语：目录创建与文件搬迁在返回前完成 fsync，
+ * 资源文件事务的持久化原语：支持目录 fsync 的平台在目录创建与文件搬迁返回前完成 fsync，
  * 崩溃恢复只依据磁盘上可验证的 inventory，不依赖内存状态。
  *
  * 目录整体搬迁的关键不只是每个文件各自搬走，还包括新建中间目录的
@@ -19,13 +19,19 @@ import { dirname, resolve } from "node:path"
 
 export type DurableMoveMode = "link" | "copy"
 
-export async function syncDirectoryDurable(path: string): Promise<void> {
+export async function syncDirectoryDurable(path: string, synced?: string[]): Promise<void> {
   const directory = await open(path, "r")
-  try { await directory.sync() } finally { await directory.close() }
+  try {
+    // Windows 的只读目录句柄不能用 FlushFileBuffers。仍核实可打开且为目录，
+    // 不把它记作已刷盘，也不忽略任何文件或其他 I/O 错误。
+    if (process.platform === "win32" && (await directory.stat()).isDirectory()) return
+    await directory.sync()
+  } finally { await directory.close() }
+  synced?.push(path)
 }
 
 export async function syncFileDurable(path: string): Promise<void> {
-  const file = await open(path, "r")
+  const file = await open(path, process.platform === "win32" ? "r+" : "r")
   try { await file.sync() } finally { await file.close() }
 }
 
@@ -81,10 +87,9 @@ export async function ensureDirectoryDurable(path: string, synced: string[] = []
   }
   if (!missing.length) return synced
   await mkdir(target, { recursive: true })
-  for (const directory of missing) { await syncDirectoryDurable(directory); synced.push(directory) }
+  for (const directory of missing) await syncDirectoryDurable(directory, synced)
   const outermost = dirname(missing[missing.length - 1]!)
-  await syncDirectoryDurable(outermost)
-  synced.push(outermost)
+  await syncDirectoryDurable(outermost, synced)
   return synced
 }
 
@@ -99,7 +104,7 @@ export async function moveFileDurable(sourcePath: string, targetPath: string, sy
   await syncFileDurable(sourcePath)
   try {
     await link(sourcePath, targetPath)
-    await syncDirectoryDurable(dirname(targetPath)); synced.push(dirname(targetPath))
+    await syncDirectoryDurable(dirname(targetPath), synced)
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code
     if (code === "EEXIST") throw new Error(`RESOURCE_MOVE_TARGET_CONFLICT: ${targetPath}`)
@@ -113,25 +118,24 @@ export async function moveFileDurable(sourcePath: string, targetPath: string, sy
       throw copyError
     }
     await syncFileDurable(targetPath)
-    await syncDirectoryDurable(dirname(targetPath)); synced.push(dirname(targetPath))
+    await syncDirectoryDurable(dirname(targetPath), synced)
     await unlink(sourcePath)
-    await syncDirectoryDurable(dirname(sourcePath)); synced.push(dirname(sourcePath))
+    await syncDirectoryDurable(dirname(sourcePath), synced)
     return "copy"
   }
   await unlink(sourcePath)
-  await syncDirectoryDurable(dirname(sourcePath)); synced.push(dirname(sourcePath))
+  await syncDirectoryDurable(dirname(sourcePath), synced)
   return "link"
 }
 
 /** 对一组目录去重后 fsync；目录已不存在（并发清理）时跳过而不伪造失败。 */
 export async function syncDirectoriesDurable(directories: Iterable<string>, synced: string[] = []): Promise<string[]> {
   for (const directory of new Set(Array.from(directories, value => resolve(value)))) {
-    try { await syncDirectoryDurable(directory) }
+    try { await syncDirectoryDurable(directory, synced) }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") continue
       throw error
     }
-    synced.push(directory)
   }
   return synced
 }

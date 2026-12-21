@@ -20,7 +20,8 @@ import traceback
 import uuid
 import struct
 import zlib
-from urllib.parse import urlparse, unquote
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 from xml.etree import ElementTree
 from world_physics import scene_gravity,declared_ground_ids,explicit_ground_requested,coverage,replaceable_standard_ground,standard_support_plane
 
@@ -214,9 +215,12 @@ def fixed_position_servo(model, i):
 
 
 def path_from_uri(value):
+    # Windows 盘符（D:\...、D:/...）会被 urlparse 当作协议名。
+    if os.name == 'nt' and Path(value).is_absolute():
+        return str(Path(value).resolve())
     p = urlparse(value)
-    if p.scheme == 'file':
-        return unquote(p.path)
+    if p.scheme == 'file' and (os.name != 'nt' or p.netloc in ('', 'localhost')):
+        return url2pathname(p.path)
     if p.scheme:
         raise SimError('RESOURCE_NOT_LOCAL', '引擎只读取已导入的本地原件: ' + p.scheme)
     return str(Path(value).resolve())
@@ -312,10 +316,30 @@ def spec_from_path(source_path):
     @returns 原生 MjSpec。
     """
     file = Path(path_from_uri(source_path))
-    if file.suffix.lower() in PATH_DECODABLE_SUFFIXES:
-        return mj.MjSpec.from_file(str(file))
-    if not file.is_file():
+    # Windows 下 MuJoCo 3.13 的原生文件 API 可能打不开非 ASCII 文件名，受限会话也
+    # 不能保证能在原目录建 .xml 别名。用原生 VFS 只供给根文件，保留依赖的原目录。
+    suffix = file.suffix.lower()
+    if suffix not in PATH_DECODABLE_SUFFIXES and not file.is_file():
         raise SimError('INVALID_SCENE', '原生原件不存在: ' + str(file))
+    if os.name == 'nt' and (suffix == '.mjcf' or (suffix in ('.xml', '.urdf') and not str(file).isascii())):
+        name = str(file) + ('.xml' if suffix == '.mjcf' else '')
+        spec = mj.MjSpec.from_file(name, include={name: file.read_bytes()})
+        # 网格和纹理在 attach 之后的 compile 阶段才读取。把本模型声明的相对文件
+        # 放入随 spec 传递的原生 VFS，不扫描或复制整个素材目录。
+        if not str(file.parent).isascii():
+            base = file.parent.resolve()
+            for group, directory in ((spec.meshes, spec.meshdir), (spec.textures, spec.texturedir),
+                                     (spec.hfields, spec.texturedir)):
+                for item in group:
+                    if not item.file:
+                        continue
+                    key = Path(directory, item.file)
+                    resource = (base / key).resolve()
+                    if not key.is_absolute() and resource.is_relative_to(base) and resource.is_file():
+                        spec.assets[key.as_posix()] = resource.read_bytes()
+        return spec
+    if suffix in PATH_DECODABLE_SUFFIXES:
+        return mj.MjSpec.from_file(str(file))
     alias = file.with_name('.' + file.stem + '.' + uuid.uuid4().hex[:8] + '.lyapunov-load.xml')
     alias_error = None
     try:
@@ -4817,6 +4841,10 @@ def record_execution_facts(facts):
 
 
 def main():
+    # Node 的 NDJSON 管道使用 UTF-8，Windows 重定向的标准流可能默认使用本地代码页。
+    if os.name == 'nt':
+        for stream in (sys.stdin, sys.stdout, sys.stderr):
+            stream.reconfigure(encoding='utf-8')
     threading.Thread(target=read_requests, daemon=True).start()
     worlds = {}
     facts = execution_facts()

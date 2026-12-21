@@ -1,5 +1,6 @@
 import { dirname, isAbsolute, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { SDK_PYTHON_PACKAGE_PATH } from '../../lyapunov-product-bundle/src/sdk-python.mjs'
 import { ProcessSimProvider, type SimWorkerLaunchHook } from '../../sim-contract/src/python-transport.ts'
 import type { CaptureOptions, WorldEvaluation, WorldOptions } from '../../sim-contract/src/index.ts'
 import { resolveMuJoCoGlBackend, type MuJoCoGlBackend } from '../../sim-contract/src/mujoco-gl.ts'
@@ -45,7 +46,7 @@ export class MuJoCoProvider extends ProcessSimProvider {
     const humanComputeDevice = resolveHumanComputeDevice(config.humanComputeDevice)
     const humanGpuCacheRoot = config.humanGpuCacheRoot ?? process.env.LYAPUNOV_HUMAN_GPU_CACHE_ROOT
     if (humanGpuCacheRoot !== undefined && !isAbsolute(humanGpuCacheRoot)) throw new RangeError('HUMAN_GPU_CACHE_INVALID: GPU缓存须为明确的绝对私有路径')
-    super({ pythonPath: config.pythonPath ?? process.env.LYAPUNOV_MUJOCO_PYTHON ?? resolve(here, '../../../.runtime/sim-python/bin/python'), workerPath: config.workerPath ?? resolve(here, '../python/worker.py'), engineName: 'MuJoCo', env: { LYAPUNOV_SIM_LAB_FAULTS: config.labFaults === true ? '1' : '0', MUJOCO_GL: resolveMuJoCoGlBackend(config.renderBackend), LYAPUNOV_HUMAN_COMPUTE_DEVICE: humanComputeDevice, ...(humanGpuCacheRoot === undefined ? {} : { LYAPUNOV_HUMAN_GPU_CACHE_ROOT: humanGpuCacheRoot }) }, ...(config.launch === undefined ? {} : { launch: config.launch }) })
+    super({ pythonPath: config.pythonPath ?? process.env.LYAPUNOV_MUJOCO_PYTHON ?? resolve(here, '../../..', SDK_PYTHON_PACKAGE_PATH.mujoco), workerPath: config.workerPath ?? resolve(here, '../python/worker.py'), engineName: 'MuJoCo', env: { LYAPUNOV_SIM_LAB_FAULTS: config.labFaults === true ? '1' : '0', MUJOCO_GL: resolveMuJoCoGlBackend(config.renderBackend), LYAPUNOV_HUMAN_COMPUTE_DEVICE: humanComputeDevice, ...(humanGpuCacheRoot === undefined ? {} : { LYAPUNOV_HUMAN_GPU_CACHE_ROOT: humanGpuCacheRoot }) }, ...(config.launch === undefined ? {} : { launch: config.launch }) })
   }
   /**
    * open 期碰撞缓存以占位键登记（此时 worldId 未定），open 返回后迁到真实 worldId。

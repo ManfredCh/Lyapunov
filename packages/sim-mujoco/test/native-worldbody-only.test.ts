@@ -46,6 +46,36 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const python = process.env.LYAPUNOV_MUJOCO_PYTHON ?? resolve(root, '.runtime/sim-python/bin/python')
 const available = existsSync(python)
 
+test('原生模型以绝对路径或 file URI 打开，中文、空格、# 和 % 逐字保留', { skip: available ? false : '缺少真实 MuJoCo 解释器' }, async () => {
+  const directory = mkdtempSync(resolve(tmpdir(), 'native-path-'))
+  const provider = new MuJoCoProvider({ pythonPath: python })
+  try {
+    const snapshot = (sourcePath: string): SceneSnapshot => ({
+      sceneId: 'native-path', revision: 0, coordinates: { units: 'm', upAxis: 'Z', handedness: 'right', quaternion: 'xyzw' },
+      entities: [{ entityId: 'model', name: '模型', resources: [], transform: identityTransform(), components: { mujoco: { sourcePath } } }],
+    })
+    for (const extension of ['xml', 'mjcf']) {
+      const path = resolve(directory, `原件 #1%.${extension}`)
+      writeFileSync(path, '<mujoco><worldbody><body name="arm"><joint name="hinge"/><geom type="sphere" size=".05"/></body></worldbody></mujoco>')
+      for (const source of [path, pathToFileURL(path).href]) {
+        const world = await provider.open(snapshot(source), { clock: 'manual' })
+        const arm = await provider.describe(world.worldId, 'model')
+        assert.equal(arm.modelVersion, source)
+        assert.equal(arm.joints[0]?.name, 'hinge')
+        await provider.close(world.worldId)
+      }
+    }
+    await assert.rejects(provider.open(snapshot('https://example.invalid/model.xml')), { code: 'RESOURCE_NOT_LOCAL' })
+    await assert.rejects(provider.open(snapshot(resolve(directory, 'missing.mjcf'))), { code: 'INVALID_SCENE' })
+    if (process.platform === 'win32') {
+      await assert.rejects(provider.open(snapshot('file://example.invalid/D:/model.xml')), { code: 'RESOURCE_NOT_LOCAL' })
+    }
+  } finally {
+    await provider.dispose()
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
 test('A08 明确原三角面：非凸/采样拒；凸体与旧default保留，失败sync不污染旧world',{skip:available?false:'缺少Mu解释器',timeout:30_000},async()=>{
  const directory=mkdtempSync(resolve(tmpdir(),'a08-mu-exact-')),provider=new MuJoCoProvider({pythonPath:python})
  const tetra=resolve(directory,'convex.obj'),ring=resolve(directory,'ring.obj')

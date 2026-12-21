@@ -525,6 +525,15 @@ describe("引擎运行时三态", () => {
   }
 
   test("解释器在但 SDK 不在 = broken（空壳 venv 的实测教训），不是 ready", () => {
+    // Windows 独立解释器与 venv 都定位到自身前缀，不能误用上级运行时
+    const prefix = join("runtime", "python")
+    const site = join(prefix, "Lib", "site-packages")
+    for (const file of ["python.exe", join("Scripts", "python.exe")]) {
+      const candidates = sitePackagesCandidates(join(prefix, file))
+      expect(candidates).toContain(site)
+      expect(candidates).not.toContain(join("runtime", "Lib", "site-packages"))
+    }
+
     const shell = fakeRuntime("isaacsim", true, false)
     expect(sitePackagesCandidates(shell).some(directory => directory.includes("site-packages"))).toBe(true)
     expect(sdkInstalled(sitePackagesCandidates(shell), "isaacsim")).toBe(false)
@@ -574,26 +583,30 @@ describe("引擎运行时三态", () => {
   test("轻量发现探测：解释器能发现=importable、找不到=missing、跑不起来=unavailable（不 import 重 SDK）", () => {
     const root = mkdtempSync(join(tmpdir(), "w14-probe-"))
     roots.push(root)
-    const stub = join(root, "python-found")
-    writeFileSync(stub, "#!/bin/sh\necho SDK_PROBE_FOUND\nexit 0\n", { mode: 0o755 })
-    chmodSync(stub, 0o755)
-    const missingStub = join(root, "python-missing")
-    writeFileSync(missingStub, "#!/bin/sh\necho SDK_PROBE_MISSING\nexit 3\n", { mode: 0o755 })
-    chmodSync(missingStub, 0o755)
+    const windows = process.platform === "win32"
+    const python = windows ? process.env.LYAPUNOV_MUJOCO_PYTHON || Bun.which("python.exe") : null
+    const stub = python || join(root, "python-found")
+    const missingStub = python || join(root, "python-missing")
+    if (!windows) {
+      writeFileSync(stub, "#!/bin/sh\necho SDK_PROBE_FOUND\nexit 0\n", { mode: 0o755 })
+      chmodSync(stub, 0o755)
+      writeFileSync(missingStub, "#!/bin/sh\necho SDK_PROBE_MISSING\nexit 3\n", { mode: 0o755 })
+      chmodSync(missingStub, 0o755)
+    }
     const shell = join(root, "python-shell")
     writeFileSync(shell, "# 不可执行\n")
 
     clearSdkImportCache()
-    expect(probeSdkImport(stub, "isaacsim").state).toBe("importable")
+    expect(probeSdkImport(stub, windows ? "sys" : "isaacsim").state).toBe("importable")
     clearSdkImportCache()
-    expect(probeSdkImport(missingStub, "isaacsim").state).toBe("missing")
+    expect(probeSdkImport(missingStub, windows ? "_lyapunov_missing_sdk_test_" : "isaacsim").state).toBe("missing")
     clearSdkImportCache()
     const unavailable = probeSdkImport(shell, "isaacsim")
     expect(unavailable.state).toBe("unavailable")
     expect(unavailable.detail).toContain("无法运行解释器核对")
     // 缓存复用：同一事实重复探仍稳定（产品路径不在每次设置页刷新时重复起子进程）。
     clearSdkImportCache()
-    expect(probeSdkImport(stub, "isaacsim").state).toBe("importable")
+    expect(probeSdkImport(stub, windows ? "sys" : "isaacsim").state).toBe("importable")
   })
 })
 

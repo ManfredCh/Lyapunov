@@ -39,6 +39,11 @@ def owned_geom(world, entity_id):
             (model.geom_contype[i] or model.geom_conaffinity[i])]
 
 
+def collision_enabled(model, i, j):
+    return ((model.geom_contype[i] & model.geom_conaffinity[j]) or
+            (model.geom_contype[j] & model.geom_conaffinity[i]))
+
+
 def clearance(world, action, spec, error):
     """按轨迹关节插值抽样。载荷刚性相对位姿只写入预演数据，活体世界的装配方式保持不变。"""
     robot = action['entityId']
@@ -102,7 +107,7 @@ def clearance(world, action, spec, error):
         for role, actors in (('robot',robot_geoms),('payload',payload_geoms)):
             for i in actors:
                 for j in obstacles:
-                    if not ((model.geom_contype[i] & model.geom_conaffinity[j]) or (model.geom_contype[j] & model.geom_conaffinity[i])):
+                    if not collision_enabled(model,i,j):
                         continue
                     value = float(mj.mj_geomDistance(model,scratch,i,j,cap,None))
                     if minima[role] is None or value < minima[role]['distanceM']:
@@ -124,7 +129,25 @@ def start_monitor(world, request, error):
         raise error('EVALUATION_INVALID_LIMITS', '需要夹持力、其他接触力和关节速度的显式仿真限值')
     if getattr(world,'evaluation_monitor',None):
         raise error('EVALUATION_ALREADY_RUNNING', '当前世界已经在采样')
+    model = world.model
+    ranges = {}
+    for name, joint in world.info(robot)['joints'].items():
+        jid = joint['id']
+        kind = int(model.jnt_type[jid])
+        if kind not in (int(mj.mjtJoint.mjJNT_HINGE), int(mj.mjtJoint.mjJNT_SLIDE)):
+            continue
+        q = float(world.data.qpos[joint['qpos']])
+        ranges[name] = {'unit':'rad' if kind == int(mj.mjtJoint.mjJNT_HINGE) else 'm',
+                        'limits':model.jnt_range[jid].tolist() if model.jnt_limited[jid] else None,
+                        'min':q,'max':q,'maxOverflow':0.}
+    # 限制逐步距离查询开销。超预算或含柔性体时仍统计全部实际接触，不推断净空。
+    actors, obstacles = owned_geom(world,robot), owned_geom(world,target)
+    pairs = []
+    if not model.nflex and len(actors)*len(obstacles) <= 600:
+        pairs = [(i,j) for i in actors for j in obstacles if collision_enabled(model,i,j)]
     world.evaluation_monitor = {'robotId':robot,'targetId':target,'generation':world.generation,
+        'jointRanges':ranges,'_pairs':pairs,'targetClearance':None,
+        'robotContacts':{k:{'count':0,'maxPenetrationM':0.} for k in ('self','target','other')},
         'startStep':world.step_index,'samples':0,'limits':dict(limits),'peaks':{n:0. for n in names},'includesInitial':True}
     sample(world)
     return {'worldId':world.id,'generation':world.generation,'startStep':world.step_index}
@@ -136,8 +159,34 @@ def sample(world):
         return
     contacts = world.contact_summary(monitor['robotId'])
     target = monitor['targetId']
-    speeds = [abs(float(world.data.qvel[j['dof']])) for j in world.info(monitor['robotId'])['joints'].values()
-              if int(world.model.jnt_type[j['id']]) == int(mj.mjtJoint.mjJNT_HINGE)]
+    robot = monitor['robotId']
+    joints = world.info(robot)['joints']
+    speeds = []
+    for name, stats in monitor['jointRanges'].items():
+        joint = joints[name]
+        q = float(world.data.qpos[joint['qpos']])
+        stats['min'] = min(stats['min'],q)
+        stats['max'] = max(stats['max'],q)
+        if stats['limits'] is not None:
+            low,high = stats['limits']
+            stats['maxOverflow'] = max(stats['maxOverflow'],low-q,q-high)
+        if stats['unit'] == 'rad':
+            speeds.append(abs(float(world.data.qvel[joint['dof']])))
+    # 力摘要排除了自碰和无归属的世界几何，直接累计原生接触点数（同一点跨步重复计数）。
+    from static_triangle_surface import contact_side
+    for contact in world.data.contact:
+        a,b = (world.entity_of_geom(contact_side(world.model,contact,i)[2]) for i in (0,1))
+        if robot not in (a,b):
+            continue
+        other = b if a == robot else a
+        entry = monitor['robotContacts']['self' if other == robot else 'target' if other == target else 'other']
+        entry['count'] += 1
+        entry['maxPenetrationM'] = max(entry['maxPenetrationM'],-float(contact.dist))
+    if monitor['_pairs']:
+        cap = .3
+        distance = min(float(mj.mj_geomDistance(world.model,world.data,i,j,cap,None)) for i,j in monitor['_pairs'])
+        if monitor['targetClearance'] is None or distance < monitor['targetClearance']['distanceM']:
+            monitor['targetClearance'] = {'distanceM':distance,'distanceCapM':cap,'step':world.step_index}
     step_values = {'graspForceN':contacts.get(target,{}).get('maxContactForceN',0.),
         'otherForceN':max((value['maxContactForceN'] for key,value in contacts.items() if key != target),default=0.),
         'jointSpeedRps':max(speeds,default=0.)}
@@ -151,6 +200,7 @@ def finish_monitor(world,error):
     if not monitor or monitor['generation']!=world.generation or monitor['samples']<=0:
         raise error('EVALUATION_NO_SAMPLES', '无同代次的原生逐步采样')
     world.evaluation_monitor = None
+    del monitor['_pairs']
     faults = [name for name,value in monitor['peaks'].items() if value>monitor['limits'][name]]
     return {'worldId':world.id,'sceneRevision':world.applied_revision,'endStep':world.step_index,
         **monitor,'passed':not faults,'violations':faults,'source':'mujoco-native-step-peak'}

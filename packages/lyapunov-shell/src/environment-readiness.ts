@@ -31,7 +31,7 @@
 
 import { execFileSync } from "node:child_process"
 import { existsSync, lstatSync, readdirSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { basename, dirname, join } from "node:path"
 import {resolveSdkPython, SDK_PYTHON_ENV, SDK_PYTHON_PACKAGE_PATH, type SdkPythonSource} from "../../lyapunov-product-bundle/src/sdk-python.mjs"
 import {inspectIsaacPythonSync} from "../../lyapunov-product-bundle/src/isaac-sdk-probe.mjs"
 
@@ -160,7 +160,9 @@ export interface EngineRuntimeFacts {
 
 /** 解释器所在 venv/conda 前缀 → site-packages 候选（覆盖 venv 与 conda 两种布局）。 */
 export function sitePackagesCandidates(python: string): string[] {
-  const prefix = dirname(dirname(python))
+  const bin = dirname(python)
+  // Windows 独立 CPython 的 python.exe 在前缀根目录，venv 则在 Scripts 里。
+  const prefix = /^python(?:3(?:\.\d+)?)?\.exe$/i.test(basename(python)) && !/^scripts$/i.test(basename(bin)) ? bin : dirname(bin)
   const candidates: string[] = []
   const lib = join(prefix, "lib")
   try {

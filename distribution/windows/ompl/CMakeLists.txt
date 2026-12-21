@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.24)
+project(ompl_win VERSION 2.0.1 LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(Python 3.12 EXACT COMPONENTS Interpreter Development.Module REQUIRED)
+add_compile_options(/utf-8 /bigobj /EHsc /wd4996)
+add_compile_definitions(NOMINMAX BOOST_ALL_NO_LIB _HAS_AUTO_PTR_ETC=0 _USE_MATH_DEFINES)
+add_subdirectory(ompl-2.0.1/external/nanobind)
+set(bindings "${CMAKE_CURRENT_SOURCE_DIR}/ompl-2.0.1/py-bindings")
+file(GLOB_RECURSE sources "${bindings}/base/*.cpp" "${bindings}/control/*.cpp" "${bindings}/geometric/*.cpp" "${bindings}/util/*.cpp" "${bindings}/tools/*.cpp")
+nanobind_add_module(_ompl STABLE_ABI ${sources} "${bindings}/python.cpp")
+target_include_directories(_ompl PRIVATE pkg/Library/include/ompl-2.0 deps/Library/include eigen5/Library/include/eigen3)
+target_link_libraries(_ompl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/pkg/Library/lib/ompl.lib" "${CMAKE_CURRENT_SOURCE_DIR}/deps/Library/lib/boost_serialization.lib" psapi ws2_32)
+# MSVC does not define POSIX ssize_t; Cost.cpp also needs <string> for std::to_string.
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/msvc.h" "#include <string>\n#include <cstddef>\nusing ssize_t = std::ptrdiff_t;\n")
+set_source_files_properties("${bindings}/base/Cost.cpp" "${bindings}/base/spaces/RealVectorStateSpace.cpp"
+    PROPERTIES COMPILE_OPTIONS "/FI${CMAKE_CURRENT_BINARY_DIR}/msvc.h")

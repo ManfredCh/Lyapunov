@@ -8,7 +8,7 @@ import {urdfVisualBounds} from './urdf-bounds.ts'
 import {mjcfOriginalBounds} from './mjcf-bounds.ts'
 import { createReadStream, existsSync } from "node:fs"
 import { createHash } from "node:crypto"
-import { basename, dirname, extname, relative, resolve } from "node:path"
+import { basename, dirname, extname, isAbsolute, relative, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { XMLParser, XMLValidator } from "fast-xml-parser"
 import { Euler, Matrix4, Quaternion, Vector3 } from "three"
@@ -44,7 +44,7 @@ const robotMeshExtensions = [...mujocoMeshExtensions, ".glb"]
 
 export function localPath(uri: string, base = process.cwd()): string {
   if (uri.startsWith("file:")) return fileURLToPath(uri)
-  if (/^[a-z][a-z+.-]*:/i.test(uri)) throw new Error(`LOCAL_FILE_REQUIRED: ${uri}`)
+  if (!isAbsolute(uri) && /^[a-z][a-z+.-]*:/i.test(uri)) throw new Error(`LOCAL_FILE_REQUIRED: ${uri}`)
   return resolve(base, uri)
 }
 export async function fileStamp(path: string, content = true): Promise<FileStamp> {

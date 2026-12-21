@@ -1,6 +1,6 @@
-import {mkdir,readFile,readlink,lstat,symlink,rename,rm,readdir,unlink,realpath,appendFile} from 'node:fs/promises'
+import {mkdir,readFile,readlink,lstat,symlink,readdir,unlink,realpath,appendFile} from 'node:fs/promises'
 import {dirname,basename,resolve,join,isAbsolute} from 'node:path'
-import {randomUUID} from 'node:crypto'
+import {replaceDirectoryLink} from './directory-link.ts'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {createRequire} from 'node:module'
 import {composeEntries,loadOptionalPatches,loadOverlayPatches,resolveBundleDir} from '@deepseek-ai/dsh-app-boot'
@@ -85,7 +85,7 @@ export async function linkProductPackage(profileDirectory:string,packageName:str
  await mkdir(profileDirectory,{recursive:true})
  await createLocalDirectory(join(profileDirectory,'node_modules'))
  if(packageName.startsWith('@'))await createLocalDirectory(dirname(link))
- try{await symlink(target,link,'dir');return {updated:false}}
+ try{await symlink(target,link,'junction');return {updated:false}}
  catch(error){if((error as NodeJS.ErrnoException).code!=='EEXIST')throw error}
  if(!(await lstat(link)).isSymbolicLink())throw new Error('PRODUCT_PACKAGE_CONFLICT: '+packageName+' 不是产品符号链接')
  const previous=await readlink(link),oldTarget=resolve(dirname(link),previous)
@@ -97,12 +97,7 @@ export async function linkProductPackage(profileDirectory:string,packageName:str
  if(!owned||!sameName||(dangling&&!await verifiablePackageTarget(target,packageName)))
   throw new Error('PRODUCT_PACKAGE_CONFLICT: '+packageName+' 指向自定义或已不可确认的安装（原链接：'+previous+'），原链接已保留')
  if(dangling)await recordLinkRecovery(profileDirectory,packageName,previous,resolve(target))
- const temporary=link+'.lyapunov-next-'+randomUUID()
- try{
-  await symlink(target,temporary,'dir')
-  if(await readlink(link)!==previous)throw new Error('PRODUCT_PACKAGE_CONFLICT: '+packageName+' 在启动期间被修改')
-  await rename(temporary,link)
- }finally{await rm(temporary,{force:true})}
+ await replaceDirectoryLink(link,target,previous,'PRODUCT_PACKAGE_CONFLICT: '+packageName+' 在启动期间被修改')
  return {updated:true}
 }
 

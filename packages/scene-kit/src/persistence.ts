@@ -1,6 +1,7 @@
 import { mkdir, open, readFile, rename, rm } from "node:fs/promises"
 import { dirname } from "node:path"
 import { randomUUID } from "node:crypto"
+import { syncDirectoryDurable } from "./resource-transaction.ts"
 
 export async function atomicJSON(path: string, value: unknown): Promise<void> {
   await mkdir(dirname(path), { recursive: true })
@@ -11,8 +12,7 @@ export async function atomicJSON(path: string, value: unknown): Promise<void> {
     await file.sync()
   } finally { await file.close() }
   try { await rename(temporary, path) } catch (error) { await rm(temporary, { force: true }); throw error }
-  const directory = await open(dirname(path), "r")
-  try { await directory.sync() } finally { await directory.close() }
+  await syncDirectoryDurable(dirname(path))
 }
 
 export async function readJSON<T>(path: string): Promise<T> {

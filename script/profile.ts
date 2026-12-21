@@ -410,6 +410,7 @@ export async function backendEnvironment(mode:RunMode, paths:ReturnType<typeof r
     env.XDG_CACHE_HOME=join(privateRoot,"cache")
     env.XDG_STATE_HOME=join(privateRoot,"state")
     env.TMPDIR=join(privateRoot,"tmp")
+    if(process.platform==="win32")env.TEMP=env.TMP=env.TMPDIR
     if(mode==="guest"){env.USERPROFILE=privateRoot;env.APPDATA=join(privateRoot,"config");env.LOCALAPPDATA=join(privateRoot,"data")}
   }
   if(mode==="formal"){

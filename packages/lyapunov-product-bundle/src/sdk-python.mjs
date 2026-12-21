@@ -23,9 +23,14 @@ export const SDK_PYTHON_ENV = {
   newton: 'LYAPUNOV_NEWTON_PYTHON',
 }
 
+// 浏览器工作台也导入上面的环境变量名，只有 Host 解析路径时才能读取 process。
+function mujocoExecutable() {
+  return process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python'
+}
+
 /** 与 install-provider 一致的包内独立安装落点（相对 PRODUCT_ROOT）。 */
 export const SDK_PYTHON_PACKAGE_PATH = {
-  mujoco: '.runtime/sim-python/bin/python',
+  get mujoco() { return `.runtime/sim-python/${mujocoExecutable()}` },
   isaac: '.runtime/conda/envs/isaac/bin/python',
   // Newton 必须独立环境：它自带 mujoco~=3.12.0 / mujoco-warp~=3.12.0 的 pin，与产品 mujoco 3.13.0 冲突。
   newton: '.runtime/newton-env/bin/python',
@@ -105,5 +110,5 @@ export function resolveSdkPython(root, engine, env = process.env, options = {}) 
     if (saved) return {python: saved, source: 'saved-preference'}
   }
   const pluginData = engine === 'mujoco' ? env?.LYAPUNOV_PLUGIN_DATA_ROOT?.trim() : undefined
-  return {python: pluginData ? join(pluginData, 'mujoco', 'bin', 'python') : join(root, relative), source: 'package-default'}
+  return {python: pluginData ? join(pluginData, 'mujoco', mujocoExecutable()) : join(root, relative), source: 'package-default'}
 }
