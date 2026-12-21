@@ -174,7 +174,8 @@ describe('Resource authority journal：大定义不再重复内联，原事务�
   test('快照目录软链越界在写入前拒绝；旧损坏日志保原件且具名阻断', async () => {
     const f = await authorityFixture()
     try {
-      const outside = join(f.root, 'outside'); await mkdir(outside); await mkdir(f.library.catalogRoot, { recursive: true }); await symlink(outside, join(f.library.catalogRoot, 'operations'), 'dir')
+      const outside = join(f.root, 'outside'); await mkdir(outside); await mkdir(f.library.catalogRoot, { recursive: true })
+      await symlink(outside, join(f.library.catalogRoot, 'operations'), process.platform === 'win32' ? 'junction' : 'dir')
       await expect(f.library.import(await f.input('escape'))).rejects.toThrow('RESOURCE_AUTHORITY_VALUE_PATH_ESCAPE')
       expect(await readdir(outside)).toEqual([])
       const bad = '{not-json'; await writeFile(f.library.journalPath, bad)

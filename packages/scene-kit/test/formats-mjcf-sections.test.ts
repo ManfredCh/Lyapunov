@@ -23,7 +23,8 @@ import { describe, expect, test } from "bun:test"
 import { existsSync, readFileSync } from "node:fs"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { basename, join } from "node:path"
+import { pathToFileURL } from "node:url"
 
 import { parseAsset, robotVisual } from "../src/formats.ts"
 
@@ -51,7 +52,7 @@ const geomList = (doc: any): any[] => {
 }
 /** 在临时目录里写几个文件，跑完删掉。 */
 async function withFiles(files: Record<string, string|Uint8Array>, run: (dir: string) => Promise<void>): Promise<void> {
-  const base = await mkdtemp(join(tmpdir(), "lyapunov-mjcf-"))
+    const base = await mkdtemp(join(tmpdir(), "lyapunov-mjcf 中文-"))
   try {
     for (const [name, content] of Object.entries(files)) await writeFile(join(base, name), content)
     await run(base)
@@ -106,7 +107,7 @@ describe("include + 重复段：两侧内容都保留", () => {
     expect(jointNames(doc)).toEqual(["arm_joint", "tool_joint"])
     // geomList 先取 worldbody 直属的 geom，再按 body 层级走：世界层的地面排在各 body 的 geom 之前。
     expect(geomList(doc).map((geom: any) => geom.name ?? geom.mesh)).toEqual(["floor", "arm_link", "tool_link", "table_geom"])
-    expect(robot.baseUri).toBe(`file://${duplicate}/`)
+    expect(robot.baseUri).toBe(pathToFileURL(duplicate + "/").href)
     // 路径语义：`file` 保持原样，按"文档目录 + 生效 meshdir"就能落到真实文件上。
     for (const mesh of values(doc.asset.mesh)) expect(existsSync(join(duplicate, doc.compiler.meshdir, mesh.file))).toBe(true)
   })
@@ -139,7 +140,7 @@ describe("include + 重复段：两侧内容都保留", () => {
       expect(geomList(doc).map((geom: any) => geom.mesh)).toEqual(["tool"])
       expect(bodyNames(doc)).toEqual(["b"])
       // 依赖闭包也要认这个网格（否则"显示读得到、依赖找不到"）。
-      expect((await parseAsset(join(base, "parent.xml"))).dependencies.map(stamp => stamp.path.split("/").pop()).sort()).toEqual(["child.xml", "parent.xml", "tool.stl"])
+      expect((await parseAsset(join(base, "parent.xml"))).dependencies.map(stamp => basename(stamp.path)).sort()).toEqual(["child.xml", "parent.xml", "tool.stl"])
     })
   })
 
@@ -179,7 +180,7 @@ describe("include + 重复段：两侧内容都保留", () => {
   test("依赖闭包覆盖重复段与 include 里的全部网格（parseAsset）", async () => {
     const parsed = await parseAsset(join(duplicate, "scene.xml"))
     expect(parsed.kind).toBe("robot")
-    expect(parsed.dependencies.map(stamp => stamp.path.split("/").pop()).sort()).toEqual(["a.stl", "b.stl", "c.stl", "robot.xml", "scene.xml"])
+    expect(parsed.dependencies.map(stamp => basename(stamp.path)).sort()).toEqual(["a.stl", "b.stl", "c.stl", "robot.xml", "scene.xml"])
   })
 })
 

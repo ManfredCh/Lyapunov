@@ -41,7 +41,8 @@ app.setName("LyapunovDSH")
 if(process.platform==="linux")app.setDesktopName("lyapunov-desktop.desktop")
 // 环境文件里常见的空值必须回落到平台默认数据目录；否则 resolve("") 会把数据根变成当前工作目录。
 const configuredDataRoot=readRuntimeEnv(process.env,"desktopDataDir")?.trim()
-const dataRoot=resolveDesktopDataRoot({configured:configuredDataRoot,packaged:app.isPackaged,defaultUserData:app.getPath("userData"),productRoot:PRODUCT_ROOT,mode})
+// 显式目录与源码启动均不依赖系统漫游目录（隔离的 Windows 配置下可能不可用）。
+const dataRoot=resolveDesktopDataRoot({configured:configuredDataRoot,packaged:app.isPackaged,get defaultUserData(){return app.getPath("userData")},productRoot:PRODUCT_ROOT,mode})
 mkdirSync(dataRoot,{recursive:true})
 app.setPath("userData",dataRoot)
 const nvidiaRendering=process.argv.includes("--nvidia-rendering"),softwareRendering=process.argv.includes("--software-rendering")

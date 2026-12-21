@@ -3,7 +3,8 @@ from array import array
 import math
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from urllib.parse import urlparse, unquote
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 import numpy as np
 import mujoco as mj
 
@@ -128,7 +129,7 @@ def authored_island_selection(cfg, child, error):
             parsed = urlparse(str(value))
             if parsed.netloc not in ('', 'localhost'):
                 raise error('STATIC_TRIANGLE_ISLAND_SELECTION_UNVERIFIED', '原件求解声明必须为本地文件')
-            return Path(unquote(parsed.path))
+            return Path(url2pathname(parsed.path))
         return Path(value)
     if cfg.get('sourcePath'):
         pending.append((local_xml_path(cfg['sourcePath']), None))

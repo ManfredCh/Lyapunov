@@ -31,7 +31,7 @@ for(const name of packages){
   if(!await Bun.file(join(dir,"package.json")).exists())continue
   const pkg=JSON.parse(await readFile(join(dir,"package.json"),"utf8"))
   const link=join(root,"node_modules",pkg.name);await mkdir(resolve(link,".."),{recursive:true})
-  try{await symlink(dir,link,"dir")}catch(e){if((e as NodeJS.ErrnoException).code!=="EEXIST")throw e}
+  try{await symlink(dir,link,process.platform==="win32"?"junction":"dir")}catch(e){if((e as NodeJS.ErrnoException).code!=="EEXIST")throw e}
   const entry=join(dir,"src/plugin.ts")
   if(!await Bun.file(entry).exists())continue
   await mkdir(join(dir,"dist"),{recursive:true})

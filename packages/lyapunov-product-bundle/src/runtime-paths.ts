@@ -141,14 +141,14 @@ export async function ensureWorkspaceMapping(input: { productRoot: string; works
   const { relative } = await import("node:path")
   const changed: string[] = []
   const link = async (path: string, target: string) => {
-    const want = relative(join(path, ".."), target) || target
+    const want = process.platform === "win32" ? resolve(target) : relative(join(path, ".."), target) || target
     const existing = await lstat(path).catch(() => undefined)
     if (existing?.isSymbolicLink()) {
       const { readlink } = await import("node:fs/promises")
       if ((await readlink(path).catch(() => "")) === want) return
       await rm(path, { force: true })
     } else if (existing) return // 同名真实目录属于用户内容，不接管
-    await symlink(want, path)
+    await symlink(want, path, process.platform === "win32" ? "junction" : "dir")
     changed.push(path)
   }
   await mkdir(input.workspaceRoot, { recursive: true })

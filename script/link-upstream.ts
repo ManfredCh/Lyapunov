@@ -1,7 +1,7 @@
-import { readdir, readFile, mkdir, symlink, readlink, rename, rm, lstat, realpath, unlink } from "node:fs/promises"
+import { readdir, readFile, mkdir, symlink, readlink, lstat, realpath, unlink } from "node:fs/promises"
 import { existsSync } from "node:fs"
 import { join, resolve, relative, dirname, isAbsolute, basename, sep } from "node:path"
-import { randomUUID } from "node:crypto"
+import { replaceDirectoryLink } from "./directory-link.ts"
 import { canonicalTargetPath } from "../packages/lyapunov-contracts/src/writable-boundary.ts"
 
 type Manifest = {
@@ -178,20 +178,14 @@ export async function linkUpstream(root = resolve(import.meta.dirname, ".."), op
     await mkdir(modules, { recursive: true }); await localDirectory(modules)
     await mkdir(dirname(change.destination), { recursive: true }); await localDirectory(dirname(change.destination))
     if (change.kind === "create") {
-      await symlink(change.target!, change.destination, "dir"); count++; continue
+      await symlink(change.target!, change.destination, "junction"); count++; continue
     }
     if (await readlink(change.destination) !== change.previous) throw new Error(`UPSTREAM_LINK_CONFLICT: 链接在更新期间改变 ${change.destination}`)
     if (change.kind === "prune") {
       if (!options.replaceOwned && existsSync(change.destination)) throw new Error(`UPSTREAM_LINK_CONFLICT: 悬空链接在更新期间恢复 ${change.destination}`)
       await unlink(change.destination); pruned++; continue
     }
-    const temporary = change.destination + ".upstream-next-" + randomUUID()
-    try {
-      await symlink(change.target!, temporary, "dir")
-      if (await readlink(change.destination) !== change.previous) throw new Error(`UPSTREAM_LINK_CONFLICT: 链接在更新期间改变 ${change.destination}`)
-      await rename(temporary, change.destination)
-    }
-    finally { await rm(temporary, { force: true }) }
+    await replaceDirectoryLink(change.destination, change.target!, change.previous!, `UPSTREAM_LINK_CONFLICT: 链接在更新期间改变 ${change.destination}`)
     updated++
   }
   return { upstream, linked: count, updated, pruned }

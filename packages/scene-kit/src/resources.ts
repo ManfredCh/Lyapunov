@@ -13,7 +13,7 @@ import { atomicJSON, fileTransaction, readJSON, safeId } from "./persistence.ts"
 import { fileStamp, localPath, parseAsset, sourceTransform, type FileStamp, type ParsedAsset } from "./formats.ts"
 import type {SourceTexturePolicy} from './geometry-source-deps.ts'
 import { materializedHome, resolveSceneLayout, type ResolvedSceneLayout, type SceneLayout, type SceneLayoutDomain } from "./layout.ts"
-import { assertDirectoryCreatable, moveFilesDurable } from "./resource-transaction.ts"
+import { assertDirectoryCreatable, moveFilesDurable, syncDirectoryDurable } from "./resource-transaction.ts"
 import {PHYSICALIZATION_BUDGET_KEYS,physicalizationBudgets,physicalizationBudgetIdentity,validatePhysicalizationBudgets,type PhysicalizationBudgetOptions} from './physicalization-parameters.ts'
 
 export interface ResourceNetworkProvenance { sourceUrl: string; fetchedAt: string; sha256: string; byteLength: number; glbVersion: string; contentType: string; maxBytes: number; redirectsFollowed: 0; externalDependencies: 0 }
@@ -703,7 +703,7 @@ export class ResourceLibrary {
   }
   private async syncAuthorityObjects(directory: string): Promise<void> {
     for (const path of [directory, dirname(directory), this.catalogRoot]) {
-      const parent = await open(path, "r"); try { await parent.sync() } finally { await parent.close() }
+      await syncDirectoryDurable(path)
     }
   }
   private async storeAuthorityValue(value: unknown): Promise<AuthorityValueRef> {

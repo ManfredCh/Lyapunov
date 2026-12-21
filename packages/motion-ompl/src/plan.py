@@ -14,7 +14,18 @@ def scalar_joint_types():
 def plan(req):
     from ompl import base as ob, geometric as og
     import mujoco,numpy as np
-    model=mujoco.MjModel.from_xml_path(req['modelPath']); data=mujoco.MjData(model)
+    path=req['modelPath']
+    if sys.platform=='win32' and not path.isascii():
+      # Windows 的 MuJoCo 原生文件接口可能读不到 UTF-8 路径。独立 worker
+      # 用 Python 读取原件，加载期间以模型目录为基准解析相对 include 和 mesh。
+      from contextlib import chdir
+      from pathlib import Path
+      source=Path(path).absolute()
+      with chdir(source.parent):
+        model=mujoco.MjModel.from_xml_path(source.name,assets={source.name:source.read_bytes()})
+    else:
+      model=mujoco.MjModel.from_xml_path(path)
+    data=mujoco.MjData(model)
     names=req['jointNames'];
     if not names or len(set(names))!=len(names) or any(len(req[k])!=len(names) or not np.isfinite(req[k]).all() for k in ['startPositions','goalPositions']): raise ValueError('INVALID_JOINT_VECTOR')
     if not np.isfinite(req.get('durationS',2.)) or req.get('durationS',2.)<=0: raise ValueError('INVALID_DURATION')
@@ -33,6 +44,8 @@ def plan(req):
       if jid<0: raise ValueError('FIXED_JOINT_NOT_FOUND: '+name)
       if int(model.jnt_type[jid]) not in scalar_joints: raise ValueError('UNSUPPORTED_CAPABILITY: fixedJoints 仅支持单自由度关节: '+name)
       if isinstance(value,bool) or not isinstance(value,(int,float)) or not np.isfinite(value): raise ValueError('INVALID_JOINT_VECTOR: fixedJoints 值必须为有限数值: '+name)
+      if model.jnt_limited[jid] and not model.jnt_range[jid,0] <= value <= model.jnt_range[jid,1]:
+        raise ValueError('INVALID_JOINT_VECTOR: fixedJoints 超出关节限位: '+name)
       fixed.append((int(model.jnt_qposadr[jid]),float(value)))
     space.setBounds(bounds); ss=og.SimpleSetup(space);checks=0; rejected=0
     def valid(state):
@@ -55,6 +68,7 @@ def plan(req):
     motion={'planId':str(uuid.uuid4()),'entityId':req['entityId'],'modelVersion':req['modelVersion'],'jointNames':names,'points':[{'timeS':duration*i/(len(states)-1),'positions':[state[j] for j in range(dim)]} for i,state in enumerate(states)],'expectedGeneration':req['expectedGeneration'],'collisionContextVersion':req['collisionContextVersion']}
     return {'provider':'ompl','plan':motion,'noSolution':False,'collisionChecks':checks,'rejectedStates':rejected,'collisionModel':'MuJoCo contact geometry from supplied independent model snapshot'}
 if __name__=='__main__':
-    try: print('LYAPUNOV_RESULT='+json.dumps(plan(json.load(sys.stdin)),allow_nan=False))
+    # Node/DSH 写入 UTF-8 JSON，Windows 的 stdin 文本编码可能是本地代码页。
+    try: print('LYAPUNOV_RESULT='+json.dumps(plan(json.load(sys.stdin.buffer)),allow_nan=False))
     except ImportError as e: print('LYAPUNOV_RESULT='+json.dumps({'error':'PROVIDER_UNAVAILABLE','message':str(e)}));sys.exit(2)
     except Exception as e: print('LYAPUNOV_RESULT='+json.dumps({'error':type(e).__name__,'message':str(e)}));sys.exit(1)

@@ -678,6 +678,12 @@ export function uiCommandFields(name: string, value: unknown, roots?: ProductPat
     case 'robot_presets':
       pick('sceneId','sceneRevision','worldId','generation','entityId','nativeBodies','tcp','cameras','base')
       return out
+    case "sim_evaluation":
+      // 仅返回逐步监控的数值证据。检查点、故障配置等其他操作仍不提供机读结果。
+      if (source.source !== "mujoco-native-step-peak") return null
+      pick("worldId", "generation", "sceneRevision", "startStep", "endStep", "includesInitial", "samples",
+        "robotId", "targetId", "limits", "peaks", "jointRanges", "robotContacts", "targetClearance", "passed", "violations")
+      return out
     case "sim_reset":
       pick("status", "snapshot", "world", "frame", "affectedEntityIds")
       return out

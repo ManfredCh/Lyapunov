@@ -64,7 +64,7 @@ describe("ensureWorkspaceMapping · 人类入口 <产品根>/workspace", () => {
       const entry = join(productRoot, "workspace")
       mkdirSync(live.workspaceRoot, { recursive: true })
       mkdirSync(verify.workspaceRoot, { recursive: true })
-      symlinkSync(resolve(live.workspaceRoot), entry)
+      symlinkSync(resolve(live.workspaceRoot), entry, "junction")
 
       const changed = await ensureWorkspaceMapping({ productRoot, workspaceRoot: verify.workspaceRoot, paths: verify, claimProductEntry: false })
 
@@ -101,8 +101,8 @@ describe("ensureWorkspaceMapping · 人类入口 <产品根>/workspace", () => {
 
   test("非认领保留已有悬空入口原文，不擅自修复当前导航",async()=>{
     await withTree(async({root,productRoot})=>{
-      const paths=verification(root),entry=join(productRoot,"workspace"),old="../gone-qa-root/workspace"
-      symlinkSync(old,entry)
+      const paths=verification(root),entry=join(productRoot,"workspace"),old=process.platform==="win32"?join(root,"gone-qa-root/workspace"):"../gone-qa-root/workspace"
+      symlinkSync(old,entry,"junction")
       const changed=await ensureWorkspaceMapping({productRoot,workspaceRoot:paths.workspaceRoot,paths,claimProductEntry:false})
       expect(readlinkSync(entry)).toBe(old);expect(changed).not.toContain(entry)
     })
@@ -116,7 +116,7 @@ describe("ensureWorkspaceMapping · 人类入口 <产品根>/workspace", () => {
       for (const claimProductEntry of [true, undefined]) {
         const entry = join(productRoot, "workspace")
         rmSync(entry, { force: true })
-        symlinkSync(resolve(stale.workspaceRoot), entry)
+        symlinkSync(resolve(stale.workspaceRoot), entry, "junction")
         const changed = await ensureWorkspaceMapping({ productRoot, workspaceRoot: live.workspaceRoot, paths: live, claimProductEntry })
         expect(pointsAt(entry, live.workspaceRoot)).toBe(true)
         expect(changed).toContain(entry)
@@ -163,7 +163,7 @@ describe("调用方的『规范运行根』判定（script/profile.ts:258 的口
       mkdirSync(live.workspaceRoot, { recursive: true })
       mkdirSync(tempish.workspaceRoot, { recursive: true })
       const entry = join(productRoot, "workspace")
-      symlinkSync(resolve(live.workspaceRoot), entry)
+      symlinkSync(resolve(live.workspaceRoot), entry, "junction")
 
       // 谓词说它是规范根 ⇒ 调用方会传 claimProductEntry:true ⇒ 已有入口被抢走
       await ensureWorkspaceMapping({ productRoot, workspaceRoot: tempish.workspaceRoot, paths: tempish, claimProductEntry: isCanonical(tempish.root, "developer") })

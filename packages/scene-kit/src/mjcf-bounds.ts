@@ -14,11 +14,11 @@ export interface MjcfBoundsResult {
 // 编译器消费原件的 include/default/compiler/mesh 变换，几何只在 qpos0 用一次 forward 读回。
 // 请求闭包逐件校验两次；编译期间源变更也不能生成可用 bounds。
 const QUERY=String.raw`
-import hashlib,json,sys
+import hashlib,json,sys,os
 from pathlib import Path
 import numpy as np
 import mujoco
-req=json.load(sys.stdin)
+req=json.load(sys.stdin.buffer)
 source=Path(req['path']).resolve()
 def verify():
  for row in req['dependencies']:
@@ -29,7 +29,12 @@ def verify():
   if actual!=row['sha256']:raise ValueError('MJCF_BOUNDS_DEPENDENCY_CHANGED')
  if not any(Path(r['path']).resolve()==source for r in req['dependencies']):raise ValueError('MJCF_BOUNDS_SOURCE_NOT_IN_CLOSURE')
 verify()
-model=mujoco.MjModel.from_xml_path(str(source))
+if sys.platform=='win32' and not str(source).isascii():
+ # Windows 原生文件 API 可能按本地代码页读取路径。仅装入上面已校验的依赖，保持 scratch 为工作目录。
+ assets={Path(os.path.relpath(row['path'],source.parent)).as_posix():Path(row['path']).read_bytes() for row in req['dependencies']}
+ model=mujoco.MjModel.from_xml_path(source.name,assets=assets)
+else:
+ model=mujoco.MjModel.from_xml_path(str(source))
 data=mujoco.MjData(model)
 mujoco.mj_forward(model,data)
 if data.time!=0:raise ValueError('MJCF_BOUNDS_REFERENCE_TIME_CHANGED')
