@@ -291,7 +291,7 @@ Lyapunov负责LLM/3D优先的产品工作台与场景、工具、仿真、观察
 
 ## 从源码开发与贡献
 
-源码仓库使用固定 DSH 版本构建产品。开发需要 Git、Node.js 24+、Bun 1.4.2 和 pnpm 11.7.0；上面的消费端发行安装使用随包运行时。
+源码仓库使用固定 DSH 版本构建产品。开发需要 Git、Node.js 24+、Bun 1.4.2 和 pnpm 11.28.5；上面的消费端发行安装使用随包运行时。
 
 ```sh
 git clone https://github.com/ManfredCh/Lyapunov.git
