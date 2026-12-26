@@ -136,6 +136,10 @@ async function spzFileBounds(path: string): Promise<{ min: Vec3; max: Vec3 } | u
    }
    if (records >= count) break
   }
+ } catch {
+  // 截断的 gzip 成员会让 gunzip 抛 'error'（unexpected end of file / Z_DATA_ERROR），
+  // 异步迭代随之 reject；与结构不符同等对待，返回 undefined 而不是把 zlib 错误抛给调用方。
+  return undefined
  } finally {
   source.destroy()
   if (input !== source) input.destroy()
