@@ -40,7 +40,7 @@ function run(name, args) {
   return result.stdout
 }
 const hostVersion = run('dsh-version', ['--version']).trim()
-assert.match(hostVersion, /^0\.3\.0-rc\.\d+$/)
+assert.equal(hostVersion, JSON.parse(await readFile(new URL('../../UPSTREAM_LOCK.json', import.meta.url), 'utf8')).version)
 run('profile-create', ['--profile', profile, '--from-default-profile', 'web', '--dump-default-config'])
 run('plugin-add', ['plugin', '--profile', profile, 'add', resolve(packageArgument)])
 const manifest = JSON.parse(await readFile(join(dshHome, 'profiles', profile, 'package.json'), 'utf8'))

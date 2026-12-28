@@ -1,3 +1,4 @@
+import { createTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 /** @tier L1 @cap cpu_fixture：真实原生Loop、Tools、Jobs与Session，只有模型输入由夹具供给。 */
 import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import {describe,expect,test} from 'bun:test'
@@ -18,7 +19,7 @@ import {mkdtemp,writeFile,rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {pathToFileURL} from 'node:url'
-import {MockAdapter,textResponse,toolCallResponse} from '../../../.upstream/deepseek-harness-0.3.0-rc.2/packages/core/agent-loop/tests/mock-adapter.ts'
+import {MockAdapter,textResponse,toolCallResponse} from '../../../.upstream/deepseek-harness-0.4.0-rc.1/packages/core/agent-loop/tests/mock-adapter.ts'
 import {applyExecutionGraph} from '../src/execution-graph-host.ts'
 import {emptyExecutionGraph,foldExecutionGraph} from '../src/execution-graph.ts'
 import {EXECUTION_STATUS_SUMMARY_MAX_BYTES} from '../src/execution-status-summary.ts'
@@ -30,8 +31,8 @@ async function setup(script:ConstructorParameters<typeof MockAdapter>[0]){
   await ctx.plugin(AgentLoop)
   const adapter=new MockAdapter(script);ctx.llm.registerAdapter(['mock'],adapter)
   const read=applyExecutionGraph(ctx,'host-fixture',{recoveryBudget:3})
-  const agent=await ctx.agentLoop.create(SessionId('session-a'),{provider:'mock',model:'mock'})
-  const other=await ctx.agentLoop.create(SessionId('session-b'),{provider:'mock',model:'mock'})
+  const agent=await createTestAgent(ctx, SessionId('session-a'),{provider:'mock',model:'mock'})
+  const other=await createTestAgent(ctx, SessionId('session-b'),{provider:'mock',model:'mock'})
   const send=async()=>{agent.followup(createUserMessage({content:[{type:'text',text:'隔离目标'}],source:{kind:'user'}}));await agent.whenIdle()}
   return {ctx,adapter,agent,other,read,send,close:()=>ctx.fiber.dispose()}
  }catch(error){await ctx.fiber.dispose();throw error}
@@ -232,7 +233,7 @@ describe('原生Graph/恢复hook',()=>{
    ctx.loader.internal={version:'v2',async import(specifier:string){if(!modules.has(specifier))throw Error('unexpected fixture module');return modules.get(specifier)}} as unknown as NonNullable<typeof ctx.loader.internal>
    await ctx.loader.create({name:'cordis:include',config:{path:pathToFileURL(configPath).href}});await ctx.loader.await()
    for(const entry of Object.values(ctx.loader.store))for(const child of Object.values(entry.subtree?.store??{}))await child.fiber?.await()
-   const agent=await ctx.agentLoop.create(SessionId('loader-graph'),{provider:'mock',model:'mock'})
+   const agent=await createTestAgent(ctx, SessionId('loader-graph'),{provider:'mock',model:'mock'})
    agent.followup(createUserMessage({content:[{type:'text',text:'隔离Loader目标'}],source:{kind:'user'}}));await agent.whenIdle()
    expect(executions).toBe(2);expect(adapter.requests).toHaveLength(2);expect(agent.session.snapshotEvents().filter(row=>row.type==='lyapunov/recovery-handoff')).toHaveLength(1)
    const read=await executeToolCall(ctx, {name:'execution_status',arguments:{},agent,callId:ToolCallId('loader-read'),signal:AbortSignal.timeout(1000)})

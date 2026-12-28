@@ -1,3 +1,4 @@
+import { createTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /**
  * 原生离线回合覆盖：environment-routing 的真实规则注入、跨会话隔离和Sim归属，
@@ -26,7 +27,7 @@ import type { ContentBlock, GenerateOptions, RequestMessage, StreamChunk } from 
 import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 // 原生 runtime-context 的声明由其发布类型文件拥有；仅加载类型，不调用私有投影 API。
-import type {} from '../../../.upstream/deepseek-harness-0.3.0-rc.2/packages/core/agent-loop/lib/types/runtime-context.d.ts'
+import type {} from '../../../.upstream/deepseek-harness-0.4.0-rc.1/packages/core/agent-loop/lib/types/runtime-context.d.ts'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import SkillRegistry from '@deepseek-ai/dsh-skill'
@@ -147,8 +148,8 @@ test('原生循环：两会话当前域指针替换与clear，相同正文不追
       get: (name: string) => name === 'skills' ? { snapshot: async () => ({ skills: [], complete: true }) } : ctx.get(name as never),
     }
     await applyOfflineShell(shell as never)
-    const a = await ctx.agentLoop.create(SessionId('pointer-cross-a'), { provider: 'context-a', model: 'fixture' })
-    const b = await ctx.agentLoop.create(SessionId('pointer-cross-b'), { provider: 'context-b', model: 'fixture' })
+    const a = await createTestAgent(ctx, SessionId('pointer-cross-a'), { provider: 'context-a', model: 'fixture' })
+    const b = await createTestAgent(ctx, SessionId('pointer-cross-b'), { provider: 'context-b', model: 'fixture' })
     const aFirst = user('A-first-intent：生成一个场景。')
     const aRepeated = user('A-first-intent：生成一个场景。')
     a.followup(aFirst)
@@ -260,8 +261,8 @@ test('原生循环：迟到工具后当前事实替换，同名世界、真实�
       get: (name: string) => name === 'skills' ? { snapshot: async () => ({ skills: [], complete: true }) } : ctx.get(name as never),
     }
     await applyOfflineShell(shell as never)
-    const a = await ctx.agentLoop.create(SessionId('context-cross-a'), { provider: 'context-a', model: 'fixture' })
-    const b = await ctx.agentLoop.create(SessionId('context-cross-b'), { provider: 'context-b', model: 'fixture' })
+    const a = await createTestAgent(ctx, SessionId('context-cross-a'), { provider: 'context-a', model: 'fixture' })
+    const b = await createTestAgent(ctx, SessionId('context-cross-b'), { provider: 'context-b', model: 'fixture' })
     // 两会话读到的是**同一个世界名**（工厂固定返回 worldId=same-world），但说的是不同的环境对象：
     // 规则路径按本步消息判定，注入正文里的对象名因此逐会话可区分（A=庭院 / B=厂房）。
     // 消息里必须有建造意图词（"新建"），否则规则路径一条域指针都不注入，注入隔离就无从观察。
@@ -423,8 +424,8 @@ test('原生skill消费者：同hash正文复用、跨Session首读、JSONL恢�
     ctx.llm.registerAdapter(['reuse-a'], aModel)
     ctx.llm.registerAdapter(['reuse-b'], bModel)
     ctx.llm.registerAdapter(['reuse-restored'], restoredModel)
-    const a = await ctx.agentLoop.create(SessionId('skill-reuse-a'), { provider: 'reuse-a', model: 'fixture' })
-    const b = await ctx.agentLoop.create(SessionId('skill-reuse-b'), { provider: 'reuse-b', model: 'fixture' })
+    const a = await createTestAgent(ctx, SessionId('skill-reuse-a'), { provider: 'reuse-a', model: 'fixture' })
+    const b = await createTestAgent(ctx, SessionId('skill-reuse-b'), { provider: 'reuse-b', model: 'fixture' })
     const own = (id: string) => receipts.filter(row => row.session === id).map(row => row.value)
     aModel.plan('skill', 'skill', 'stop')
     a.followup(user('A-skill：读取当前动作契约，只回复检查结果。'))
@@ -449,7 +450,7 @@ test('原生skill消费者：同hash正文复用、跨Session首读、JSONL恢�
     expect(JSON.stringify(aModel.requests)).not.toContain('B-skill')
 
     const seed = jsonlRoundtrip(a.session.snapshotEvents(), 'skill-reuse-seed.jsonl')
-    const restoredHandle = await ctx.agents.create({ sessionId: SessionId('skill-reuse-restored'), seed, agentOptions: { provider: 'reuse-restored', model: 'fixture' } })
+    const restoredHandle = await ctx.agents.createFromData(await ctx.sessionData.create(SessionId('skill-reuse-restored'), {}, { seed }), { agentOptions: { provider: 'reuse-restored', model: 'fixture' } })
     const restored = restoredHandle.agent
     restored.model.select({ provider: 'reuse-restored', model: 'fixture' })
     restoredModel.plan('skill', 'stop')
@@ -521,7 +522,7 @@ test('JSONL旧日志实际恢复：多份legacy当前事实与目录只投影最
     for (const message of [authorization, preservedUser, annotation]) legacy.append('user/message', message, { surfaceOp: 'append' })
     const seed = jsonlRoundtrip(legacy.snapshotEvents(), 'legacy-context-seed.jsonl')
     ctx.systemPrompt.context({ name: 'fixture-current-selection', order: 8501, text: 'FRESH_RUNTIME_REVISION_2' })
-    const handle = await ctx.agents.create({ sessionId: SessionId('legacy-context-restored'), seed, agentOptions: { provider: 'legacy-restored', model: 'fixture' } })
+    const handle = await ctx.agents.createFromData(await ctx.sessionData.create(SessionId('legacy-context-restored'), {}, { seed }), { agentOptions: { provider: 'legacy-restored', model: 'fixture' } })
     handle.agent.followup(user('RESTORE-current：仅回复当前状态。'))
     await handle.agent.whenIdle()
     expect(model.requests).toHaveLength(1)
@@ -562,7 +563,7 @@ test('原生辅助压缩实际输入：旧系统与安装合成提醒退役，�
     expect(ctx.get('modelMessageProjection')).toBe(formalModelMessageProjection)
     const model = new TextAdapter()
     ctx.llm.registerAdapter(['compact-prompt-fixture'], model)
-    const agent = await ctx.agentLoop.create(SessionId('prompt-compaction'), {provider:'compact-prompt-fixture',model:'fixture'})
+    const agent = await createTestAgent(ctx, SessionId('prompt-compaction'), {provider:'compact-prompt-fixture',model:'fixture'})
     // 当前产品头由本 Session 的原生回合提交；辅助压缩不得借未记录的新 assembly 文本。
     agent.followup(user('记录本次已有产品上下文。'))
     await agent.whenIdle()
@@ -577,7 +578,7 @@ test('原生辅助压缩实际输入：旧系统与安装合成提醒退役，�
     const messages=[oldSystem,authorization,annotation,notice,toolImage]
     const tools=[{name:'fixture_read_only',description:'原生工具目录保持',parameters:{type:'object'}}]
     const rawBefore=JSON.stringify(agent.session.snapshotEvents())
-    await summarizeWithLlm(ctx,{summarizationProvider:'compact-prompt-fixture',summarizationModel:'fixture',maxTokens:1000},{messages,tools},agent,undefined)
+    await summarizeWithLlm(ctx,{summarizationProvider:'compact-prompt-fixture',summarizationModel:'fixture',maxTokens:1000,minSummaryTokens:128},{messages,tools,inputTokens:512},agent,undefined)
     expect(model.requests).toHaveLength(1)
     const request=model.requests[0]!
     captureInputEvidence('formal-compaction',request)

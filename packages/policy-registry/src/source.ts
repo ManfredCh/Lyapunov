@@ -1,3 +1,4 @@
+import { huggingFaceEndpoint as regionalHub, type DownloadRegion } from '../../lyapunov-product-bundle/src/download-endpoints.ts'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { mkdir, open, readFile, rename, stat, writeFile } from 'node:fs/promises'
@@ -68,18 +69,18 @@ export const policySource = (value?: unknown): PolicySource => {
 }
 export const policyDirectory = (root: string, provider: PolicySource, id: string, revision: string) => join(resolve(root), 'policies', ...(provider === 'modelscope' ? [] : [provider]), policyId(id).replace('/', '__'), policyRevision(revision)) // 'packs' 源沿用同族布局：provider 目录段 = 'packs'
 const headers = { 'user-agent': 'LyapunovDSH-policy/0.1' }
-/**
- * 官方 Hub 的 host（含子域）：**任何**以它为目的地的请求都是破约——配置成它、或被重定向到它，
- * 都拒绝（不静默回退官方端点）。镜像自己的签名 CDN 是另一回事（另一个域、URL 自带签名），照旧可跟随，
- * 只是不带我们的凭据。判定只看 host 后缀，不看路径。
- */
-const OFFICIAL_HF_HOST = 'huggingface.co'
-const isOfficialHuggingface = (hostname: string) => hostname === OFFICIAL_HF_HOST || hostname.endsWith('.' + OFFICIAL_HF_HOST)
-/** HF 入口：默认 hf-mirror（与大件下载纪律一致），可用 HF_ENDPOINT 覆盖；与 ModelScope endpoint 分开，互不串用。 */
-export const huggingfaceEndpoint = (configured?: string) => {
-  const value = (configured ?? process.env.HF_ENDPOINT ?? 'https://hf-mirror.com').replace(/\/$/, ''), url = new URL(value)
+/** 显式区域只从宿主偏好读取。无工作台设置时，保留独立调用的镜像与本地测试端点。 */
+const under = (host: string, domain: string) => {
+  const key = host.replace(/\.+$/, '')
+  return key === domain || key.endsWith('.' + domain)
+}
+const official = new URL(regionalHub('en_US'))
+const mirror = new URL(regionalHub('zh_CN'))
+export const huggingfaceEndpoint = (configured?: string, region?: DownloadRegion) => {
+  if (region !== undefined) return regionalHub(region)
+  const value = (configured ?? process.env.HF_ENDPOINT ?? mirror.origin).replace(/\/$/, ''), url = new URL(value)
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname))) throw new Error('POLICY_ENDPOINT_MUST_BE_HTTPS')
-  if (isOfficialHuggingface(url.hostname)) throw new Error('POLICY_HF_ENDPOINT_FORBIDDEN')
+  if (under(url.hostname, official.hostname) || url.username || url.password) throw new Error('POLICY_HF_ENDPOINT_FORBIDDEN')
   return value
 }
 const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/')
@@ -102,8 +103,8 @@ export async function huggingfaceToken(env: NodeJS.ProcessEnv = process.env): Pr
  * 凭据的**作用域**：只发给配置的 HF 端点（镜像）自己的 origin。镜像把大件交给它自己的签名 CDN 是另一个
  * origin，跳过去时**不转送** Bearer——中转 URL 已自带签名，令牌不该离开本仓配置的那一处。
  */
-const huggingfaceHeaders = async (url: string): Promise<Record<string, string>> => {
-  if (new URL(url).origin !== new URL(huggingfaceEndpoint()).origin) return {}
+const huggingfaceHeaders = async (url: string, origin: string): Promise<Record<string, string>> => {
+  if (new URL(url).origin !== origin) return {}
   const token = await huggingfaceToken()
   return token ? { authorization: `Bearer ${token}` } : {}
 }
@@ -651,7 +652,7 @@ async function getJSON(url: string, signal?: AbortSignal, trace?: PolicyFetchTra
 }
 
 /** 保存来源原字段，不把所有策略强制投影成一种视觉策略的metadata。 */
-export async function sourceSnapshot(provider: PolicySource, id: string, revision: string, endpoint: string, signal?: AbortSignal, trace?: PolicyFetchTrace): Promise<{ metadata: Record<string, unknown>; files: SourceFile[]; resolvedRevision: string }> {
+export async function sourceSnapshot(provider: PolicySource, id: string, revision: string, endpoint: string, signal?: AbortSignal, trace?: PolicyFetchTrace, hfRegion?: DownloadRegion): Promise<{ metadata: Record<string, unknown>; files: SourceFile[]; resolvedRevision: string }> {
   const attempts = trace ?? newPolicyFetchTrace({ provider, modelId: id, revision })
   // 'packs' 源只经能力包端点（pack-source.ts 的 catalog/open/stream）取件，禁止回落公开源下载。
   if (provider === 'packs') throw new Error('PACK_PUBLIC_FALLBACK_FORBIDDEN')
@@ -684,20 +685,20 @@ export async function sourceSnapshot(provider: PolicySource, id: string, revisio
     return { metadata: { ...repo, provider, id, revision: commit.sha, requestedRevision: revision }, files, resolvedRevision: commit.sha }
   }
   if (provider === 'huggingface') {
-    // HF 走 hf-mirror 同形 API：先把请求 revision 解析成固定 commit sha，再取该 commit 的完整树。
+    // HF 走区域选择的固定端点：先把请求 revision 解析成固定 commit sha，再取该 commit 的完整树。
     // 本机已登录（见 `huggingfaceToken`）时**带上凭据**：受控仓的 LFS 内容身份只有带授权才拿得到，
     // 匿名访问会被镜像掩码。身份两条各按内容算：普通文件的 tree `oid` 就是 git blob sha1（`hashFile`
     // 的 gitBlob 同算法）；LFS 大件的 `lfs.oid`/`lfs.sha256` 是内容 sha256（`downloadFile` 按 sha256 核对），
     // gitBlob 对 LFS 内容不适用故不填。manifest 仍落实测 sha256，重量校验不失守。
     // 两个元数据请求也走 `fetchScoped`：镜像把**元数据**接口 308 到官方端点时同样不许跟随。
     const scope = signal ?? new AbortController().signal
-    const endpoint = huggingfaceEndpoint(), base = `${endpoint}/api/models/${policyId(id)}`
-    const infoFetch = await fetchScoped(`${base}/revision/${encodeURIComponent(revision)}`, scope, {}, 5, { step: '解析 source', trace: attempts })
+    const endpoint = huggingfaceEndpoint(undefined, hfRegion), base = `${endpoint}/api/models/${policyId(id)}`
+    const infoFetch = await fetchScoped(`${base}/revision/${encodeURIComponent(revision)}`, scope, {}, 5, { step: '解析 source', trace: attempts, hfRegion })
     if (!infoFetch.response.ok) throw new Error(huggingfaceStatusError('POLICY_REMOTE', infoFetch.response.status, infoFetch.credential))
     const info = asObject(await infoFetch.response.json())
     if (!/^[a-f0-9]{40}$/.test(info.sha)) throw new Error('POLICY_REVISION_UNRESOLVED')
     const commit = String(info.sha)
-    const treeFetch = await fetchScoped(`${base}/tree/${commit}?recursive=true`, scope, {}, 5, { step: '解析 source', trace: attempts })
+    const treeFetch = await fetchScoped(`${base}/tree/${commit}?recursive=true`, scope, {}, 5, { step: '解析 source', trace: attempts, hfRegion })
     if (!treeFetch.response.ok) throw new Error(huggingfaceStatusError('POLICY_REMOTE', treeFetch.response.status, treeFetch.credential))
     const rows = await treeFetch.response.json()
     if (!Array.isArray(rows)) throw new Error('POLICY_REMOTE_INVALID_RESPONSE')
@@ -785,8 +786,7 @@ export async function hashFile(path: string, gitSize?: number) {
  * 返回值带上**真正给出这个应答的 origin 与它那跳有没有凭据**：判"是不是授权问题"必须看最后那一跳，
  * 否则镜像跳到 CDN、CDN 回 403 时会被报成"本机没有 HF 凭据"——那是把上游故障说成用户没登录。
  *
- * 跳转目标若是**官方 Hub**，不跟随、不发请求：那是"镜像失败后静默回退官方端点"，既破仓库纪律也把
- * 凭据带出配置的那一处（实测 hf-mirror 在 LFS `/resolve/` 上会回 308 → huggingface.co）。
+ * 镜像与官方 Hub 不能相互跳转。签名 CDN 只允许 HTTPS，离开初始源后不再携带任何令牌。
  *
  * GitHub 侧同一形状（2026-09-26 端点回退链）：凭据（`githubHeaders`）与限流覆盖（`githubRetryOverride`）
  * 都**逐跳按 host 现算** —— 只发给 `api.github.com` 那一跳。若内容接口把请求 302 到 raw 主机，
@@ -794,18 +794,23 @@ export async function hashFile(path: string, gitSize?: number) {
  * `hook.timeoutScope` / `hook.timeoutMs`：见 `boundedFetch` —— 逐件下载那一跳要的是 'connect'（建连上限到
  * 应答头即撤销），元数据与重定向每一跳保持默认的「每次尝试含读正文 30s」。
  */
-async function fetchScoped(url: string, signal: AbortSignal, extra: Record<string, string>, limit = 5, hook?: { step: PolicyFetchStep; trace?: PolicyFetchTrace; timeoutScope?: 'attempt' | 'connect'; timeoutMs?: number }) {
-  let target = url, auth = await huggingfaceHeaders(url)
+async function fetchScoped(url: string, signal: AbortSignal, extra: Record<string, string>, limit = 5, hook?: { step: PolicyFetchStep; trace?: PolicyFetchTrace; timeoutScope?: 'attempt' | 'connect'; timeoutMs?: number; hfRegion?: DownloadRegion }) {
+  const hfOrigin = new URL(huggingfaceEndpoint(undefined, hook?.hfRegion)).origin
+  const start = new URL(url), hf = start.origin === hfOrigin
+  if ((hook?.hfRegion !== undefined && !hf) || (under(start.hostname, official.hostname) && !hf) || start.username || start.password)
+    throw Error('POLICY_HF_ENDPOINT_FORBIDDEN')
+  let target = url, auth = await huggingfaceHeaders(url, hfOrigin)
   for (let hop = 0; ; hop++) {
     const hopOrigin = new URL(target).origin
-    const response = await boundedFetch(target, { signal, headers: { ...headers, ...auth, ...githubHeaders(target), ...extra }, redirect: 'manual' }, { step: hook?.step ?? '建连', trace: hook?.trace, retryOverride: githubRetryOverride(target), timeoutScope: hook?.timeoutScope, timeoutMs: hook?.timeoutMs })
+    const response = await boundedFetch(target, { signal, headers: { ...headers, ...auth, ...(hf ? {} : githubHeaders(target)), ...extra }, redirect: 'manual' }, { step: hook?.step ?? '建连', trace: hook?.trace, retryOverride: githubRetryOverride(target), timeoutScope: hook?.timeoutScope, timeoutMs: hook?.timeoutMs })
     const location = response.headers.get('location')
     if (!location || ![301, 302, 303, 307, 308].includes(response.status)) return { response, credential: 'authorization' in auth, origin: hopOrigin, url: target }
     if (hop >= limit) throw new Error('POLICY_REDIRECT_LIMIT')
     const next = new URL(location, target)
-    if (isOfficialHuggingface(next.hostname)) throw new Error(`POLICY_HF_REDIRECT_FORBIDDEN: ${next.hostname}`)
+    if (((under(next.hostname, official.hostname) || under(next.hostname, mirror.hostname)) && next.origin !== hfOrigin) ||
+        (hf && (next.username || next.password || (next.protocol !== 'https:' && next.origin !== hfOrigin)))) throw new Error(`POLICY_HF_REDIRECT_FORBIDDEN: ${next.hostname}`)
     target = next.href
-    if (next.origin !== new URL(huggingfaceEndpoint()).origin) auth = {}
+    if (next.origin !== hfOrigin) auth = {}
   }
 }
 
@@ -845,7 +850,7 @@ export const endpointFallbackAllowed = (error: unknown): boolean =>
  * 边收边落盘（**正文阶段** `stallMs` 没有收到任何字节才掐，整体耗时不限）。
  * 两个上限各管各的 —— 这正是 W25 没做到的那件事（它把两者算成了同一个总时限）。
  */
-async function downloadFileFromEndpoint(file: SourceFile, candidate: PolicySourceEndpoint, hop: string, target: string, signal: AbortSignal, resume: boolean, trace?: PolicyFetchTrace, stallMs = POLICY_DOWNLOAD_STALL_MS, connectMs = POLICY_FETCH_TIMEOUT_MS) {
+async function downloadFileFromEndpoint(file: SourceFile, candidate: PolicySourceEndpoint, hop: string, target: string, signal: AbortSignal, resume: boolean, trace?: PolicyFetchTrace, stallMs = POLICY_DOWNLOAD_STALL_MS, connectMs = POLICY_FETCH_TIMEOUT_MS, hfRegion?: DownloadRegion) {
   const part = target + '.part', identityPath = part + '.json'
   await mkdir(dirname(target), { recursive: true })
   const identity = JSON.stringify(file)
@@ -878,7 +883,7 @@ async function downloadFileFromEndpoint(file: SourceFile, candidate: PolicySourc
   // 内容接口那一跳必须声明 `Accept: application/vnd.github.raw`（要的是**原文**，不是 base64 包在 JSON 里）；
   // 凭据与限流覆盖由 `fetchScoped` **按 host 逐跳**加（只发 api.github.com）。
   const extra = { ...(candidate.accept ? { accept: candidate.accept } : {}), ...(offset ? { Range: `bytes=${offset}-` } : {}) }
-  const scopedFetch = await fetchScoped(candidate.url, scoped, extra, 5, { step: '建连', trace, timeoutScope: 'connect', timeoutMs: connectMs })
+  const scopedFetch = await fetchScoped(candidate.url, scoped, extra, 5, { step: '建连', trace, timeoutScope: 'connect', timeoutMs: connectMs, hfRegion })
   response = scopedFetch.response; credential = scopedFetch.credential; origin = scopedFetch.origin; answered = scopedFetch.url
   // 授权口径只看**应答方**：镜像自己回的 401/403 才谈得上"本机凭据有无"；镜像跳到签名 CDN 后 CDN 回的
   // 403 是上游取件失败（签名过期/被拒），照原有前缀报，不冒充授权问题、也不回显上游原文。
@@ -889,7 +894,7 @@ async function downloadFileFromEndpoint(file: SourceFile, candidate: PolicySourc
       endpoint: candidate.endpoint, url: answered, status: response.status, hop,
       diagnosis: githubStatusError(response.status, response.headers, answered, githubCredential()).message,
     })
-    throw new Error(origin === new URL(huggingfaceEndpoint()).origin
+    throw new Error(origin === new URL(huggingfaceEndpoint(undefined, hfRegion)).origin
       ? `${huggingfaceStatusError('POLICY_DOWNLOAD', response.status, credential)}: ${file.path}`
       : `POLICY_DOWNLOAD_${response.status}: ${file.path}`)
   }
@@ -934,13 +939,13 @@ async function downloadFileFromEndpoint(file: SourceFile, candidate: PolicySourc
  * （真正回应答的 origin，跟过 3xx 才算数）／`endpointsTried`（链上实际走过的端点序）／`fallbackUsed`（是否用了备用端点）。
  * 它们随 `downloadPolicy` 落进 `manifest.transfers` —— 验收问"字节从哪来"时，答案就在这一行里。
  */
-async function downloadFileOnce(file: SourceFile, target: string, signal: AbortSignal, resume: boolean, trace?: PolicyFetchTrace, stallMs = POLICY_DOWNLOAD_STALL_MS, connectMs = POLICY_FETCH_TIMEOUT_MS) {
+async function downloadFileOnce(file: SourceFile, target: string, signal: AbortSignal, resume: boolean, trace?: PolicyFetchTrace, stallMs = POLICY_DOWNLOAD_STALL_MS, connectMs = POLICY_FETCH_TIMEOUT_MS, hfRegion?: DownloadRegion) {
   const endpoints = policySourceEndpoints(file)
   const tried: string[] = []
   for (const [index, candidate] of endpoints.entries()) {
     const started = Date.now(), hop = `第 ${index + 1}/${endpoints.length} 跳`
     try {
-      const transfer = await downloadFileFromEndpoint(file, candidate, hop, target, signal, resume, trace, stallMs, connectMs)
+      const transfer = await downloadFileFromEndpoint(file, candidate, hop, target, signal, resume, trace, stallMs, connectMs, hfRegion)
       return { ...transfer, servedByEndpoint: candidate.endpoint, endpointsTried: [...tried, candidate.endpoint], fallbackUsed: index > 0 }
     } catch (error) {
       // 取消不回退：回退也是白跑，按取消传播（与既有"取消不重试"同一条纪律）。
@@ -969,12 +974,12 @@ async function downloadFileOnce(file: SourceFile, target: string, signal: AbortS
  * 最终失败抛 `PolicyFetchError`（五要素齐）；成功但中间有失败尝试时，尝试仍留在 `trace.attempts` 里。
  * `stallMs` / `connectMs` 只给单测用（生产调用点一律走默认 30s × 30s）。
  */
-export async function downloadFile(file: SourceFile, target: string, signal: AbortSignal, resume = true, trace?: PolicyFetchTrace, options: { stallMs?: number; connectMs?: number } = {}) {
+export async function downloadFile(file: SourceFile, target: string, signal: AbortSignal, resume = true, trace?: PolicyFetchTrace, options: { stallMs?: number; connectMs?: number; hfRegion?: DownloadRegion } = {}) {
   const failures: PolicyFetchAttempt[] = []
   for (let attempt = 1; attempt <= POLICY_FETCH_ATTEMPTS; attempt++) {
     const started = Date.now()
     try {
-      return await downloadFileOnce(file, target, signal, resume, trace, options.stallMs, options.connectMs)
+      return await downloadFileOnce(file, target, signal, resume, trace, options.stallMs, options.connectMs, options.hfRegion)
     } catch (error) {
       if (signal.aborted) throw signal.reason ?? new Error('POLICY_CANCELLED')
       // 内层（建连）已经做过有界重试：原样抛出，不叠乘成 9 次。
@@ -1019,7 +1024,7 @@ export const selectSourceFiles = (files: SourceFile[], selectors: string[]): Sou
   }
   return [...picked.values()]
 }
-export async function downloadPolicy(input: { dataDirectory: string; endpoint: string; provider?: PolicySource; modelId: string; revision?: string; files: string[]; signal: AbortSignal; resume?: boolean }) {
+export async function downloadPolicy(input: { dataDirectory: string; endpoint: string; provider?: PolicySource; modelId: string; revision?: string; files: string[]; signal: AbortSignal; resume?: boolean; hfRegion?: DownloadRegion }) {
   const provider = policySource(input.provider), id = policyId(input.modelId), revision = policyRevision(input.revision)
   const root = policyDirectory(input.dataDirectory, provider, id, revision), path = join(root, 'manifest.json')
   await mkdir(root, { recursive: true })
@@ -1036,7 +1041,7 @@ export async function downloadPolicy(input: { dataDirectory: string; endpoint: s
   // （改前这里失败则**没有任何清单**，会话结束后无从检索——W25 把失败可诊断性补齐）。
   await save()
   try {
-    const source = await sourceSnapshot(provider, id, revision, input.endpoint, input.signal, trace)
+    const source = await sourceSnapshot(provider, id, revision, input.endpoint, input.signal, trace, input.hfRegion)
     const selected = selectSourceFiles(source.files, input.files)
     manifest.resolvedRevision = source.resolvedRevision
     manifest.metadata = source.metadata
@@ -1051,7 +1056,7 @@ export async function downloadPolicy(input: { dataDirectory: string; endpoint: s
       if (!actual) {
         const target = join(root, file.path)
         try {
-          const transfer = await downloadFile(file, target, input.signal, input.resume, trace)
+          const transfer = await downloadFile(file, target, input.signal, input.resume, trace, { hfRegion: provider === 'huggingface' ? input.hfRegion : undefined })
           actual = transfer; manifest.transfers.push({ path: file.path, ...transfer })
         } catch (error) {
           /**

@@ -1,6 +1,8 @@
+import {prepareGuestModelProfile} from './guest-profile.ts'
+import {loadOptionalPatches} from '@deepseek-ai/dsh-app-boot'
 import {spawnSync} from "node:child_process"
 import {expect,test} from "bun:test"
-import {mkdtemp,rm} from "node:fs/promises"
+import {mkdir,mkdtemp,readFile,writeFile,rm} from "node:fs/promises"
 import {tmpdir} from "node:os"
 import {join} from "node:path"
 import {runtimePaths} from "../packages/lyapunov-product-bundle/src/runtime-paths.ts"
@@ -29,18 +31,17 @@ test("guest 装配本地owner，中央生成分享与隐藏模型provider不装�
   const rows=runtimePluginInsert({mode:"guest",surface:"web",sceneRoot:"/fixture/guest",engine:"none",grasp:"none"}),names=rows.map(row=>row.id)
   expect(names).toContain("lyapunov-scene-kit");expect(names).toContain("lyapunov-shell");expect(names).toContain("lyapunov-desktop-lifecycle")
   for(const name of ["lyapunov-lyapunov-api-client","lyapunov-lyapunov-share","lyapunov-generate-image","lyapunov-generate-tripo","lyapunov-generate-hunyuan","lyapunov-generate-marble"]){expect(names).not.toContain(name)}
-  expect(guestModelRows("/fixture/guest/dsh")).toContainEqual({id:"agent-default-model",config:{initiallyUnconfigured:true,manualOnlyPresentation:"guest"}})
-  expect(guestModelRows("/fixture/guest/dsh")).toContainEqual({id:"llm-pi-ai",disabled:false,config:{providers:{},requireCompositionPolicy:true}})
+  expect(guestModelRows("/fixture/guest/dsh").some(row=>["agent-default-model","llm-pi-ai"].includes(row.id??"") && "config" in row)).toBe(false)
   expect(rows.find(row=>row.id==="lyapunov-policy-registry")?.config?.guest).toBe(true)
   expect(rows.find(row=>row.id==="lyapunov-lyapunov-mcp-extras")?.config?.guest).toBe(true)
 })
 test("guest 使用原生 include 替换唯一 credential owner并开启空自有provider及Models",()=>{
   const warnings:string[]=[]
-  const baseline=[{id:"settings",name:"@deepseek-ai/dsh-settings-file"},{id:"credentials",name:"@deepseek-ai/dsh-credentials-local"},...["agent-default-model","llm-deepseek","llm-pi-ai","web-search-deepseek","session-title-llm","ui-settings-models"].map(id=>({id,name:id,disabled:true}))]
+  const baseline=[{id:"settings",name:"@deepseek-ai/dsh-settings"},{id:"credentials",name:"@deepseek-ai/dsh-credentials-local"},...["agent-default-model","llm-deepseek","llm-pi-ai","web-search-deepseek","session-title-llm","ui-settings-models"].map(id=>({id,name:id,disabled:true}))]
   const effective=applyEntryPatches(baseline,guestModelRows("/fixture/guest/dsh"),message=>warnings.push(message)).data
   expect(warnings).toEqual([])
   expect(effective.find(row=>row.id==="credentials")?.disabled).toBe(true)
-  expect(effective.filter(row=>!row.disabled).map(row=>row.name)).toEqual(["@deepseek-ai/dsh-settings-file","llm-pi-ai","ui-settings-models","@lyapunov/desktop/guest-credentials"])
+  expect(effective.filter(row=>!row.disabled).map(row=>row.name)).toEqual(["@deepseek-ai/dsh-settings","llm-pi-ai","ui-settings-models","@lyapunov/desktop/guest-credentials"])
 })
 
 
@@ -96,4 +97,54 @@ test('Guest与local真实Host窄环境保留显式USD解释器，子进程不回
   const child=spawnSync(process.execPath,['-e','console.log(JSON.stringify({usd:process.env.LYAPUNOV_USD_PYTHON,secret:process.env.OTHER_SECRET??null}))'],{env,encoding:'utf8'})
   expect(child.status).toBe(0);expect(JSON.parse(child.stdout)).toEqual({usd:selected,secret:null})
  }}finally{await rm(root,{recursive:true,force:true})}
+})
+
+test("DSH 0.4 游客初始无模型，重启保留显式本地视觉模型和原生编辑权限",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"lyapunov-guest-settings-"))
+ const dir=join(root,"profiles","lyapunov-guest-web"),file=join(dir,"cordis.patch.yml")
+ try{
+  await mkdir(dir,{recursive:true})
+  await prepareGuestModelProfile(dir)
+  const rows=()=>loadOptionalPatches("test",file)!
+  expect(rows()).toEqual([
+   {id:"agent-default-model",config:{initiallyUnconfigured:true,manualOnlyPresentation:"guest"}},
+   {id:"llm-pi-ai",config:{providers:{},requireCompositionPolicy:true}},
+  ])
+  const route={api:"openai-completions",baseURL:"http://127.0.0.1:19300/v1",apiKeyEnv:"LOCAL_VISION_API_KEY",defaultInput:["text","image"],models:[{id:"local-vl",contextWindow:8192}]}
+  const providers={"local-vision":route}
+  const selection={provider:"local-vision",model:"local-vl"}
+  const saved=[{id:"llm-pi-ai",config:{providers}},{id:"agent-default-model",config:selection},{id:"ui-settings-general",disabled:false}]
+  await writeFile(file,"# 旧的设置\n"+JSON.stringify(saved))
+  await prepareGuestModelProfile(dir)
+  const before=await readFile(file,'utf8')
+  await prepareGuestModelProfile(dir)
+  expect(await readFile(file,"utf8")).toBe(before)
+  expect(before).toContain("# 旧的设置")
+  const base=[{id:"agent-default-model",name:"@deepseek-ai/dsh-agent-default-model",config:{provider:"deepseek-official",model:"fallback"}},{id:"llm-pi-ai",name:"@deepseek-ai/dsh-llm-pi-ai"},{id:"ui-settings-general",name:"other"}]
+  const effective=applyEntryPatches(base,[...rows(),...guestModelRows(root)],()=>{}).data
+  expect(effective.find(row=>row.id==="agent-default-model")?.config).toEqual({...selection,initiallyUnconfigured:true,manualOnlyPresentation:"guest"})
+  expect(effective.find(row=>row.id==="llm-pi-ai")?.config).toEqual({providers,requireCompositionPolicy:true})
+  expect(rows().at(-1)).toEqual(saved.at(-1))
+  expect(JSON.stringify(guestModelRows(root))).not.toContain("LOCAL_VISION_API_KEY")
+ }finally{await rm(root,{recursive:true,force:true})}
+})
+
+test('访客 S1 只接收完整的本机定位配置，不传播密钥文本', async()=>{
+  const root=await mkdtemp(join(tmpdir(),'guest-s1-'))
+  try{
+    const paths=runtimePaths({root,mode:'guest'})
+    const config={LYAPUNOV_S1_URL:'http://127.0.0.1:8701/v1/chat/completions',
+      LYAPUNOV_S1_MODEL:'local-vl',LYAPUNOV_S1_KEY_FILE:join(root,'local-key')}
+    const create=(patch:NodeJS.ProcessEnv)=>backendEnvironment('guest',paths,
+      {parent:{...config,LYAPUNOV_S1_API_KEY:'fixture-only',...patch},isolated:true})
+    const env=await create({})
+    expect(env).toMatchObject(config)
+    expect(env.LYAPUNOV_S1_API_KEY).toBeUndefined()
+    for(const patch of [{LYAPUNOV_S1_URL:'http://example.org:8888/v1'},
+      {LYAPUNOV_S1_URL:'http://127.0.0.1:99999/v1'},{LYAPUNOV_S1_KEY_FILE:'./local'},
+      {LYAPUNOV_S1_MODEL:''},{LYAPUNOV_S1_KEY_FILE:undefined}]){
+      const rejected=await create(patch)
+      for(const k of Object.keys(config))expect(rejected[k]).toBeUndefined()
+    }
+  }finally{await rm(root,{recursive:true,force:true})}
 })

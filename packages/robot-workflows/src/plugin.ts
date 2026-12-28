@@ -14,6 +14,8 @@ import { actionSummary, frameSource, workflowPresentationMeta } from './workflow
 import { sceneOperationsFor } from '../../scene-kit/src/plugin.ts'
 import { moveTcp, type TcpMoveInput } from './move-tcp.ts'
 import { applyFlight } from './flight-tools.ts'
+import { applyDirectControl } from './direct-plugin.ts'
+import { applyRealtimeStream } from './realtime-stream-plugin.ts'
 import { wristCorrection } from './wrist-refinement.ts'
 export const name = 'lyapunov-robot-workflows'
 export const inject = ['tools', 'commands', 'jobs', 'scene']
@@ -29,12 +31,13 @@ function gripperJointsOf(description: RobotDescription): Set<string> {
   return new Set(Array.isArray(mapping) ? mapping.filter((n): n is string => typeof n === 'string') : [])
 }
 /** 组合只消费当前Profile注册的 motion_plan，不依赖 Mink 或其他Provider私有实现。 */
-export function apply(ctx: Context, config: RecordingConfig & OfflineSceneConfig = {}) {
+export function apply(ctx: Context, config: RecordingConfig & OfflineSceneConfig & {captureRoot?:string} = {}) {
   applyRecording(ctx, config)
   applyOfflineSceneWorkflows(ctx, config)
   applyFleet(ctx)
   applyFlight(ctx)
   applyCargoTransfer(ctx)
+  const streams = applyRealtimeStream(ctx)
   const tcpParameters: ParameterSchemaSpec = { input: { type: 'object', required: true, additionalProperties: false, properties: {
     worldId: { type: 'string', required: true }, robotId: { type: 'string', required: true },
     expectedGeneration: { type: 'integer', required: true, description: "Current generation reported by sim_open/robot_describe." },
@@ -57,6 +60,7 @@ export function apply(ctx: Context, config: RecordingConfig & OfflineSceneConfig
       return typeof value.result === 'string' ? JSON.parse(value.result) : value
     }, signal)
   }
+  applyDirectControl(ctx, streams, tcpPerform, config.captureRoot)
   ctx.tools.register(compatibleToolInput(defineTool({ name: 'robot_move_tcp', description: tcpDescription, parameters: tcpParameters, output: { schema: { type: 'json' }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] }, execute: async (args, exec) => await tcpPerform(args.input as unknown as TcpMoveInput, exec, exec.signal) as any })))
   ctx.commands.register({ name: 'robot_move_tcp', description: tcpDescription, input: { hint: 'worldId/robotId/expectedGeneration/deltaM JSON' }, handler: async invocation => {
     try { return { kind: 'success', text: JSON.stringify(await tcpPerform(JSON.parse(invocation.rawInput), { agent: invocation.agent }, invocation.signal)) } }

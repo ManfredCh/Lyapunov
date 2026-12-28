@@ -1,7 +1,7 @@
-export const SDK_BASE_COMMIT: "3c8592f5417a5cb74e52832ac656260f3a3b58ee"
+export const SDK_BASE_COMMIT: "a27af8b2726eccfcbdbffc1c79b5100248bb81bc"
 export const LEGACY_SDK_BASE_COMMIT: "7c3f05885033aa3aed74904d59a94692d12a47f7"
-export const RC2_PRODUCT_PATCH: "script/patches/dsh-v0.3.0-rc.2-product.patch"
-export const RC2_INTEGRITY_MANIFEST: "script/sdk-source-integrity-0.3.0-rc.2.json"
+export const RC2_PRODUCT_PATCH: "script/patches/dsh-v0.4.0-rc.1-product.patch"
+export const RC2_INTEGRITY_MANIFEST: "script/sdk-source-integrity-0.4.0-rc.1.json"
 export type SDKBaseCommit = typeof SDK_BASE_COMMIT | typeof LEGACY_SDK_BASE_COMMIT
 export interface SDKPatch {file: string; package: string}
 export interface SDKSourceProof {readonly baseCommit: SDKBaseCommit; readonly registrySignature: string; readonly baselineFiles: number; readonly affectedFiles: number}

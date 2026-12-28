@@ -2,6 +2,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-attachment'
 import type {} from '@deepseek-ai/dsh-commands'
+import type {} from '../../sim-contract/src/control-sources.ts'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -315,6 +316,18 @@ export function apply(ctx: Context, config: Config = {}) {
   // 工具名清单来自参数表（与 operations 的键逐条一致），注册期不需要任何会话实例。
   for (const name of Object.keys(robotToolParameters) as Array<keyof typeof robotToolParameters & string>) {
     const run = (input: unknown, signal: AbortSignal | undefined, agent: unknown) => {
+      // 已有控制作业占用的实体不可被另一个命令写入。停止操作始终保留。
+      if (['robot_move','robot_walk','robot_gripper','vehicle_drive','joint_move','sim_execute_batch'].includes(name)) {
+        const { worldId, action } = (input ?? {}) as { worldId?: string; action?: SimAction }
+        const motions = action?.kind === 'batch' ? action.motions : [action]
+        const session = requireSessionId(agent, name)
+        if (worldId && Array.isArray(motions)) for (const motion of motions) {
+          if (!motion?.entityId) continue
+          if (ctx.get('robotControl')?.busy(session, worldId, motion.entityId) || ctx.get('policyControl')?.busy(session, worldId, motion.entityId)) {
+            throw Error('DIRECT_CONTROL_BUSY: 先停止当前控制任务，或在直控面板改变目标。')
+          }
+        }
+      }
       // `robot_assembly_mount` 既是写（save/clear）也是读（只读查询）：只有真正落盘的形态才过写门禁；
       // 纯读查询保持会话归属与 expectedRevision 检查，在 read-only 会话里照常可用。
       if (name === 'robot_assembly_mount') {

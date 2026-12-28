@@ -449,13 +449,6 @@
       "reason": "纯退出生命周期：取消/并发单次flush-stop-close、保存失败、update/system和有界错误回执；仅注入回调，不启动Electron或Host"
     },
     {
-      "path": "packages/desktop/test/wsl-open.test.ts",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "WSL 识别与授权地址交给 Windows 宿主打开的纯函数合同，无网络、无进程启动"
-    },
-    {
       "path": "packages/desktop/test/guest-controller.test.ts",
       "declaredRunner": "bun:test",
       "markers": [],
@@ -496,6 +489,13 @@
       "markers": [],
       "decision": "include",
       "reason": "Alpha4：真实DOM启动标记的原生失败返回/重试、成功dispose与清理；临时DOM，无账号、模型、网络或用户窗口。"
+    },
+    {
+      "path": "packages/desktop/test/wsl-open.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "WSL 识别与授权地址交给 Windows 宿主打开的纯函数合同，无网络、无进程启动"
     },
     {
       "path": "packages/generate-hunyuan/test/artifact-transfer.test.ts",
@@ -610,6 +610,61 @@
       "reason": "无外部标记：离线纯逻辑。调用该包已有导出并检查返回值，不触碰供应商、网络、GPU。"
     },
     {
+      "path": "packages/human-crowd/test/crowd.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "人体创建/合法GLB导入与许可、骨架共享、seed、保存重开、场景隔离及Viewer只消费物理姿态的离线行为。无网络/SDK，不冒充原生碰撞。"
+    },
+    {
+      "path": "packages/human-crowd/test/external-native.test.ts",
+      "declaredRunner": "node:test",
+      "markers": [
+        "envgate"
+      ],
+      "decision": "exclude",
+      "reason": "not-run：需要已验证固定字节的Khronos官方CesiumMan外部GLB/许可文件与既有MuJoCo解释器；不在默认CI联网。显式LYAPUNOV_EXTERNAL_HUMAN_ASSETS=<缓存目录> LYAPUNOV_MUJOCO_PYTHON=<已有解释器> node --experimental-strip-types --test packages/human-crowd/test/external-native.test.ts。真实57条通道、矩阵/单位、水平根轨迹和髋部Z起伏、保存重开与原生动作；缺条件明确skip，不冒充外部通用性通过。"
+    },
+    {
+      "path": "packages/human-crowd/test/ira-config.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "S5 IRA 场景配置、保存重开、配置校验与引擎选择的离线检查。"
+    },
+    {
+      "path": "packages/human-crowd/test/isaac-native.test.ts",
+      "declaredRunner": "node:test",
+      "markers": [
+        "envgate"
+      ],
+      "decision": "exclude",
+      "reason": "not-run：需要显式已有Isaac6.0.1及既有EULA确认、usd-core解释器；CPU/rendering:none真实同world原生USD静态/关节/自由刚体+人体，原生PhysX kinematic targets、默认停障/接触、暂停/选择性停止/同帧Viewer和高级能力具名拒绝。运行LYAPUNOV_ISAAC_PYTHON=<SDK> LYAPUNOV_USD_PYTHON=<usd-core> node --experimental-strip-types --test packages/human-crowd/test/isaac-native.test.ts；缺条件明确skip，不算原生通过。"
+    },
+    {
+      "path": "packages/human-crowd/test/native.test.ts",
+      "declaredRunner": "node:test",
+      "markers": [
+        "envgate"
+      ],
+      "decision": "exclude",
+      "reason": "not-run：需要已安装MuJoCo Python与原生模型/OSMesa条件。显式LYAPUNOV_MUJOCO_PYTHON后运行 node --experimental-strip-types --test packages/human-crowd/test/native.test.ts。真实World逐tick路径连续/暂停停止/墙与Panda默认停障/ragdoll/批量隔离，以及资源库导入GLB动作在产品Provider内采样。缺解释器明确skip，不算原生通过。"
+    },
+    {
+      "path": "packages/human-crowd/test/shoe-selection.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "显式离线鞋拓扑选择：高foot权重衣摆与鞋仍按原三角连通区分，保UV缝重复点，同高歧义拒绝。仅Python3标准库小夹具，不启动Blender/引擎/GPU/网络。"
+    },
+    {
+      "path": "packages/live-cua/test/live-cua.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "Lyapunov 插件本体 Skydive 式实时流式 CUA（连续帧环形缓冲、SHA-256 变化检测、批量动作、中途打断改道与会话隔离）离线回归。"
+    },
+    {
       "path": "packages/lyapunov-api-client/test/generation-client.test.ts",
       "declaredRunner": "bun:test",
       "markers": [],
@@ -680,6 +735,13 @@
       "reason": "Round57 account usage normalization and ledger contract tests use local response fixtures; no credentials, account service, payment, provider, or network call."
     },
     {
+      "path": "packages/lyapunov-product-bundle/test/brush-provider.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "机器人控制画布与按需重建的本地回归，限纯函数、DOM 或受控本地夹具，不下载模型或启动 GPU。"
+    },
+    {
       "path": "packages/lyapunov-product-bundle/test/export.test.ts",
       "declaredRunner": "bun:test",
       "markers": [],
@@ -699,6 +761,20 @@
       "markers": [],
       "decision": "include",
       "reason": "RUNTIME-PATHS-AND-FROZEN-VALUES 单：ensureWorkspaceMapping() 的**行为**用例。为什么现在才写（取自文件头）：这条函数此前**一条用例都没有**——script/verify-asset-layout.test.ts 只经 createCiLayoutFixture() 覆盖了『产品根 workspace 映射软链』这一个 happy path，而那个夹具**不传 claimProductEntry**（⇒ 走 undefined ⇒ 认领），所以另一半行为从未被量过。用真临时树 + 真软链（mkdtempSync/lstatSync/readlinkSync，测完 rmSync）钉 runtimePaths/ensureWorkspaceMapping 的映射与 fail-closed 检查。离线，只在系统临时目录里建删。2026-09-27 维护队实测 13 用例 / 0 fail / 33 expect。登记：维护队（preflight 的 UNCLASSIFIED 报出）。"
+    },
+    {
+      "path": "packages/lyapunov-product-bundle/test/sand3d-provider.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "独立建模环境、版本锁、取消和安装保护。"
+    },
+    {
+      "path": "packages/lyapunov-product-bundle/test/sfm-provider.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "机器人控制画布与按需重建的本地回归，限纯函数、DOM 或受控本地夹具，不下载模型或启动 GPU。"
     },
     {
       "path": "packages/lyapunov-session-undo/test/export.test.ts",
@@ -736,6 +812,13 @@
       "reason": "R-fix#7（P8 验收更正）：lyapunov-share 取件的有界超时 + 四条真缺陷的回归。常量仍为 SHARE_FETCH_TIMEOUT_MS=30_000 / SHARE_FETCH_ATTEMPTS=3 / SHARE_FETCH_STALL_MS=30_000（与 W25 的 POLICY_FETCH_*、W16 的 fetchMambaLicense 一一对应），但口径已按 R-fix#7 更正：①取消在 4 条路径（两个出网点 × {联网阶段, 读正文/解析阶段}）原样传播 SHARE_CANCELLED_BY_CALLER（改前 identity()/request() 都吞成 SHARE_AUTH_REQUIRED / SHARE_*_INVALID_RESPONSE）；②isTransientShareStatus 两条调用点共用同一个判定（消除 P8 的『只有 /v1/me 重试』不对称），瞬时状态一律重试到上界后抛五要素齐的 ShareFetchError(retryable=true)；③非瞬时 4xx 也记进尝试轨迹；④attemptDeadline 只覆盖『发出请求（含请求体上传）→ 拿到应答头』，拿到头即 clear() 解除，正文改由 readBoundedText 的『30s 无数据到达』窗口约束（真 loopback 三点读数：头快/正文 2000ms·上限 500ms ⇒ 读得完 2043ms；头 700ms 才到·上限 200ms ⇒ 219ms 失败；正文停摆·窗口 300ms·上限 5s ⇒ 302ms 失败）。另钉 preview-route 状态码映射：取消 ⇒ 404（不是 401）、真认证失败 ⇒ 401、上游 5xx 不是 401。读数（2026-09-27 收口批复跑）：**本条目对应的单文件**＝36 pass / 0 fail / 267 expect；整包（2 文件）＝37 pass / 0 fail / 270 expect。★**别把整包数当单文件读数**：「27 pass/203 expect」是整包、「26 pass/200 expect」是单文件，这两版都已过期（本条目只声明这一个文件）。负对照**重做，且跑的就是交付版**：变异 A（ATTEMPTS 3→1）7 pass/4 fail；B1（只去 connect 超时）8 pass/3 fail/15.32s，停摆用例 [205ms] 仍通过；B2（两半都去）7 pass/4 fail/20.10s，多出的第 4 条正是『正文永不吐字节』5000ms 超时。★P8 原文『去每次尝试超时+去停摆上限 3 fail』**不成立**：『去停摆上限』那半是半截 no-op（脚本 str.replace 按独立语句写，未命中交付版的单行箭头体，静默未改），3 fail 只对应 connect 超时那半；本轮另补一条判别性用例专门钉停摆上限。未覆盖：没有真实分享服务端点，全部上游是桩；包内出网点 1 处（src/fetch.ts:121），全仓同形裸 fetch 仍有 ≥6 处；packages/lyapunov-share/dist/plugin.js 未重建（grep -c transientStatus = 2 ⇒ 运行时若加载 dist 走的仍是旧口径），且 cordis.patch.yml 里本插件 disabled: true（2026-09-27 维护队复核这两条仍成立）。"
     },
     {
+      "path": "packages/lyapunov-shell/test/agent-graph-skills-native.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "原技能Provider与工具在独立工作区加载三个随包角色，并验证源码入口与插件文件同源。"
+    },
+    {
       "path": "packages/lyapunov-shell/test/animation-controls.test.tsx",
       "declaredRunner": "bun:test",
       "markers": [],
@@ -748,6 +831,13 @@
       "markers": [],
       "decision": "include",
       "reason": "A08：应用层 Portal 侧面板边界的 4 个纯几何用例，只调用 appSidePanelGeometry；覆盖已知 1070×863 Camera 点、不同工具轨宽度、窄工作面与出界/不可见边界。无 DOM、桌面输入、网络、provider 或 SDK 副作用；GUI 命中与实际切换另行验收。"
+    },
+    {
+      "path": "packages/lyapunov-shell/test/asset-preview-resource.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "V10-08：预览媒体路由按 session+resourceId/version 授权，越界/错版本/跨会话拒绝，本地 temp 根不出网。；无外部标记：离线纯逻辑，不触碰供应商模型/网络抓取/权重下载/GPU/Unity/Blender/Isaac/本机 lane 凭据"
     },
     {
       "path": "packages/lyapunov-shell/test/balance-section-helpers.test.ts",
@@ -769,6 +859,13 @@
       "markers": [],
       "decision": "include",
       "reason": "R-019：仓内真实PNG字节/深浅欢迎组件、短句一次选择与稳定身份、Linux desktop名称配对；离线SSR与源码接线，不触碰登录、账号、联网或当前窗口。"
+    },
+    {
+      "path": "packages/lyapunov-shell/test/camera-capture-workbench.dom.test.tsx",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "真实 Workbench 和工具栏 DOM：点击拍摄面板时读取当前物理世界的原生相机清单；使用受控后端，不启动真实引擎。"
     },
     {
       "path": "packages/lyapunov-shell/test/camera-compare-ident.test.ts",
@@ -862,11 +959,60 @@
       "reason": "USER-VISIBLE-WORDING-20260927：computer-use 三句用户文案的可读性判据（与 computer-use-visibility 分工：那个钉 D1 事实有没有渲染出来，这个钉渲染出来的话用户读不读得懂、且安全事实一条不少）。①中文三句不许出现内部标识（CUA_*、rule id、cua_driver_*、裸 ISO 时间戳、内部英文枚举、判据函数/字段名、data-*），第 2 句只豁免 `原话：` 之后那份逐字 note 引用；②可行动信息必须保留（哪个动作被拒/为什么/去哪儿能改）；③被拒条数、可见指示、恢复失败项数一条不少，refusals 段不许整段删。渲染层用 renderToStaticMarkup 渲真组件、判据层扫真源码，离线无网络/GPU。2026-09-27 本单实测 15 pass / 0 fail / 409 expect。"
     },
     {
+      "path": "packages/lyapunov-shell/test/control-canvas-document.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "机器人控制画布与按需重建的本地回归，限纯函数、DOM 或受控本地夹具，不下载模型或启动 GPU。"
+    },
+    {
+      "path": "packages/lyapunov-shell/test/control-canvas-inspector.test.tsx",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "机器人控制画布与按需重建的本地回归，限纯函数、DOM 或受控本地夹具，不下载模型或启动 GPU。"
+    },
+    {
+      "path": "packages/lyapunov-shell/test/control-canvas-runtime.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "机器人控制画布与按需重建的本地回归，限纯函数、DOM 或受控本地夹具，不下载模型或启动 GPU。"
+    },
+    {
+      "path": "packages/lyapunov-shell/test/control-canvas-shelf.test.tsx",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "机器人控制画布与按需重建的本地回归，限纯函数、DOM 或受控本地夹具，不下载模型或启动 GPU。"
+    },
+    {
+      "path": "packages/lyapunov-shell/test/control-canvas-stage.test.tsx",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "机器人控制画布与按需重建的本地回归，限纯函数、DOM 或受控本地夹具，不下载模型或启动 GPU。"
+    },
+    {
+      "path": "packages/lyapunov-shell/test/control-composer.test.tsx",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "机器人控制画布与按需重建的本地回归，限纯函数、DOM 或受控本地夹具，不下载模型或启动 GPU。"
+    },
+    {
       "path": "packages/lyapunov-shell/test/conversation-history.test.ts",
       "declaredRunner": "bun:test",
       "markers": [],
       "decision": "include",
       "reason": "会话历史投影的纯函数单测（意图/压缩摘要/判定输入过滤/routingHistory 保住被挤出窗口的意图/latestUserText 优先级）。从 jev-context-routing.ts 提取成独立模块时原测试随 Jev 删除，本条目补回该覆盖。不调用模型、不出网、不读凭据；Lead 离线运行 7 pass。"
+    },
+    {
+      "path": "packages/lyapunov-shell/test/crowd-panel.test.tsx",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "人群工具入口与面板：rail「人群」入口次序、Tabler walk 图标路径与 SOURCE.json 一致性、ToolId 白名单、crowd-panel SSR（世界状态/分组计数/预设下拉/禁用原因/空态）、crowd-control 技能随包登记与行人关键词指针注入。纯夹具 SSR/纯函数路由，无网络/引擎。"
     },
     {
       "path": "packages/lyapunov-shell/test/cua-input-single-flight.test.ts",
@@ -881,6 +1027,13 @@
       "markers": [],
       "decision": "include",
       "reason": "Alpha4：真实Cordis注入边界与Electron桥接分支的locale激活；离线临时Context，不触碰账号、模型、网络或用户窗口。"
+    },
+    {
+      "path": "packages/lyapunov-shell/test/domain-command-card-dom.test.tsx",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "V10 DomainCommandCard DOM：被动成功读取静默、失败可见，SSR 纯逻辑不出网。；无外部标记：离线纯逻辑，不触碰供应商模型/网络抓取/权重下载/GPU/Unity/Blender/Isaac/本机 lane 凭据"
     },
     {
       "path": "packages/lyapunov-shell/test/domain-command-summary.test.ts",
@@ -904,18 +1057,18 @@
       "reason": "W4/DEV-019：规则路径下的真实模型回合 + 真实 skill 工具加载 + 两条负对照（Jev 已退役，只走规则路径）。3 pass/27 expect。注意：该文件曾因 SkillRegistration.source 缺失与 UserMessage.turn 不存在而 tsc 报错，修法是补必填字段与改用 turn/start 边界算回合，断言一条未删。"
     },
     {
+      "path": "packages/lyapunov-shell/test/download-region.test.tsx",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "原生设置下载区域、显示语言和端点切换。"
+    },
+    {
       "path": "packages/lyapunov-shell/test/engine-install-routing.test.ts",
       "declaredRunner": "bun:test",
       "markers": [],
       "decision": "include",
       "reason": "Round71 closed-set natural-language engine install classification and next-turn one-time confirmation tests; pure local logic, no process/install/engine/EULA side effect."
-    },
-    {
-      "path": "packages/lyapunov-shell/test/crowd-panel.test.tsx",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "人群工具入口与面板：rail「人群」入口次序、Tabler walk 图标路径与 SOURCE.json 一致性、ToolId 白名单、crowd-panel SSR（世界状态/分组计数/预设下拉/禁用原因/空态）、crowd-control 技能随包登记与行人关键词指针注入。纯夹具 SSR/纯函数路由，无网络/引擎。"
     },
     {
       "path": "packages/lyapunov-shell/test/engine-panel-decision.test.ts",
@@ -988,13 +1141,6 @@
       "reason": "A08 F5：原生历史只读投影、图像ContentBlock、真实归属与unknown进展门，纯离线。"
     },
     {
-      "path": "packages/lyapunov-shell/test/agent-graph-skills-native.test.ts",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "原技能Provider与工具在独立工作区加载三个随包角色，并验证源码入口与插件文件同源。"
-    },
-    {
       "path": "packages/lyapunov-shell/test/external-acquisition-notification.test.ts",
       "declaredRunner": "bun:test",
       "markers": [],
@@ -1016,6 +1162,13 @@
       ],
       "decision": "exclude",
       "reason": "A06 R018实际Electron DOM夹具，明确display与build，命令为控件参数替身，不冒真实物理。"
+    },
+    {
+      "path": "packages/lyapunov-shell/test/flight-status-poll.dom.test.tsx",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "真实飞控面板 DOM：状态轮询使用只读入口，实际用户动作仍调用原飞控命令；不启动真实引擎。"
     },
     {
       "path": "packages/lyapunov-shell/test/gpu-misdiagnosis-guard.test.ts",
@@ -1319,6 +1472,34 @@
       "reason": "A08 F1：真实Scope/Session/CommandRegistry与本机HTTP机器投影、跨会话/缺资源/隐私负例，无模型/供应商/GPU。"
     },
     {
+      "path": "packages/lyapunov-shell/test/reconstruction-entry.test.tsx",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "机器人控制画布与按需重建的本地回归，限纯函数、DOM 或受控本地夹具，不下载模型或启动 GPU。"
+    },
+    {
+      "path": "packages/lyapunov-shell/test/reconstruction-host.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "机器人控制画布与按需重建的本地回归，限纯函数、DOM 或受控本地夹具，不下载模型或启动 GPU。"
+    },
+    {
+      "path": "packages/lyapunov-shell/test/reconstruction-panel.test.tsx",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "机器人控制画布与按需重建的本地回归，限纯函数、DOM 或受控本地夹具，不下载模型或启动 GPU。"
+    },
+    {
+      "path": "packages/lyapunov-shell/test/reconstruction-upload.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "机器人控制画布与按需重建的本地回归，限纯函数、DOM 或受控本地夹具，不下载模型或启动 GPU。"
+    },
+    {
       "path": "packages/lyapunov-shell/test/recording-channels.test.tsx",
       "declaredRunner": "bun:test",
       "markers": [],
@@ -1375,11 +1556,32 @@
       "reason": "机器人库薄投影与原资源库登记重开去重、许可阻断；最小本地闭包，不联网、不运行机器人、不代表真实UI验收。"
     },
     {
+      "path": "packages/lyapunov-shell/test/sand3d-host.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "校验会话资产草稿、取消、边界及可选真实生成器。"
+    },
+    {
+      "path": "packages/lyapunov-shell/test/sand3d-panel.test.tsx",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "验收独立建模侧栏、草稿和模型切换。"
+    },
+    {
       "path": "packages/lyapunov-shell/test/scene-camera-panel-draft.test.tsx",
       "declaredRunner": "bun:test",
       "markers": [],
       "decision": "include",
       "reason": "P13 R-005：机位草稿 owner 回归（真 React + jsdom）。用真 SceneCameraPanel 走完整 UI 流程（Add camera→选 wrist_3_link→手填 pos/rot/160x120→Save body installation），断言 RPC 输入 mode=draft、parentEntityId/bodyName/position/quaternion/width/height 与界面保存前值一致，世界读回刷新不覆写；并锁住显式“Save current-view installation”仍按当前画面采样。P19 追加：真实 camera_scene_save 回执先过 commandRouteResponse 投影，再喂给真 Panel，锁定保存后仍显示所选机器人/wrist_3_link、同版本轮询不覆写、再次选择与恢复基线。离线，不触网不触引擎。实测 3 pass / 0 fail。"
+    },
+    {
+      "path": "packages/lyapunov-shell/test/scene-focus.test.tsx",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "V10 Scene focus 真实 jsdom 接线：宽窗入口/窄窗首次自动/手动退出不抢回，viewer/HTTP 替身不出网。；无外部标记：离线纯逻辑，不触碰供应商模型/网络抓取/权重下载/GPU/Unity/Blender/Isaac/本机 lane 凭据"
     },
     {
       "path": "packages/lyapunov-shell/test/scene-node-controls.test.tsx",
@@ -1401,27 +1603,6 @@
       "markers": [],
       "decision": "include",
       "reason": "A06 R005：生命周期单次初始化、首帧/代次、取消、失败不loop、状态渲染；固定隔离port夹具，不冒真实SDK。"
-    },
-    {
-      "path": "packages/lyapunov-shell/test/flight-status-poll.dom.test.tsx",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "真实飞控面板 DOM：状态轮询使用只读入口，实际用户动作仍调用原飞控命令；不启动真实引擎。"
-    },
-    {
-      "path": "packages/lyapunov-shell/test/world-fault-projection.dom.test.tsx",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "真实 Workbench React DOM 与受控后端夹具：Provider不可用后不再显示旧运行状态或旧物理步，不启动真实引擎。"
-    },
-    {
-      "path": "packages/lyapunov-shell/test/camera-capture-workbench.dom.test.tsx",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "真实 Workbench 和工具栏 DOM：点击拍摄面板时读取当前物理世界的原生相机清单；使用受控后端，不启动真实引擎。"
     },
     {
       "path": "packages/lyapunov-shell/test/session-context-cross.test.ts",
@@ -1464,6 +1645,13 @@
       "markers": [],
       "decision": "include",
       "reason": "原生资源打开确认：地址、方式、可见性与窗口会话归属。"
+    },
+    {
+      "path": "packages/lyapunov-shell/test/use-reconstruction.test.tsx",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "机器人控制画布与按需重建的本地回归，限纯函数、DOM 或受控本地夹具，不下载模型或启动 GPU。"
     },
     {
       "path": "packages/lyapunov-shell/test/viewer-context-menu.test.tsx",
@@ -1513,6 +1701,13 @@
       "markers": [],
       "decision": "include",
       "reason": "无外部标记：离线纯逻辑，不触碰供应商模型/网络抓取/权重下载/GPU/Unity/Blender/Isaac/本机 lane 凭据"
+    },
+    {
+      "path": "packages/lyapunov-shell/test/world-fault-projection.dom.test.tsx",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "真实 Workbench React DOM 与受控后端夹具：Provider不可用后不再显示旧运行状态或旧物理步，不启动真实引擎。"
     },
     {
       "path": "packages/lyapunov-terminal/test/export.test.ts",
@@ -1598,6 +1793,13 @@
       "reason": "A08 C6：固定基线补丁正向、二次精确幂等、本体/未知源码拒绝；临时目录与git，仅仅读已固定SDK。"
     },
     {
+      "path": "packages/lyapunov-workspace/test/native-terminal-ownership.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "F01：真实 TerminalController + 受控 subprocess 替身验证两个会话可各自持有同名终端、输入只接受当前 attachment、关闭等待真实 terminate 完成且不连带其他会话；静态守卫确认工作区宿主不再保留 node-pty/xtermSessions/xterm-output/xterm-spawn，客户端入口汇入 sidebarRight 原生 terminal 标签，且旧 terminal-xterm/xterm-style 产品宿主文件已删除。离线、不启动真实 shell/引擎。"
+    },
+    {
       "path": "packages/lyapunov-workspace/test/restart-tab-notice.test.ts",
       "declaredRunner": "bun:test",
       "markers": [],
@@ -1659,6 +1861,20 @@
       "reason": "标准包测试入口运行根目录 evidence 校验回归；临时文件与合成 JSON，无外部副作用。"
     },
     {
+      "path": "packages/policy-registry/test/canvas-binding.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "机器人控制画布与按需重建的本地回归，限纯函数、DOM 或受控本地夹具，不下载模型或启动 GPU。"
+    },
+    {
+      "path": "packages/policy-registry/test/canvas-execution.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "机器人控制画布与按需重建的本地回归，限纯函数、DOM 或受控本地夹具，不下载模型或启动 GPU。"
+    },
+    {
       "path": "packages/policy-registry/test/env-processor-contract.test.ts",
       "declaredRunner": "bun:test",
       "markers": [],
@@ -1678,16 +1894,6 @@
       "markers": [],
       "decision": "exclude",
       "reason": "普通脚本需固定299424B真实权重fixture，缺少时明确失败；主控独立运行并核实际六项幂等读回，默认六条纯契约仍include。"
-    },
-    {
-      "path": "packages/policy-registry/test/native-cpu-execution.test.ts",
-      "declaredRunner": "node:test",
-      "markers": [
-        "envgate",
-        "realmodel"
-      ],
-      "decision": "exclude",
-      "reason": "真实发行策略权重、独立CPU解释器和MuJoCo，验证原工具/作业执行与停止重启；仅在显式准备后单独运行。"
     },
     {
       "path": "packages/policy-registry/test/guest-services.test.ts",
@@ -1746,6 +1952,36 @@
       "reason": "policy-registry 的镜像搜索回退用例（W7 DOWNLOAD-SEARCH-FALLBACK 单新建）。由 preflight 的 UNCLASSIFIED 报出，Lead 登记。注意：验收队报告该文件当前有 3 条红，属在途未完成状态。"
     },
     {
+      "path": "packages/policy-registry/test/native-cpu-execution.test.ts",
+      "declaredRunner": "node:test",
+      "markers": [
+        "envgate",
+        "realmodel"
+      ],
+      "decision": "exclude",
+      "reason": "真实发行策略权重、独立CPU解释器和MuJoCo，验证原工具/作业执行与停止重启；仅在显式准备后单独运行。"
+    },
+    {
+      "path": "packages/policy-registry/test/native-g1-canvas.test.ts",
+      "declaredRunner": "node:test",
+      "markers": [
+        "envgate",
+        "realmodel"
+      ],
+      "decision": "exclude",
+      "reason": "需发行包内 G1 策略、独立 MuJoCo 和 Torch 解释器，使用 native-g1-canvas.test.ts 另行实测并保留逐帧回读。"
+    },
+    {
+      "path": "packages/policy-registry/test/native-vla-control.test.ts",
+      "declaredRunner": "node:test",
+      "markers": [
+        "envgate",
+        "realmodel"
+      ],
+      "decision": "exclude",
+      "reason": "真实 SmolVLA、LIBERO 与独立 CPU 解释器。只有提供完整本机缓存时才运行，不联网。"
+    },
+    {
       "path": "packages/policy-registry/test/pack-client-face.test.ts",
       "declaredRunner": "bun:test",
       "markers": [],
@@ -1793,6 +2029,13 @@
       "markers": [],
       "decision": "include",
       "reason": "D4 回归（mirrorDiscoveryRequest() 的 refuses 明文真的送进了给模型的失败报文；在途 lane 新建，preflight UNCLASSIFIED 报出后由 CI-REDS-CLEAR 单补登记）：缺陷是 mirrorDiscoveryRequest() 自称把 refuses 写成给模型看的明文，而产品 src 零调用、唯一调用方是它自己的单测 ⇒ 端点全不通时模型永远看不到那条明文拒绝。本文件钉三件事：①有强身份（本机 manifest 已有 sha256）就有 refuses 逐条原文与指纹判据 ②没身份就如实说出不了，不编一份没有指纹的拒绝清单 ③packs 源走它自己的拒绝原文（POLICY_MIRROR_PACKS_FORBIDDEN，不回落公开源）。离线。★复跑两次（bun 1.3.13，2026-09-27 03:3x / 03:4x，mtime 2026-09-27 01:43:01、10768 B、sha256 e62801fc97eaffc2…）：两次均 7 pass / 0 fail / 33 expect；静态站点 33。★本单只补清单，不接进发布门 CASES。"
+    },
+    {
+      "path": "packages/policy-registry/test/policy-run-ownership.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "F05/F07：受控 match/execute/download 替身 + 原生 Jobs 桩验证 owner key 含原生会话身份（两个会话同名 world/entity 可同时运行、停止只命中自己的 run）；插件释放请求取消本插件创建的执行/下载 Job 并等待原始 Promise done，正常 AbortError 不报清理失败、真实清理错误传播为 POLICY_PLUGIN_CLEANUP_FAILED、匹配期间卸载不再新建 Job，且不等待无关 Job。离线、不启动引擎/模型。"
     },
     {
       "path": "packages/policy-registry/test/policy-source-bounded-fetch.test.ts",
@@ -2042,6 +2285,20 @@
       "timeoutMs": 300000
     },
     {
+      "path": "packages/robot-workflows/test/canvas-compiler.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "机器人控制画布与按需重建的本地回归，限纯函数、DOM 或受控本地夹具，不下载模型或启动 GPU。"
+    },
+    {
+      "path": "packages/robot-workflows/test/canvas-supervisor.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "机器人控制画布与按需重建的本地回归，限纯函数、DOM 或受控本地夹具，不下载模型或启动 GPU。"
+    },
+    {
       "path": "packages/robot-workflows/test/fleet-fork-engagement-fields.test.ts",
       "declaredRunner": "bun:test",
       "markers": [],
@@ -2074,11 +2331,109 @@
       "reason": "A06 R018真实Tool/Command/Jobs与既有MuJoCo外部验收，需指定输出/Python与已构建插件。"
     },
     {
+      "path": "packages/robot-workflows/test/g1-templates.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "机器人控制画布与按需重建的本地回归，限纯函数、DOM 或受控本地夹具，不下载模型或启动 GPU。"
+    },
+    {
+      "path": "packages/robot-workflows/test/isaac-upstream.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "S0：固定 Isaac Lab 数据模块的原样字节与 BSD-3-Clause 许可检查；本地只读，不启动 SDK、不联网。"
+    },
+    {
+      "path": "packages/robot-workflows/test/gait-intent.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "常驻策略、异步编排与开放词汇视觉的本地回归。"
+    },
+    {
+      "path": "packages/robot-workflows/test/async-plan.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "常驻策略、异步编排与开放词汇视觉的本地回归。"
+    },
+    {
+      "path": "packages/sim-mujoco/test/track-object.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "常驻策略、异步编排与开放词汇视觉的本地回归。"
+    },
+    {
+      "path": "packages/policy-registry/test/live-object-servo.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "常驻策略、异步编排与开放词汇视觉的本地回归。"
+    },
+    {
+      "path": "packages/policy-registry/test/gait-balance.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "G1 运动过渡、长任务和分层执行回读的独立回归。"
+    },
+    {
+      "path": "packages/policy-registry/test/gait-transition.test.ts",
+      "declaredRunner": "node:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "G1 运动过渡、长任务和分层执行回读的独立回归。"
+    },
+    {
+      "path": "packages/robot-workflows/test/direct-mission.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "G1 运动过渡、长任务和分层执行回读的独立回归。"
+    },
+    {
+      "path": "packages/robot-workflows/test/stream-routing.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "G1 运动过渡、长任务和分层执行回读的独立回归。"
+    },
+    {
+      "path": "packages/robot-workflows/test/live-plan.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "实时视觉、技能编排与策略隔离的本地验证。"
+    },
+    {
+      "path": "packages/robot-workflows/test/live-skills.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "实时视觉、技能编排与策略隔离的本地验证。"
+    },
+    {
       "path": "packages/robot-workflows/test/pick-place-args-validation.test.ts",
       "declaredRunner": "bun:test",
       "markers": [],
       "decision": "include",
       "reason": "无外部标记：离线纯逻辑，不触碰供应商模型/网络抓取/权重下载/GPU/Unity/Blender/Isaac/本机 lane 凭据"
+    },
+    {
+      "path": "packages/robot-workflows/test/direct-control.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "直接控制的有界动作、实测反馈、人类抢占、控制源交接与 DSH 视觉决策离线回归。"
+    },
+    {
+      "path": "packages/robot-workflows/test/realtime-stream.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "Skydive 式全双工三时钟实时流式控制（有界加加速度 OTG、中途改目标、零 oracle 视觉伺服、空抓恢复与 Cordis 插件生命周期）离线回归。"
     },
     {
       "path": "packages/robot-workflows/test/recording-channels.test.ts",
@@ -2100,6 +2455,13 @@
       "markers": [],
       "decision": "include",
       "reason": "本地集成（CCMM-09 按真实副作用复核）：本机 HTTP 夹具服务器 + 按 ZIP 规范自拼的夹具（node:zlib crc32/deflateRawSync）；传输钩子注入。不发往公网（文件头自证）。"
+    },
+    {
+      "path": "packages/scene-kit/test/asset-placement-preview.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "V10-08：真实 GLB/Panda 资源上的只读放置预览，Scene/物理零写入，本地夹具不出网。；无外部标记：离线纯逻辑，不触碰供应商模型/网络抓取/权重下载/GPU/Unity/Blender/Isaac/本机 lane 凭据"
     },
     {
       "path": "packages/scene-kit/test/collision-reference-lifecycle.test.ts",
@@ -2462,6 +2824,13 @@
       "reason": "本地传输夹具验证流式下载、取消/重试、内容识别与分享页解析；无真实外网请求。"
     },
     {
+      "path": "packages/scene-kit/test/simready-assets.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "SimReady离线协议：固定revision、镜像官方跳转预检拒绝、未命中与失败区分、BOM哈希、跨厂商别名与缓存。"
+    },
+    {
       "path": "packages/scene-kit/test/sog-zip.test.ts",
       "declaredRunner": "bun:test",
       "markers": [],
@@ -2533,6 +2902,15 @@
       "reason": "2026-09-27 逐项回执复核：本文件使用本地夹具、标准 Python 或配置/协议替身，不启动外部引擎、不访问公网、不计费。主控在独立候选中实际执行 exit 0；从原外部排除项纳入默认离线 CI。对应逐文件证据与仍需真机验证的边界见 docs/EXTERNAL_ACCEPTANCE.md。"
     },
     {
+      "path": "packages/scene-kit/test/usd-native.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [
+        "envgate"
+      ],
+      "decision": "exclude",
+      "reason": "需要显式安装usd-core与LYAPUNOV_USD_PYTHON；实际OpenUSD解析/多实例/变体/可搬迁导出，不能归入无外部运行时默认集。"
+    },
+    {
       "path": "packages/scene-kit/test/viewpoint-coverage.test.ts",
       "declaredRunner": "bun:test",
       "markers": [],
@@ -2540,11 +2918,27 @@
       "reason": "无外部标记：离线纯逻辑，不触碰供应商模型/网络抓取/权重下载/GPU/Unity/Blender/Isaac/本机 lane 凭据"
     },
     {
+      "path": "packages/scene-kit/test/warehouse-catalog.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "旧Warehouse固定源元数据快照/CSV字段、LFS与Git身份、资产检索详情、刷新失败显式状态和禁止自动官方缩略图；默认不访问网络、不下载真实资产。"
+    },
+    {
       "path": "packages/segment-sam3/test/export.test.ts",
       "declaredRunner": "bun:test",
       "markers": [],
       "decision": "include",
       "reason": "无外部标记：离线纯逻辑。调用该包已有导出并检查返回值，不触碰供应商、网络、GPU。"
+    },
+    {
+      "path": "packages/sim-contract/test/control-sampling-native.test.ts",
+      "declaredRunner": "node:test",
+      "markers": [
+        "realmodel"
+      ],
+      "decision": "exclude",
+      "reason": "S1 原生 MuJoCo／Isaac 控制边界验收：显式指定现有 SDK 运行，主控单独回收真实步数与状态；默认离线 CI 不启动 SDK。"
     },
     {
       "path": "packages/sim-contract/test/infinite-ground-runtime.test.ts",
@@ -2619,6 +3013,15 @@
       "reason": "2026-09-27 逐项回执复核：本文件使用本地夹具、标准 Python 或配置/协议替身，不启动外部引擎、不访问公网、不计费。主控在独立候选中实际执行 exit 0；从原外部排除项纳入默认离线 CI。对应逐文件证据与仍需真机验证的边界见 docs/EXTERNAL_ACCEPTANCE.md。"
     },
     {
+      "path": "packages/sim-isaac/test/asset-validation-native.test.ts",
+      "declaredRunner": "node:test",
+      "markers": [
+        "realmodel"
+      ],
+      "decision": "exclude",
+      "reason": "S3 独立 Kit 资产验证需真实 Isaac Sim 6.0.1 和既有许可；以专用原生命令运行。"
+    },
+    {
       "path": "packages/sim-isaac/test/camera-adjust.test.ts",
       "declaredRunner": "bun:test",
       "markers": [],
@@ -2682,6 +3085,22 @@
       "markers": [],
       "decision": "include",
       "reason": "W21：有卡有驱动但设备不可见的运行期消费。断言 Isaac 插件在 device-hidden 时抛的报文仍含既有稳定码 ISAAC_GPU_DEVICE_UNAVAILABLE（保留作前缀，下游与既有用例按它匹配），并追加 ENVIRONMENT_GPU_DEVICE_HIDDEN 与处置；不得把它说成'没有设备'。Lead 登记。（GATE-AB-20260927：五态合同分支改用合成夹具 + 替身探针（宿主观测与合同测试分清），不再靠宿主恰好是 device-hidden；实测设备隐藏宿主 11 pass / 71 expect、设备可见宿主 61 expect，minPass 5→11、minAssert 31→61、minSites 31→71。）"
+    },
+    {
+      "path": "packages/sim-isaac/test/ira-native.test.ts",
+      "declaredRunner": "node:test",
+      "markers": [
+        "envgate"
+      ],
+      "decision": "exclude",
+      "reason": "S5 原生验收需要 Isaac Sim 6.0.1、usd-core、完整动作库和官方角色 USD。提供 LYAPUNOV_ISAAC_PYTHON、LYAPUNOV_USD_PYTHON、LYAPUNOV_ISAAC_IRA_MOTION_LIBRARY 与 LYAPUNOV_ISAAC_IRA_CHARACTER 后独立执行。"
+    },
+    {
+      "path": "packages/sim-isaac/test/ira-provider.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "S5 IRA 显式启动与本地资源路径检查。"
     },
     {
       "path": "packages/sim-isaac/test/isaac-1315-wiring.test.ts",
@@ -2794,15 +3213,6 @@
       "reason": "2026-09-27 逐项回执复核：本文件使用本地夹具、标准 Python 或配置/协议替身，不启动外部引擎、不访问公网、不计费。主控在独立候选中实际执行 exit 0；从原外部排除项纳入默认离线 CI。对应逐文件证据与仍需真机验证的边界见 docs/EXTERNAL_ACCEPTANCE.md。"
     },
     {
-      "path": "packages/sim-mujoco/test/fault-status.test.ts",
-      "declaredRunner": "node:test",
-      "markers": [
-        "envgate"
-      ],
-      "decision": "exclude",
-      "reason": "真实 MuJoCo worker 与受控故障注入，需要独立 Python，显式单独执行。"
-    },
-    {
       "path": "packages/sim-mujoco/test/action-window.test.ts",
       "declaredRunner": "node:test",
       "markers": [
@@ -2855,6 +3265,15 @@
       ],
       "decision": "exclude",
       "reason": "A05：真实MuJoCo NDJSON RPC需本机SDK，单独明确运行并记录，默认离线CI不冒充已验。"
+    },
+    {
+      "path": "packages/sim-mujoco/test/fault-status.test.ts",
+      "declaredRunner": "node:test",
+      "markers": [
+        "envgate"
+      ],
+      "decision": "exclude",
+      "reason": "真实 MuJoCo worker 与受控故障注入，需要独立 Python，显式单独执行。"
     },
     {
       "path": "packages/sim-mujoco/test/frame-text.test.ts",
@@ -2926,6 +3345,13 @@
       "reason": "离线 MuJoCo collisionPatches 编译合同：可信 splat binding 生成 hfield/box patch，candidate 对齐在 worker 前被拒；无真实 worker/GPU。"
     },
     {
+      "path": "packages/sim-mujoco/test/track-color.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "实时视觉、技能编排与策略隔离的本地验证。"
+    },
+    {
       "path": "packages/sim-mujoco/test/urdf-camera-installation.test.ts",
       "declaredRunner": "bun:test",
       "markers": [
@@ -2942,32 +3368,11 @@
       "reason": "Newton 原生 CPU 相机模块回归：射线 RGB、米制轴向深度、挂载外参与同一步读取；沿既有 Newton 无外部标记分类纳入。所选解释器（LYAPUNOV_NEWTON_PYTHON，未设置则候选 .runtime/newton-env/bin/python）不存在时明确跳过，跳过不记为原生运行通过；最终 worker 消费链另行验收。"
     },
     {
-      "path": "packages/sim-newton/test/initial-state.test.ts",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "Newton CPU 初始关节和控制目标真实夹具；解释器缺失明确跳过，跳过不计为真实运行。"
-    },
-    {
-      "path": "packages/sim-newton/test/textured-model.test.ts",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "使用已有本地发行模型和 Newton CPU 验证纹理模型导入及短时步进；解释器或模型缺失明确跳过，不下载或计为真实运行。"
-    },
-    {
       "path": "packages/sim-newton/test/capability-truth.test.ts",
       "declaredRunner": "bun:test",
       "markers": [],
       "decision": "include",
       "reason": "W5/DEV-008 能力如实性：describe() 能力枚举补满合同 6 元组、capabilities 补 kernelCacheNote；无 CUDA 时 auto 降级标 deviceDegraded=true 并给原因，显式 cuda:0 / 环境变量 cuda:0 结构化拒绝，三条路径都不静默顶替。负对照回退 worker 得精确 3 red/8 green。Newton 环境缺失时整体 skip。Lead 离线运行 15 pass。（GATE-AB-20260927：降级分支改用 `CUDA_VISIBLE_DEVICES=''` + `NVIDIA_VISIBLE_DEVICES=''` 的**可验证隔离**，GPU 主机上不再把两个负对照提前 return ⇒ 实测 11 pass / 0 fail / 109 expect，minAssert 100→109。）"
-    },
-    {
-      "path": "packages/sim-newton/test/lifecycle.test.ts",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "系统 Python -B -S 导入真实 worker，使用 inert numpy/newton/warp 模块与假原生句柄验证故障清理、恢复、回滚及主协议循环；不运行 Newton SDK/GPU。"
     },
     {
       "path": "packages/sim-newton/test/fault-cleanup-real.test.ts",
@@ -2979,12 +3384,33 @@
       "reason": "真实 Newton CPU World 与原生动作，受控注入故障验证收尾；需要独立 Newton Python，单独运行。"
     },
     {
+      "path": "packages/sim-newton/test/initial-state.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "Newton CPU 初始关节和控制目标真实夹具；解释器缺失明确跳过，跳过不计为真实运行。"
+    },
+    {
+      "path": "packages/sim-newton/test/lifecycle.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "系统 Python -B -S 导入真实 worker，使用 inert numpy/newton/warp 模块与假原生句柄验证故障清理、恢复、回滚及主协议循环；不运行 Newton SDK/GPU。"
+    },
+    {
       "path": "packages/sim-newton/test/supported-surface-truth.test.ts",
       "declaredRunner": "bun:test",
       "markers": [],
       "decision": "include",
       "reason": "sim-newton「支持面真相」用例（DEV-008／W5 反查，2026-09-27 收口批补全实测）：把 `CAPABILITIES.supported` 里 **12 个声明为 true 的键逐个配上另一条路径的真机读数**（不是第二份自报），并对三处被真机推翻的 README/worker 注释措辞加守卫；另有一条完整性断言（`supported` 里出现本文件没有真机读数的键 ⇒ 红）。**2026-09-27 收口批复跑实测 8 pass / 0 fail / 45 expect**（本机 `.runtime/newton-env/bin/python` 在盘 ⇒ 引擎面真跑了，**无 skip**；文件头自述：引擎面缺环境即整体 skip、文档面只读文件不 skip）。 2026-10-12：per-entry 超时：保原六CPUcase加原生MPM与相机真实组合；本文件 timeoutMs=300000。此前默认 120000ms 在真实 CPU 组合进度中被 SIGKILL，失败回执保留；只放宽本条等待上限，断言、include 分类与全局 120000ms 保持，超时仍记失败。",
       "timeoutMs": 300000
+    },
+    {
+      "path": "packages/sim-newton/test/textured-model.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "使用已有本地发行模型和 Newton CPU 验证纹理模型导入及短时步进；解释器或模型缺失明确跳过，不下载或计为真实运行。"
     },
     {
       "path": "packages/sim-newton/test/warp-cache-dir.test.ts",
@@ -3013,6 +3439,15 @@
       "markers": [],
       "decision": "include",
       "reason": "SIM-TASK-CHECK spec 级门（不推进物理的最便宜先行拦截）：SPEC_ENTITY_MISSING（谓词引用实体不在场景声明）、SPEC_UNREACHABLE（正值 reachable 目标超出声明可达半径）、SPEC_ALREADY_SATISFIED（stepIndex=0 已满足仍如实报 taskAchieved）；场景服务不可用时降级为仅帧级门、checkSpec===false 显式关闭。夹具帧+声明、离线。"
+    },
+    {
+      "path": "packages/teleop-capture/test/keyboard-native.test.ts",
+      "declaredRunner": "node:test",
+      "markers": [
+        "realmodel"
+      ],
+      "decision": "exclude",
+      "reason": "S4 Capture、MuJoCo、Mink、Lab HDF5 闭环需三套已安装解释器与构建产物；以专用原生命令运行。"
     },
     {
       "path": "packages/viewer/test/animation-reference.test.ts",
@@ -3206,6 +3641,13 @@
       "reason": "A08 F3/F4：真实Viewer原型/Three/Orbit/FrameProjection与合成canvas/gizmo，统一退出、稳定编辑ACK和scope，无WebGL/GUI/GPU。"
     },
     {
+      "path": "packages/viewer/test/placement-ghost.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "V10-08/38：真实 THREE 图 + SceneViewer 原型的放置 ghost 所有权/材质/清理回归，不建 WebGL、不出网。；无外部标记：离线纯逻辑，不触碰供应商模型/网络抓取/权重下载/GPU/Unity/Blender/Isaac/本机 lane 凭据"
+    },
+    {
       "path": "packages/viewer/test/placement-mode-input.test.ts",
       "declaredRunner": "bun:test",
       "markers": [],
@@ -3267,6 +3709,13 @@
       "markers": [],
       "decision": "include",
       "reason": "无外部标记：离线纯逻辑，不触碰供应商模型/网络抓取/权重下载/GPU/Unity/Blender/Isaac/本机 lane 凭据"
+    },
+    {
+      "path": "packages/viewer/test/usd-visual.test.ts",
+      "declaredRunner": "bun:test",
+      "markers": [],
+      "decision": "include",
+      "reason": "USD源prim绑定与同Frame body矩阵的真实Three对象更新；覆盖父变换不重复、移动/旋转/缩放和身份拒绝，不含WebGL/GPU。"
     },
     {
       "path": "script/administrator-engine.test.ts",
@@ -3488,6 +3937,13 @@
       "reason": "W15 `default⇒none` 与钉子的护栏。原标 markers=[net_fetch] 属误标——全文件唯一像 URL 的是 http://127.0.0.1:9/x，是 --attach 的 argv 字符串（端口 9=discard，从不连接）。unshare -rn 下 30/30 EXIT=0。此前 CI 从不执行本护栏（W11 实测）。"
     },
     {
+      "path": "script/test_publish_release.py",
+      "declaredRunner": "python",
+      "markers": [],
+      "decision": "include",
+      "reason": "统一发布CLI离线回归：真实临时Git/文件/本机HTTP，GitHub/OSS写入均用替身；核对取消检查不能冒充全绿、显式发布标签、不可变资产冲突与工作区保护，不访问生产或外网。"
+    },
+    {
       "path": "script/test-ci.test.ts",
       "declaredRunner": "bun:test",
       "markers": [],
@@ -3522,188 +3978,6 @@
       "markers": [],
       "decision": "include",
       "reason": "临时目录文件与 symlink 的遍历、路径约束及 checksum 回归，不改真实能力包。"
-    },
-    {
-      "path": "packages/viewer/test/placement-ghost.test.ts",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "V10-08/38：真实 THREE 图 + SceneViewer 原型的放置 ghost 所有权/材质/清理回归，不建 WebGL、不出网。；无外部标记：离线纯逻辑，不触碰供应商模型/网络抓取/权重下载/GPU/Unity/Blender/Isaac/本机 lane 凭据"
-    },
-    {
-      "path": "packages/scene-kit/test/asset-placement-preview.test.ts",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "V10-08：真实 GLB/Panda 资源上的只读放置预览，Scene/物理零写入，本地夹具不出网。；无外部标记：离线纯逻辑，不触碰供应商模型/网络抓取/权重下载/GPU/Unity/Blender/Isaac/本机 lane 凭据"
-    },
-    {
-      "path": "packages/lyapunov-shell/test/asset-preview-resource.test.ts",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "V10-08：预览媒体路由按 session+resourceId/version 授权，越界/错版本/跨会话拒绝，本地 temp 根不出网。；无外部标记：离线纯逻辑，不触碰供应商模型/网络抓取/权重下载/GPU/Unity/Blender/Isaac/本机 lane 凭据"
-    },
-    {
-      "path": "packages/lyapunov-shell/test/scene-focus.test.tsx",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "V10 Scene focus 真实 jsdom 接线：宽窗入口/窄窗首次自动/手动退出不抢回，viewer/HTTP 替身不出网。；无外部标记：离线纯逻辑，不触碰供应商模型/网络抓取/权重下载/GPU/Unity/Blender/Isaac/本机 lane 凭据"
-    },
-    {
-      "path": "packages/lyapunov-shell/test/domain-command-card-dom.test.tsx",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "V10 DomainCommandCard DOM：被动成功读取静默、失败可见，SSR 纯逻辑不出网。；无外部标记：离线纯逻辑，不触碰供应商模型/网络抓取/权重下载/GPU/Unity/Blender/Isaac/本机 lane 凭据"
-    },
-    {
-      "path": "packages/lyapunov-workspace/test/native-terminal-ownership.test.ts",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "F01：真实 TerminalController + 受控 subprocess 替身验证两个会话可各自持有同名终端、输入只接受当前 attachment、关闭等待真实 terminate 完成且不连带其他会话；静态守卫确认工作区宿主不再保留 node-pty/xtermSessions/xterm-output/xterm-spawn，客户端入口汇入 sidebarRight 原生 terminal 标签，且旧 terminal-xterm/xterm-style 产品宿主文件已删除。离线、不启动真实 shell/引擎。"
-    },
-    {
-      "path": "packages/policy-registry/test/policy-run-ownership.test.ts",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "F05/F07：受控 match/execute/download 替身 + 原生 Jobs 桩验证 owner key 含原生会话身份（两个会话同名 world/entity 可同时运行、停止只命中自己的 run）；插件释放请求取消本插件创建的执行/下载 Job 并等待原始 Promise done，正常 AbortError 不报清理失败、真实清理错误传播为 POLICY_PLUGIN_CLEANUP_FAILED、匹配期间卸载不再新建 Job，且不等待无关 Job。离线、不启动引擎/模型。"
-    },
-    {
-      "path": "packages/human-crowd/test/shoe-selection.test.ts",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "显式离线鞋拓扑选择：高foot权重衣摆与鞋仍按原三角连通区分，保UV缝重复点，同高歧义拒绝。仅Python3标准库小夹具，不启动Blender/引擎/GPU/网络。"
-    },
-    {
-      "path": "packages/human-crowd/test/crowd.test.ts",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "人体创建/合法GLB导入与许可、骨架共享、seed、保存重开、场景隔离及Viewer只消费物理姿态的离线行为。无网络/SDK，不冒充原生碰撞。"
-    },
-    {
-      "path": "packages/human-crowd/test/ira-config.test.ts",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "S5 IRA 场景配置、保存重开、配置校验与引擎选择的离线检查。"
-    },
-    {
-      "path": "packages/sim-isaac/test/ira-provider.test.ts",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "S5 IRA 显式启动与本地资源路径检查。"
-    },
-    {
-      "path": "packages/sim-isaac/test/ira-native.test.ts",
-      "declaredRunner": "node:test",
-      "markers": ["envgate"],
-      "decision": "exclude",
-      "reason": "S5 原生验收需要 Isaac Sim 6.0.1、usd-core、完整动作库和官方角色 USD。提供 LYAPUNOV_ISAAC_PYTHON、LYAPUNOV_USD_PYTHON、LYAPUNOV_ISAAC_IRA_MOTION_LIBRARY 与 LYAPUNOV_ISAAC_IRA_CHARACTER 后独立执行。"
-    },
-    {
-      "path": "packages/scene-kit/test/simready-assets.test.ts",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "SimReady离线协议：固定revision、镜像官方跳转预检拒绝、未命中与失败区分、BOM哈希、跨厂商别名与缓存。"
-    },
-    {
-      "path": "packages/scene-kit/test/usd-native.test.ts",
-      "declaredRunner": "bun:test",
-      "markers": [
-        "envgate"
-      ],
-      "decision": "exclude",
-      "reason": "需要显式安装usd-core与LYAPUNOV_USD_PYTHON；实际OpenUSD解析/多实例/变体/可搬迁导出，不能归入无外部运行时默认集。"
-    },
-    {
-      "path": "packages/human-crowd/test/native.test.ts",
-      "declaredRunner": "node:test",
-      "markers": [
-        "envgate"
-      ],
-      "decision": "exclude",
-      "reason": "not-run：需要已安装MuJoCo Python与原生模型/OSMesa条件。显式LYAPUNOV_MUJOCO_PYTHON后运行 node --experimental-strip-types --test packages/human-crowd/test/native.test.ts。真实World逐tick路径连续/暂停停止/墙与Panda默认停障/ragdoll/批量隔离，以及资源库导入GLB动作在产品Provider内采样。缺解释器明确skip，不算原生通过。"
-    },
-    {
-      "path": "packages/viewer/test/usd-visual.test.ts",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "USD源prim绑定与同Frame body矩阵的真实Three对象更新；覆盖父变换不重复、移动/旋转/缩放和身份拒绝，不含WebGL/GPU。"
-    },
-    {
-      "path": "packages/human-crowd/test/isaac-native.test.ts",
-      "declaredRunner": "node:test",
-      "markers": [
-        "envgate"
-      ],
-      "decision": "exclude",
-      "reason": "not-run：需要显式已有Isaac6.0.1及既有EULA确认、usd-core解释器；CPU/rendering:none真实同world原生USD静态/关节/自由刚体+人体，原生PhysX kinematic targets、默认停障/接触、暂停/选择性停止/同帧Viewer和高级能力具名拒绝。运行LYAPUNOV_ISAAC_PYTHON=<SDK> LYAPUNOV_USD_PYTHON=<usd-core> node --experimental-strip-types --test packages/human-crowd/test/isaac-native.test.ts；缺条件明确skip，不算原生通过。"
-    },
-    {
-      "path": "packages/human-crowd/test/external-native.test.ts",
-      "declaredRunner": "node:test",
-      "markers": [
-        "envgate"
-      ],
-      "decision": "exclude",
-      "reason": "not-run：需要已验证固定字节的Khronos官方CesiumMan外部GLB/许可文件与既有MuJoCo解释器；不在默认CI联网。显式LYAPUNOV_EXTERNAL_HUMAN_ASSETS=<缓存目录> LYAPUNOV_MUJOCO_PYTHON=<已有解释器> node --experimental-strip-types --test packages/human-crowd/test/external-native.test.ts。真实57条通道、矩阵/单位、水平根轨迹和髋部Z起伏、保存重开与原生动作；缺条件明确skip，不冒充外部通用性通过。"
-    },
-    {
-      "path": "packages/scene-kit/test/warehouse-catalog.test.ts",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "旧Warehouse固定源元数据快照/CSV字段、LFS与Git身份、资产检索详情、刷新失败显式状态和禁止自动官方缩略图；默认不访问网络、不下载真实资产。"
-    },
-    {
-      "path": "script/test_publish_release.py",
-      "declaredRunner": "python",
-      "markers": [],
-      "decision": "include",
-      "reason": "统一发布CLI离线回归：真实临时Git/文件/本机HTTP，GitHub/OSS写入均用替身；核对取消检查不能冒充全绿、显式发布标签、不可变资产冲突与工作区保护，不访问生产或外网。"
-    },
-    {
-      "path": "packages/robot-workflows/test/isaac-upstream.test.ts",
-      "declaredRunner": "bun:test",
-      "markers": [],
-      "decision": "include",
-      "reason": "S0：固定 Isaac Lab 数据模块的原样字节与 BSD-3-Clause 许可检查；本地只读，不启动 SDK、不联网。"
-    },
-    {
-      "path": "packages/sim-contract/test/control-sampling-native.test.ts",
-      "declaredRunner": "node:test",
-      "markers": [
-        "realmodel"
-      ],
-      "decision": "exclude",
-      "reason": "S1 原生 MuJoCo／Isaac 控制边界验收：显式指定现有 SDK 运行，主控单独回收真实步数与状态；默认离线 CI 不启动 SDK。"
-    },
-    {
-      "path": "packages/sim-isaac/test/asset-validation-native.test.ts",
-      "declaredRunner": "node:test",
-      "markers": [
-        "realmodel"
-      ],
-      "decision": "exclude",
-      "reason": "S3 独立 Kit 资产验证需真实 Isaac Sim 6.0.1 和既有许可；以专用原生命令运行。"
-    },
-    {
-      "path": "packages/teleop-capture/test/keyboard-native.test.ts",
-      "declaredRunner": "node:test",
-      "markers": [
-        "realmodel"
-      ],
-      "decision": "exclude",
-      "reason": "S4 Capture、MuJoCo、Mink、Lab HDF5 闭环需三套已安装解释器与构建产物；以专用原生命令运行。"
     }
   ]
 }

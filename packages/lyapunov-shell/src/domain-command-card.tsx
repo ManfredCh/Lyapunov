@@ -34,6 +34,7 @@ const names:Record<string,[string,string]>={
  scene_create:["新建场景","Create scene"],scene_inspect:["读取场景","Inspect scene"],scene_list:["场景列表","List scenes"],scene_history:["场景版本","Scene history"],scene_restore:["恢复场景版本","Restore scene version"],scene_edit:["编辑场景","Edit scene"],scene_import:["导入资产","Import asset"],scene_import_url:["从 HTTPS 导入 GLB","Import GLB from HTTPS"],scene_asset_acquire:["导入模型及依赖","Import model and dependencies"],scene_mount:["放入资产","Place asset"],scene_open:["打开工程","Open project"],scene_save:["保存工程","Save project"],scene_align:["对齐对象","Align object"],
  asset_list:["资源列表","List resources"],asset_edit:["编辑资源","Edit resource"],asset_verify:["检查资源","Check resource"],asset_bake:["生成碰撞表示","Bake collision"],
  sim_open:["启动模拟","Start simulation"],sim_sync:["同步场景","Sync scene"],sim_close:["关闭模拟","Close simulation"],sim_stop:["停止模拟","Stop simulation"],sim_execute_batch:["同步运动","Synchronized motion"],sim_action_receipt:["动作结果","Action receipt"],sim_assist:["模拟辅助操作","Assisted simulation"],
+ robot_direct:["SkyDive 直控","SkyDive control"],
  robot_load:["加载机器人","Load robot"],robot_describe:["读取机器人","Describe robot"],robot_description:["读取机器人描述","Read robot description"],robot_state:["读取状态","Observe state"],robot_move:["关节运动","Joint motion"],robot_walk:["行走","Walk"],robot_gripper:["夹爪控制","Gripper control"],robot_stop:["停止机器人","Stop robot"],robot_pick:["抓取","Pick"],robot_place:["放置","Place"],joint_move:["关节 / 升降","Joint / lift"],vehicle_drive:["车辆控制","Drive vehicle"],viewer_capture:["采集图像","Capture image"],sensor_capture:["传感器采集","Sensor capture"],segment_sam3:["SAM3 图像分割","SAM3 segmentation"],segment_fastgs:["FastGS 分割（历史点击协议，已停用）","FastGS segmentation (retired click protocol)"],
  policy_search:["检索策略来源","Search policies"],policy_metadata:["策略元数据","Policy metadata"],policy_files:["策略文件","Policy files"],policy_verify:["校验策略","Verify policy"],policy_prepare:["装配策略","Prepare policy"],policy_match:["匹配策略","Match policy"],policy_download:["下载策略","Download policy"],policy_execute:["执行策略","Execute policy"],policy_stop:["停止策略","Stop policy"],policy_activate:["启用策略","Activate policy"],policy_download_sources:["策略来源","Policy sources"],
  scene_import_resolve:["解析导入入口","Resolve import entry"],scene_reconcile_physics:["对账物理世界","Reconcile physics"],scene_prepare_world:["准备物理世界","Prepare physics world"],
@@ -81,6 +82,11 @@ function domainCommandSummaryRaw(name:string,text:string|undefined,kind:"success
   *  · 名字判据压在通用 items/snapshot 等宽判据之前，避免被抢先。
   */
  const count=(row:unknown)=>typeof row==="number"?row:Array.isArray(row)?row.length:0
+ if(name==="robot_direct"){
+  const phase=String(value?.phase??'')
+  const label:Record<string,string>={loaded:tr('已加载，尚未运动','Loaded, no motion'),running:tr('执行中','Running'),stopping:tr('正在停止','Stopping'),stopped:tr('控制已停止','Stopped'),completed:tr('控制步骤结束','Control steps finished'),failed:tr('控制失败','Control failed')}
+  return {summary:label[phase]??tr('控制设置已更新','Control settings updated'),tone:phase==='failed'?'error':phase==='running'?'running':'ok'}
+ }
  if(name==="sim_set_paused"){
   const paused=value?.status==="paused"
   return {summary:`${paused?tr("已暂停","Paused"):tr("已继续","Resumed")}${value?.worldGeneration===undefined?"":` · g${value.worldGeneration}`}${value?.appliedSceneRevision===undefined?"":` · rev ${value.appliedSceneRevision}`}`,tone:"ok"}
@@ -253,6 +259,12 @@ export const isPassiveSuccessRead=(name:string,outcome:"success"|"error"|null|un
 export function DomainCommandCard({node,t}:CommandRowOwnerProps&PropsLocale<"lyapunov">){
  const english=t("open")==="Scene workbench",name=node.name??""
  if(isPassiveSuccessRead(name,node.outcome?.kind))return null
+ // 控制器的逐轮记录已在任务页展示。主会话只保留有明确状态的响应和错误，
+ // 不为每次成功的内部检查或不含公开状态的回执生成相同的空卡片。
+ if(name==='robot_direct'&&node.outcome?.kind==='success'){
+  const phase=unpack(node.outcome.text??undefined)?.phase
+  if(!phase||phase==='loaded')return null
+ }
  const view=commandCardView({name,args:node.args,outcomeText:node.outcome?.text,kind:node.outcome?.kind??null},{english,allowRaw:BUILD_ALLOWS_RAW_COMMAND_IO,mode:hostMode})
  return <details className="lya-domain-command" data-domain-command={name} data-gesture-id={node.display?.gestureId} data-state={view.tone}><style>{`
  .lya-domain-command{border:0;border-bottom:1px solid var(--dsw-alias-border-l3,#344255);border-radius:0;margin:2px 0;background:transparent;font-size:12px;min-width:0}.lya-domain-command>summary{cursor:pointer;display:flex;align-items:baseline;gap:6px;padding:4px 2px;list-style:none}.lya-domain-command>summary::before{content:'▸';opacity:.6;flex:none}.lya-domain-command[open]>summary::before{content:'▾'}.lya-domain-command>summary strong{font-weight:550;flex:none}.lya-domain-command-summary{opacity:.78;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4;min-width:0}.lya-domain-command[data-state=error] .lya-domain-command-summary{color:#e47680;opacity:1}.lya-domain-command[data-state=warning] .lya-domain-command-summary{color:#d3a562;opacity:1}.lya-domain-command[data-state=error] .lya-domain-command-summary,.lya-domain-command[data-state=warning] .lya-domain-command-summary{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}.lya-domain-command pre{margin:0;padding:8px;font:11px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;border-top:1px solid var(--dsw-alias-border-l3,#344255)}.lya-domain-command small{display:block;padding:5px 2px 0;opacity:.65}.lya-domain-command-details{padding:3px 2px 6px;line-height:1.45;opacity:.88;white-space:normal;overflow-wrap:anywhere}

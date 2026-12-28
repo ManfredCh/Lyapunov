@@ -2,11 +2,13 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-file-upload/client'
+import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '../../packages/lyapunov-contracts/src/workbench-slots.ts'
 import { createNativeNavigation } from '../../packages/lyapunov-shell/src/native-navigation.ts'
 import { registerWorkspaceClient } from '../../packages/lyapunov-workspace/src/client.tsx'
+import { clearReconstructionRequests, ReconstructionDrop, requestReconstruction } from '../../packages/lyapunov-shell/src/reconstruction-entry.tsx'
 import { Workbench } from '../../packages/lyapunov-shell/src/workbench.tsx'
 import { applyEngineSettings } from '../../packages/lyapunov-shell/src/engine-settings.tsx'
 import { applyRobotLibrarySettings } from '../../packages/lyapunov-shell/src/robot-library-settings.tsx'
@@ -39,6 +41,16 @@ export function apply(ctx: Context) {
     id: kind, kind, keepMounted: true, title: () => translate('open'),
     guide: [{ id: kind, order: 10, title: () => translate('open'), description: () => translate('description') }],
   }))
+  // 独立插件的场景标签按需挂载，聊天素材只交给原会话的可见工作台。
+  ctx.effect(() => clearReconstructionRequests)
+  function ComposerEntry({ sessionId }: PropsRuntime<'conversation.input.overlay'>) {
+    return <ReconstructionDrop key={sessionId} sessionId={sessionId} tr={tr}
+      open={files => requestReconstruction(sessionId, files, () => ctx.sidebarRight.openTabIn(sessionId as SessionId, kind))}
+    />
+  }
+  ctx.effect(() => ctx.slots.inject('conversation.input.overlay', () => ctx.slots.register({
+    name: 'conversation.input.overlay', id: 'lyapunov-reconstruction',
+  }, ComposerEntry)))
   type SceneProps = PropsRuntime<'sidebar.right.pane.tab'> & PropsLocale<typeof namespace>
   function SceneTab({ sessionId, t, useTabInfo }: SceneProps) {
     const { tab, sidebar } = useTabInfo()

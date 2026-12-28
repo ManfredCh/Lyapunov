@@ -4,10 +4,28 @@ import sys
 policy = None
 adaptation = None
 format = 'torchscript'
+g1_info = None
+
+
+def reset_g1():
+    # 固定版 G1 含 LSTM。清空两块隐藏状态，任一未清零均拒绝继续执行。
+    with torch.inference_mode():
+        policy.reset_memory()
+        buffers = dict(policy.named_buffers())
+        if set(buffers) != {'hidden_state', 'cell_state'} or any(torch.count_nonzero(b).item() for b in buffers.values()):
+            raise ValueError('POLICY_G1_RESET_FAILED')
+
+
 for line in sys.stdin:
     request = json.loads(line)
     try:
-        if request['method'] == 'load':
+        if request['method'] == 'reset':
+            if g1_info is None:
+                raise ValueError('POLICY_G1_RESET_UNAVAILABLE')
+            reset_g1()
+            result = g1_info
+        elif request['method'] == 'load':
+            g1_info = None
             format = request.get('format', 'torchscript')
             if format == 'onnx':
                 import onnxruntime as ort
@@ -30,8 +48,27 @@ for line in sys.stdin:
             else:
                 import torch
                 torch.set_num_threads(1)
-                policy = torch.jit.load(request['weightsPath'], map_location='cpu').eval()
+                pin = request.get('g1')
+                source = request['weightsPath']
+                if pin is not None:
+                    # 对真正即将加载的字节核验版本，避免路径替换窗口。
+                    import hashlib
+                    import io
+                    with open(source, 'rb') as stream:
+                        data = stream.read(pin['bytes'] + 1)
+                    if len(data) != pin['bytes'] or hashlib.sha256(data).hexdigest() != pin['sha256']:
+                        raise ValueError('POLICY_G1_WEIGHT_MISMATCH')
+                    source = io.BytesIO(data)
+                policy = torch.jit.load(source, map_location='cpu').eval()
                 result = {'device':'cpu','torchVersion':torch.__version__,'parameters':sum(p.numel() for p in policy.parameters())}
+                if pin is not None:
+                    # 仅在加载时完成 JIT 预热，无仿真动作。
+                    with torch.inference_mode():
+                        for _ in range(2):
+                            policy(torch.zeros((1, 47)))
+                    reset_g1()
+                    result['resetMemory'] = True
+                    g1_info = result
         else:
             if format == 'onnx':
                 result = policy.run(None, {policy.get_inputs()[0].name: np.asarray([request['observation']],dtype=np.float32)})[0].reshape(-1).tolist()

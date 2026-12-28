@@ -4,6 +4,7 @@ import type {IWorkspaces} from '@deepseek-ai/dsh-api-workspace-controller/client
 import type {SessionId} from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import {mainSessionId} from './history-navigation.ts'
+import type {DownloadRegion} from '../../lyapunov-product-bundle/src/download-endpoints.ts'
 import {externalToolOption} from './external-tools.ts'
 
 /**
@@ -34,8 +35,8 @@ async function startExternalSession(ctx:Context,prompt:string,close:()=>void,sou
 }
 
 /** 每次显式选择创建新的原生会话，不复用当前空白会话，也不向当前任务追加安装请求。 */
-export async function startExternalInstallSession(ctx:Context,id:string,close:()=>void,sourceSessionId?:SessionId):Promise<string> {
- const option=externalToolOption(id)
+export async function startExternalInstallSession(ctx:Context,id:string,close:()=>void,sourceSessionId?:SessionId,region?:DownloadRegion):Promise<string> {
+ const option=externalToolOption(id,region)
  return await startExternalSession(ctx,option.prompt,close,sourceSessionId)
 }
 

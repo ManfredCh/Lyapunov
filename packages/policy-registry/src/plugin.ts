@@ -1,4 +1,8 @@
+import {registerSmolVla} from './local-vla.ts'
+import type { BoundSource, PolicyControl } from '../../sim-contract/src/control-sources.ts'
 import {prepareDefaultRobotPolicies} from "./default-robot-policies.ts"
+import type {} from '@deepseek-ai/dsh-settings'
+import type { DownloadRegion } from '../../lyapunov-product-bundle/src/download-endpoints.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import {compatibleToolInput} from '../../lyapunov-contracts/src/tool-input.ts'
 import {requireWritableScene} from '../../scene-kit/src/plugin.ts'
@@ -13,7 +17,7 @@ import { randomUUID } from 'node:crypto'
 import { asObject, hashFile, downloadPolicy, githubCredential, githubHeaders, githubSearchStatusError, huggingfaceEndpoint, policyDirectory, policyId, policyRevision, policySource, readPolicyCache, sourceSnapshot, type PolicySource } from './source.ts'
 import { identityStrength, mirrorDiscoveryRequest, type DeclaredIdentity, type MirrorCoordinates, type SourceFileIdentity } from './mirror-search.ts'
 import { downloadPack, packBearer, packCatalog, packDiscovery, packEndpoint, packError, packModelId, packPiece, readPackListing, type PackFetcher, type PackPiece } from './pack-source.ts'
-import { preparePolicy, verifyPolicy, readAdapter, isPreparedAdapter } from './adapter.ts'
+import { preparePolicy, verifyPolicy, readAdapter, isPreparedAdapter, LIBERO_SMOLVLA_ID, LIBERO_SMOLVLA_REVISION } from './adapter.ts'
 import type {PolicyRuntimeConfig} from './runtime.ts'
 import { resolveModelFace, type PackModelRoute } from './pack-contract.ts'
 import { createModelRoutes } from './model-routes.ts'
@@ -29,7 +33,9 @@ import {localPolicyFileKind} from './local-policy-file-contract.ts'
 import {G1_23_75_ID} from './g1-23-75.ts'
 import {adoptLocalG1Policy} from './g1-local-policy.ts'
 import {installRobotDownload,robotDownloadManifest,registeredRobotDownloads,RobotDownloadFailure,type RobotDownloadFetcher} from './robot-download.ts'
-import { executePolicy } from './execution.ts'
+import { WarmInference, executePolicy, runtimeSelection, weightBinding } from './execution.ts'
+import { WarmPolicies } from './warm-policy.ts'
+import { requirePolicyRuntime } from './runtime.ts'
 import { applySkillTools } from './skill-tools.ts'
 export { matchPolicy } from './match.ts'
 export type { PolicyMatchInput, PolicyMatchDifference, PolicyMatchResult } from './match.ts'
@@ -66,12 +72,23 @@ export function toolInput(value:unknown):Record<string,any>{
   // 不回显原文（入参可能很长且含用户内容），只说收到的**形状**。
   throw new Error(POLICY_INPUT_MUST_BE_OBJECT+'：input 需为对象或对象形状的 JSON 字符串，收到 '+(Array.isArray(parsed)?'array':typeof parsed))
 }
-export async function searchPolicies(endpoint:string,input:any,signal:AbortSignal){
+/** 只取宿主当前配置，不接受工具参数选择带凭据的去向。独立插件没有工作台偏好时保留镜像。 */
+function policyRegion(ctx: Context, provider: PolicySource): DownloadRegion | undefined {
+  if (provider !== 'huggingface') return
+  const entry = ctx.get('settings')?.describe().find(item => item.ns === 'lyapunov-preferences')
+  if (!entry) return
+  const region = asObject(entry.value).downloadRegion
+  if (region === undefined) return 'en_US'
+  if (region === 'zh_CN' || region === 'en_US') return region
+  throw new Error('POLICY_HF_REGION_INVALID')
+}
+export async function searchPolicies(endpoint:string,input:any,signal:AbortSignal,hfRegion?:DownloadRegion){
   const query=input?.query??'policy',pageSize=input?.pageSize??10,provider=policySource(input.provider)
   if(typeof query!=='string'||!query.trim())throw new Error('POLICY_QUERY_MUST_BE_STRING')
   if(!Number.isInteger(pageSize)||pageSize<1||pageSize>50)throw new Error('POLICY_PAGE_SIZE_INVALID')
-  const url=provider==='github'?'https://api.github.com/search/repositories?'+new URLSearchParams({q:query,per_page:String(pageSize)}):provider==='huggingface'?huggingfaceEndpoint()+'/api/models?'+new URLSearchParams({search:query,limit:String(pageSize)}):endpoint+'/openapi/v1/models?'+new URLSearchParams({search:query,page_number:'1',page_size:String(pageSize)})
-  const response=await fetch(url,{signal,headers:{...headers,...githubHeaders(url)}})
+  const hub=provider==='huggingface'?huggingfaceEndpoint(undefined,hfRegion):undefined
+  const url=provider==='github'?'https://api.github.com/search/repositories?'+new URLSearchParams({q:query,per_page:String(pageSize)}):hub?hub+'/api/models?'+new URLSearchParams({search:query,limit:String(pageSize)}):endpoint+'/openapi/v1/models?'+new URLSearchParams({search:query,page_number:'1',page_size:String(pageSize)})
+  const response=await fetch(url,{signal,headers:{...headers,...githubHeaders(url)},...(hub?{redirect:'error' as const}:{})})
   // github 的 401/403/429 按同一套语义分类（配额限流 vs 权限）；其余状态码保持既有 `POLICY_SEARCH_<status>` 不变。
   // F1（2026-09-27）：这里此前调 `githubStatusError(..., githubCredential())` —— **漏传 `retryLayer`**，
   // 而它的默认值是取件链的 `'fetch'` ⇒ 检索链在真产品路径上一直发出取件链的措辞
@@ -83,7 +100,7 @@ export async function searchPolicies(endpoint:string,input:any,signal:AbortSigna
   if(provider==='modelscope'&&(body.success!==true||!body.data))throw new Error('POLICY_REMOTE_INVALID_RESPONSE')
   const data=provider==='github'?body:asObject(body.data),rows=provider==='huggingface'?raw:provider==='github'?data.items:data.models
   const models=(Array.isArray(rows)?rows:[]).map((row:any)=>({...row,id:provider==='github'?row.full_name:row.id,displayName:row.display_name??row.name})).filter((row:any)=>typeof row.id==='string'&&/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(row.id))
-  return {provider,endpoint:provider==='github'?'https://api.github.com':provider==='huggingface'?huggingfaceEndpoint():endpoint,query,models,total:data.total_count??models.length,status:models.length?'MATCHES':'NO_MATCH',nextSteps:models.length?[]:['调整关键词，或用 policy_metadata/policy_files 检查明确来源']}
+  return {provider,endpoint:provider==='github'?'https://api.github.com':hub??endpoint,query,models,total:data.total_count??models.length,status:models.length?'MATCHES':'NO_MATCH',nextSteps:models.length?[]:['调整关键词，或用 policy_metadata/policy_files 检查明确来源']}
 }
 /** 说法归一化在 term.ts（纯函数模块，浏览器侧的面板也读同一份）；这里原样再导出，检索工具口径不变。 */
 export { packTerm } from './term.ts'
@@ -223,8 +240,9 @@ export function apply(ctx:Context,config:Config={}){
   return {provider:policySource(selected.provider),modelId:policyId(selected.modelId),revision:policyRevision(selected.revision)}
  }
  let defaultReady:Promise<import('./default-robot-policies.ts').DefaultRobotPolicy[]>|undefined,defaultPreparing=false
+ // 随包原件仅由本机供给校验并写入当前模式的缓存；Guest 的产品服务禁令仍由 productServices 执行。
  const defaultPolicies={prepare:(refresh=false)=>{
-  if(!defaultReady||refresh&&!defaultPreparing){defaultPreparing=true;defaultReady=(config.guest||!directory?Promise.resolve([]):prepareDefaultRobotPolicies(resolve(import.meta.dirname,'../../..'),directory,config)).finally(()=>{defaultPreparing=false})}
+  if(!defaultReady||refresh&&!defaultPreparing){defaultPreparing=true;defaultReady=(!directory?Promise.resolve([]):prepareDefaultRobotPolicies(resolve(import.meta.dirname,'../../..'),directory,config)).finally(()=>{defaultPreparing=false})}
   return defaultReady
  }}
  ctx.reflect.provide('policyDefaults',defaultPolicies)
@@ -250,12 +268,101 @@ export function apply(ctx:Context,config:Config={}){
  const jobFailure=(controller:AbortController,error:unknown)=>({status:controller.signal.aborted&&isAbortError(error)?'killed' as const:'failed' as const,result:String(error)})
  let disposed=false
  const assertAttached=()=>{if(disposed)throw new Error('POLICY_PLUGIN_DISPOSED')}
+ const policyBusy=(owner:string,worldId:string,entityId:string)=>{
+  const k=ownerKey(owner,worldId,entityId)
+  return starting.has(k)||running.has(k)
+ }
+ // 组合段已属于一个原生直控作业，沿用本插件的匹配与执行路径，不另起并行作业。
+ const checkedControlSource=async(agent:unknown,source:BoundSource,priming?:WarmInference)=>{
+  assertAttached()
+  const t=source.target,owner=requireSessionId(agent,'组合控制')
+  if(policyBusy(owner,t.worldId,t.entityId))throw Error('POLICY_ENTITY_ALREADY_RUNNING')
+  const sim=policySim(ctx,{agent}),scene=policyScene(ctx,{agent}) as Parameters<typeof matchPolicy>[2]
+  const request={sceneId:t.sceneId,entityId:t.entityId,worldId:t.worldId,expectedGeneration:t.expectedGeneration,expectedRevision:t.expectedRevision,...identity(source.identity)}
+  const files=source.kind==='policy'?(priming?.files??warmPool.files(owner,source)):undefined
+  const match=await matchPolicy({dataDirectory:root()},request,scene,sim,files)
+  assertAttached()
+  if(owner!==requireSessionId(agent,'组合控制'))throw Error('POLICY_SESSION_CHANGED')
+  if(policyBusy(owner,t.worldId,t.entityId))throw Error('POLICY_ENTITY_ALREADY_RUNNING')
+  if(match.status!=='MATCHED'||match.sceneRevision!==t.expectedRevision)
+   throw Error('DIRECT_SOURCE_MISMATCH: '+source.kind+' · '+match.differences.slice(0,3).map(row=>row.reason).join(', '))
+  if(source.kind==='policy'?!match.adapter:!match.vlaAdapter)throw Error('DIRECT_SOURCE_KIND_MISMATCH: '+source.kind)
+  return {sim,scene,request,owner,adapter:match.adapter,match}
+ }
+ const warmPool=new WarmPolicies<WarmInference>()
+ const checkedOrInvalidate=async(agent:unknown,source:BoundSource)=>{
+  const owner=requireSessionId(agent,'组合控制')
+  try{return await checkedControlSource(agent,source)}
+  catch(error){
+   if(source.kind==='policy')warmPool.invalidateIdle(owner)
+   throw error
+  }
+ }
+ const control:PolicyControl={
+  busy:policyBusy,
+  async check(agent,source){await checkedOrInvalidate(agent,source)},
+  releaseWarm(agent,source){warmPool.release(requireSessionId(agent,'释放策略'),source)},
+  async warm(agent,source,signal){
+   if(source.kind!=='policy')return
+   signal.throwIfAborted()
+   requireWritableScene(ctx,agent,'准备机器人行走策略')
+   const {adapter:a,owner}=await checkedOrInvalidate(agent,source)
+   if(!a||(a.adapter!=='unitree-g1-12dof-v1'&&a.adapter!==G1_23_75_ID))return
+   const selection=runtimeSelection(config,a.adapter),file=await weightBinding(a).catch(error=>{
+    warmPool.invalidateIdle(owner)
+    throw error
+   })
+   requireWritableScene(ctx,agent,'准备机器人行走策略')
+   signal.throwIfAborted()
+   if(warmPool.ready(owner,source,selection,file))return
+   const runtime=await requirePolicyRuntime(config,a.adapter)
+   assertAttached()
+   await warmPool.prepare(owner,source,selection,file,signal,
+    ()=>new WarmInference(runtime),async cpu=>{
+     await cpu.prime(a,signal)
+     signal.throwIfAborted()
+     const current=await checkedControlSource(agent,source,cpu)
+     requireWritableScene(ctx,agent,'准备机器人行走策略')
+     if(current.owner!==owner||!current.adapter||current.adapter.weightsPath!==a.weightsPath||current.adapter?.adapter!==a.adapter||
+        runtimeSelection(config,a.adapter)!==selection||await weightBinding(current.adapter)!==file)
+      throw Error('POLICY_WARM_BINDING_CHANGED')
+    })
+  },
+  async execute(agent,source,durationS,command,signal,sequence,assertWritable,onProgress){
+   const recheck=()=>{
+    assertAttached()
+    requireWritableScene(ctx,agent,'机器人组合控制')
+    if(source.kind==='policy')assertWritable?.()
+   }
+   recheck()
+   const {request,sim,scene,match,owner}=await checkedOrInvalidate(agent,source)
+   signal.throwIfAborted()
+   recheck()
+   const result=await executePolicy({dataDirectory:root(),pythonPath:config.pythonPath,pythonRuntimes:config.pythonRuntimes},
+    {...request,durationS,...onProgress?{onProgress}:{},...command?{command}:{},...source.kind==='policy'?{sequence,assertWritable:recheck}:{}},scene,sim,signal,
+    source.kind==='policy'?{pool:warmPool,owner,source,match}:undefined)
+   if('stop' in result&&result.stop?.status==='FAILED')throw Error('CONTROL_STOP_UNCONFIRMED: '+(result.stop.reason??result.runId))
+   signal.throwIfAborted()
+   if(result.status!=='COMPLETED')throw Error('DIRECT_SOURCE_FAILED: '+result.status+' · '+(result.error??result.runId))
+   return {runId:result.runId,controls:result.controls,
+    ...'termination' in result&&result.termination?{termination:result.termination}:{},
+    ...'segments' in result&&result.segments!==undefined?{segments:result.segments}:{},
+    ...'predictions' in result&&result.predictions!==undefined?{predictions:result.predictions}:{},
+    ...'minHeightM' in result&&result.minHeightM!==undefined?{minHeightM:result.minHeightM}:{},
+    ...'maxTiltRad' in result&&result.maxTiltRad!==undefined?{maxTiltRad:result.maxTiltRad}:{},
+    ...'visualSamples' in result&&typeof result.visualSamples==='number'?{visualSamples:result.visualSamples}:{},
+    ...'visualHolds' in result&&typeof result.visualHolds==='number'?{visualHolds:result.visualHolds}:{},
+    ...'visualArrivals' in result&&typeof result.visualArrivals==='number'?{visualArrivals:result.visualArrivals}:{}}
+  },
+ }
+ ctx.reflect.provide('policyControl',control)
  const localPath=(value:unknown,exec:any)=>{if(typeof value!=="string"||!value.trim())throw new Error("POLICY_LOCAL_PATH_REQUIRED");if(value.startsWith("file:"))return fileURLToPath(value);if(isAbsolute(value))return value;const cwd=exec?.agent?.session?.header?.cwd??exec?.agent?.session?.header?.meta?.cwd;if(typeof cwd!=="string")throw new Error("POLICY_WORKSPACE_REQUIRED: 相对路径需要当前会话工作区");return resolve(cwd,value)}
  const blocked=(error:unknown)=>{if(error instanceof RobotDownloadFailure)return {status:"BLOCKED",ready:false,...error.toJSON()};const message=error instanceof Error?error.message:String(error),code=message.match(/^(POLICY_[A-Z0-9_]+|ROBOT_[A-Z0-9_]+|GUEST_PRODUCT_SERVICE_FORBIDDEN)(?=:)/)?.[1]??'POLICY_LOCAL_LOAD_FAILED';return {status:"BLOCKED",ready:false,code,message,retryable:false}}
  const registeredInput=async(input:any,preparation=false)=>{
   if(input.entryId===undefined)return {input,entry:undefined}
   if(['filePath','manifestPath','directoryPath','weightsPath'].some(key=>input[key]!==undefined))throw Error('POLICY_LOCAL_ENTRY_INPUT_CONFLICT: Use entryId without another local file path')
   const entry=await resolveLocalPolicyEntry(root(),input.entryId)
+  if(!(entry.kinds??['policy']).includes(input.kind==='vla'?'vla':'policy'))throw Error('POLICY_LOCAL_ENTRY_KIND_MISMATCH')
   if(preparation&&(!entry.identity||!entry.sourceBytesVerified))throw Error('POLICY_LOCAL_ENTRY_UNVERIFIED: This entry has no verified source and observation/action adapter; register a matching bundle before preparing or applying it')
   if(entry.identity&&(input.identity!==undefined||input.modelId)){const declared=identity(input);if(declared.provider!==entry.identity.provider||declared.modelId!==entry.identity.modelId||declared.revision!==entry.identity.revision)throw Error('POLICY_LOCAL_ENTRY_IDENTITY_MISMATCH: The requested source does not match this registered entry')}
   const {entryId:_,identity:_identity,provider:_provider,modelId:_modelId,revision:_revision,...context}=input
@@ -314,15 +421,20 @@ export function apply(ctx:Context,config:Config={}){
   return prepared
  }
  const operations:Record<string,{description:string;execute:(input:any,exec:any)=>Promise<any>}>= {
-  policy_download_sources:{description:"Read registered fixed sources and this account cache's localEntries. Each local entry id can be passed as entryId to policy_load_local or policy_load_state. Read manifest metadata only; do not access the network or search user directories. Registration does not establish adaptation/runtime success.",execute:async()=>({status:"REGISTERED_SOURCES",models:registeredRobotDownloads(),localEntries:await listLocalPolicyEntries(root())})},
+  policy_download_sources:{description:"Read registered fixed sources and this account cache's localEntries. Each local entry id can be passed as entryId to policy_load_local or policy_load_state. Read manifest metadata only; do not access the network or search user directories. Registration does not establish adaptation/runtime success.",execute:async()=>({status:"REGISTERED_SOURCES",models:registeredRobotDownloads(),vlaModels:[{label:'SmolVLA · LIBERO',identity:{provider:'huggingface',modelId:LIBERO_SMOLVLA_ID,revision:LIBERO_SMOLVLA_REVISION}}],localEntries:await listLocalPolicyEntries(root())})},
   policy_load_local:{description:"Register an explicitly selected local file or root bundle, or reopen an existing account-cache entry by entryId without a file path. Unknown weights remain unverified. Registration never prepares, applies or executes a policy and does not authorize product-server requests.",execute:async(input,exec)=>{try{
    if(input.entryId!==undefined){const registered=await registeredInput(input),state=await operations.policy_load_state!.execute({...registered.input,filePath:registered.entry!.filePath},exec);return {...state,...state.localSource?{localSource:{...state.localSource,missingLicense:registered.entry!.missingLicense}}:{},localEntry:registered.entry,...registered.entry!.identity?{identity:registered.entry!.identity}:{}}}
+   if(input.kind==='vla'&&input.directoryPath!==undefined){
+    if(input.filePath!==undefined||input.manifestPath!==undefined||input.identity!==undefined||input.modelId!==undefined)throw Error('POLICY_LOCAL_ENTRY_INPUT_CONFLICT')
+    return await registerSmolVla(root(),localPath(input.directoryPath,exec),exec.signal,policyRegion(ctx,'huggingface'))
+   }
    const path=await resolveLocalPolicyPath(localPath(input.manifestPath??input.directoryPath??input.filePath,exec)),isBundle=localPolicyFileKind(path)==='bundle'
+   if(isBundle&&input.kind==='vla')throw Error('VLA_BUNDLE_UNSUPPORTED: 请使用本地 VLA 权重或已准备的 SmolVLA 缓存，不能借用关节策略包')
    const declared=input.identity!==undefined||input.modelId?identity(input):undefined
    let manifest,localSource:LocalPolicySource|undefined,bundlePath=isBundle?path:undefined
    if(!isBundle){const selected=await resolveLocalPolicySource(path,declared);localSource=selected.source;manifest=selected.manifest
     if(localSource.identity?.provider==='github'&&localSource.prepareFrom==='weights'&&input.kind!=='vla'){await adoptLocalG1Policy(root(),path);const cached=policyDirectory(root(),'github',localSource.identity.modelId,localSource.identity.revision!),localEntry=await recordLocalPolicyEntry(cached,localSource.selectedRelativePath!,path,localSource);return {status:'LOCAL_WEIGHTS_ADOPTED',identity:localSource.identity,localSource:{...localSource,missingLicense:localEntry.missingLicense},localEntry,filePath:localEntry.filePath}}
-    if(localSource.prepareFrom!=='bundle'||!manifest){const localEntry=await registerLocalPolicyWeights(root(),path,exec.signal,localSource),{identity:_,provider:_provider,modelId:_modelId,revision:_revision,...context}=input;return {...await operations.policy_load_state!.execute({...context,...localSource.identity?{identity:localSource.identity}:{},filePath:localEntry.filePath,manifestPath:undefined},exec),localEntry,filePath:localEntry.filePath}}
+    if(input.kind==='vla'||localSource.prepareFrom!=='bundle'||!manifest){const localEntry=await registerLocalPolicyWeights(root(),path,exec.signal,localSource,input.kind==='vla'?'vla':'policy'),{identity:_,provider:_provider,modelId:_modelId,revision:_revision,...context}=input;return {...await operations.policy_load_state!.execute({...context,...localSource.identity?{identity:localSource.identity}:{},filePath:localEntry.filePath,manifestPath:undefined},exec),localEntry,filePath:localEntry.filePath}}
     bundlePath=localSource.bundlePath
    }
    manifest=robotDownloadManifest(manifest??await readLocalPolicyBundle(bundlePath!),{localRegistration:true})
@@ -365,29 +477,37 @@ export function apply(ctx:Context,config:Config={}){
    if(registered.entry&&localSource)localSource={...localSource,missingLicense:registered.entry.missingLicense}
    return {...await policyLoadState({dataDirectory:root(),pythonPath:config.pythonPath,pythonRuntimes:config.pythonRuntimes},{identity:selected,...filePath?{filePath}:{},...manifest?{manifest}:{},nativeControl:input.nativeControl===true,kind:input.kind,currentJointNames,binding,localSource},{scene,sim}),...registered.entry?{localEntry:registered.entry}:{}}
   }},
-  policy_search:{description:"Search actual public policy sources on ModelScope or GitHub and return original source metadata. provider:\"packs\" queries only our server's capability-pack catalog (metadata only), never falling back to public sources.",execute:async(input,exec)=>{
+  policy_search:{description:"Search actual public policy sources on ModelScope, GitHub or Hugging Face and return original source metadata. provider:\"packs\" queries only our server's capability-pack catalog (metadata only), never falling back to public sources.",execute:async(input,exec)=>{
    const provider=policySource(input?.provider)
-   try{if(provider==='packs')productServices();return provider==='packs'?await searchPacks(config,input,exec.signal):await searchPolicies(endpoint,input,exec.signal)}
+   try{if(provider==='packs')productServices();return provider==='packs'?await searchPacks(config,input,exec.signal):await searchPolicies(endpoint,input,exec.signal,policyRegion(ctx,provider))}
    catch(error){
     // D4：检索面失败也要先把"搜到一个同名文件就用"挡在协议层面（refuses 明文；没有文件身份时如实说"出不了"）。
     throw withMirrorNote(error,mirrorRefusalNote({reason:`policy_search 失败（provider=${provider}，query=${String(input?.query??'')}）：${failureHead(error)}`,declared:null,coordinates:null}))
    }
   }},
-  policy_metadata:{description:"Preserve complete policy-source metadata and the resolved pinned revision, including source fields such as robot and simulator. provider:\"packs\" returns a catalog entry only: metadata without bytes or a URL.",execute:async(input,exec)=>{const id=identity(input);if(id.provider!=='packs'){const source=await sourceSnapshot(id.provider,id.modelId,id.revision,endpoint,exec.signal);return source.metadata}productServices();const entry=await packEntry(config,exec.signal,id.modelId);return {...entry,provider:'packs',id:id.modelId,requestedRevision:id.revision}}},
-  policy_files:{description:"Read files, sizes, and source verification identities at the specified pinned revision. provider:\"packs\" reads the open-mount snapshot in manifest.sourceFiles persisted to CAS by policy_download; never open a billable mount merely to list files. cache=true reads local cache state only, without rehashing or source access, to report whether and how much of the model is already downloaded.",execute:async(input,exec)=>{const id=identity(input);if(input?.cache===true)return readPolicyCache(root(),id.provider,id.modelId,id.revision);if(id.provider!=='packs'){const source=await sourceSnapshot(id.provider,id.modelId,id.revision,endpoint,exec.signal);return {...id,resolvedRevision:source.resolvedRevision,files:source.files}}return readPackListing(root(),id.modelId,id.revision)}},
+  policy_metadata:{description:"Preserve complete policy-source metadata and the resolved pinned revision, including source fields such as robot and simulator. provider:\"packs\" returns a catalog entry only: metadata without bytes or a URL.",execute:async(input,exec)=>{const id=identity(input);if(id.provider!=='packs'){const source=await sourceSnapshot(id.provider,id.modelId,id.revision,endpoint,exec.signal,undefined,policyRegion(ctx,id.provider));return source.metadata}productServices();const entry=await packEntry(config,exec.signal,id.modelId);return {...entry,provider:'packs',id:id.modelId,requestedRevision:id.revision}}},
+  policy_files:{description:"Read files, sizes, and source verification identities at the specified pinned revision. provider:\"packs\" reads the open-mount snapshot in manifest.sourceFiles persisted to CAS by policy_download; never open a billable mount merely to list files. cache=true reads local cache state only, without rehashing or source access, to report whether and how much of the model is already downloaded.",execute:async(input,exec)=>{const id=identity(input);if(input?.cache===true)return readPolicyCache(root(),id.provider,id.modelId,id.revision);if(id.provider!=='packs'){const source=await sourceSnapshot(id.provider,id.modelId,id.revision,endpoint,exec.signal,undefined,policyRegion(ctx,id.provider));return {...id,resolvedRevision:source.resolvedRevision,files:source.files}}return readPackListing(root(),id.modelId,id.revision)}},
   policy_verify:{description:"Verify downloaded file bytes, SHA-256, and available source Git blob identities.",execute:input=>verifyPolicy(root(),identity(input))},
   policy_prepare:{description:"Prepare an adapter from a verified local entryId, verified policy cache, or explicit local weightsPath with a pinned source. Unknown entryIds cannot borrow a declared model identity. Resolve local paths against this session's cwd. When binding sceneId/entityId, obtain robotModelPath from the selected entity's actual registered original MJCF; reject world/generation/revision mismatches without scanning directories or replacing the body. Return only PREPARED and components/worldOptions; do not execute or claim motion success.",execute:async(input,exec)=>preparePolicy(root(),await prepareInput(input,exec),config)},
   policy_activate:{description:"Explicitly apply a prepared policy to the selected instance of the same body and create a matching world. Check original hashes, Scene CAS, and world generation first; reject an unsupported Host engine before Stop. Stop/close the old selected world, apply the registered controller/observation mapping, and use the current Host provider with policy manual/timestep options without changing the saved preference. Return matching state only; walking has not been executed.",execute:async(input,exec)=>{
    input=(await registeredInput(input,true)).input
    requireWritableScene(ctx,exec.agent,'策略实例应用 policy_activate')
+   if(ctx.get('robotControl')?.busy(requireSessionId(exec.agent,'策略应用'),input.worldId,input.entityId))throw Error('DIRECT_CONTROL_BUSY')
    if(input.kind==='vla')throw Error('POLICY_VLA_BINDING_UNSUPPORTED')
    if(typeof input.sceneId!=='string'||typeof input.entityId!=='string'||typeof input.worldId!=='string'||!Number.isInteger(input.expectedRevision)||!Number.isInteger(input.expectedGeneration))throw Error('POLICY_ACTIVATION_BINDING_REQUIRED: 需要当前Scene/entity/world/revision/generation')
    const id=identity(input),ops=policyScene(ctx,exec) as any,sim=policySim(ctx,exec),before=await ops.scene.snapshot(input.sceneId),entity=before.entities.find((e:any)=>e.entityId===input.entityId),w=(await sim.listWorlds()).find(w=>w.worldId===input.worldId)
    if(!entity||before.revision!==input.expectedRevision||!w||w.sceneId!==input.sceneId||w.worldGeneration!==input.expectedGeneration||w.appliedSceneRevision!==before.revision)throw Error('POLICY_ACTIVATION_STALE_BINDING')
-   const prepared=await preparePolicy(root(),await prepareInput({...input,...id},exec),config)
+   const current=await prepareInput({...input,...id},exec)
+   const prepared=await preparePolicy(root(),current,config)
    if(prepared.status!=='PREPARED'||!prepared.components||!prepared.worldOptions)throw Error('POLICY_ACTIVATION_ADAPTER_REQUIRED')
    const adapter=prepared.adapter as any
    if(!(adapter.supportedEngines??[adapter.engine]).includes(w.engineId))throw Error('POLICY_ENGINE_UNSUPPORTED: 此适配器支持 '+(adapter.supportedEngines??[adapter.engine]).join('/')+'，当前Host为 '+w.engineId+'；未更改偏好、Scene或停止世界')
+   // 固定本体适配器可能自行选择缓存 XML。先核实当前实例登记的原件或已派生本体，再允许停止世界。
+   const bodySha=(await hashFile(current.robotModelPath)).sha256
+   if(bodySha!==adapter.modelSha256&&(!adapter.modelSourcePath||bodySha!==(await hashFile(adapter.modelSourcePath)).sha256))
+    throw Error('ROBOT_PHYSICS_MODEL_MISMATCH: 当前登记本体与策略原件及派生模型均不匹配，未停止世界')
+   requireWritableScene(ctx,exec.agent,'策略实例应用 policy_activate')
+   if(ctx.get('robotControl')?.busy(requireSessionId(exec.agent,'策略应用'),input.worldId,input.entityId))throw Error('DIRECT_CONTROL_BUSY')
    const components={...entity.components};for(const [key,value]of Object.entries(prepared.components))components[key]={...(entity.components[key]??{}),...value as any}
    components.policyBinding={identity:id,modelSha256:adapter.modelSha256,adapterId:adapter.adapter,worldOptions:prepared.worldOptions}
    exec.signal?.throwIfAborted();await sim.stop(w.worldId,{expectedGeneration:w.worldGeneration});await sim.close(w.worldId);exec.signal?.throwIfAborted()
@@ -398,6 +518,7 @@ export function apply(ctx:Context,config:Config={}){
   policy_match:{description:"Compare the policy with the actual Scene/world/generation, joint order, units, control mode, frequency, and observation semantics. input contains sceneId, entityId, worldId, expectedGeneration. Without world arguments, bind only the session's unique actual handle for that Scene; never guess among worlds. Use sim_open when no world exists; missing arguments do not trigger redownloads. STATE-only input does not require vision.",execute:async(input,exec)=>{const sim=policySim(ctx,exec) as any;const bound=await resolvePolicyWorldBinding({...input,...identity(input)},sim);return matchPolicy({dataDirectory:root()},bound,policyScene(ctx,exec) as any,sim)}},
   policy_download:{description:"Stream downloads from a pinned source into the current account directory. files accepts only exact paths from the source listing or directory prefixes ending in /; * and ** wildcards are unsupported. Preserve .part on a real interruption and verify range responses and source-file identity when resuming. background=true uses native Jobs. provider:\"packs\" fetches only through capability-pack catalog/open/stream endpoints, optionally selecting pieces:asset|context|policy|vla, with no public-source fallback; propagate PACK_* codes unchanged.",execute:async(input,exec)=>{
    const id=identity(input);if(id.provider==='packs')productServices();const files=Array.isArray(input.files)&&input.files.length?input.files:['README.md','config.json'],pieces=packPiecesOf(input)
+   const hfRegion=policyRegion(ctx,id.provider)
    const coordinates:MirrorCoordinates={provider:id.provider,modelId:id.modelId,revision:id.revision}
    // D4：`downloadPolicy`／`downloadPack` 一开跑就把 manifest 改写成 DOWNLOADING（并清掉上一次的 sourceFiles）
    // ⇒ "上一次留下的身份声明"必须在**跑之前**读；跑失败后再读一次（本次来源解析成功的话，指纹就在这里）。
@@ -406,7 +527,7 @@ export function apply(ctx:Context,config:Config={}){
     try{
      return id.provider==='packs'
       ?await downloadPack({dataDirectory:root(),modelId:id.modelId,revision:id.revision,...(pieces?{pieces}:{}),endpoint:config.packEndpoint,fetcher:config.packFetcher,signal})
-      :await downloadPolicy({dataDirectory:root(),endpoint,...id,files,signal,resume:input.resume!==false})
+      :await downloadPolicy({dataDirectory:root(),endpoint,...id,hfRegion,files,signal,resume:input.resume!==false})
     }catch(error){
      // D4：失败报文里补上"什么一律不要"的明文（能形成强身份时即 refuses 原文；形不成时如实说出不了）。
      const declared=await declaredIdentityFromManifest(root(),id.provider,id.modelId,id.revision,files)
@@ -433,11 +554,13 @@ export function apply(ctx:Context,config:Config={}){
   }},
   policy_execute:{description:"Execute an adapted policy through existing ctx.sim in a matching world/entity/generation. Synchronize CPU inference with physics steps. Long-running tasks use native Jobs and support policy_stop or job_kill.",execute:async(input,exec)=>{
    requireWritableScene(ctx,exec.agent,'本地策略执行 policy_execute')
+   if('sequence' in input||'assertWritable' in input||'onProgress' in input)throw Error('POLICY_INTERNAL_CONTROL_ONLY: 组合控制参数仅允许宿主内部调用')
    const id=identity(input),sim=policySim(ctx,exec),scene=policyScene(ctx,exec) as any
    if(!Number.isInteger(input.expectedGeneration))throw new Error('POLICY_EXPECTED_GENERATION_REQUIRED')
    assertAttached()
    const owner=requireSessionId(exec.agent,'策略执行'),key=ownerKey(owner,input.worldId,input.entityId)
    if(running.has(key)||starting.has(key))throw new Error('POLICY_ENTITY_ALREADY_RUNNING')
+   if(ctx.get('robotControl')?.busy(owner,input.worldId,input.entityId))throw Error('DIRECT_CONTROL_BUSY')
    starting.add(key)
    try{
     const matched=await matchPolicy({dataDirectory:root()},{...input,...id},scene,sim)
@@ -490,6 +613,7 @@ export function apply(ctx:Context,config:Config={}){
  // 聚合成 POLICY_PLUGIN_CLEANUP_FAILED 向上传播，不吞成成功，也不等待无关 Jobs。
  ctx.effect(()=>()=>{
   disposed=true
+  const warmClosing=warmPool.dispose()
   const pending=[...trackedJobs],requestErrors:unknown[]=[]
   for(const entry of pending){
    try{if(entry.jobId!==undefined)ctx.jobs.kill(entry.jobId,entry.owner,'policy-plugin-dispose',true)}
@@ -497,6 +621,7 @@ export function apply(ctx:Context,config:Config={}){
    try{entry.controller.abort()}catch(error){requestErrors.push(error)}
   }
   return (async()=>{
+   await warmClosing
    const results=await Promise.allSettled(pending.map(entry=>entry.raw))
    const errors=[...requestErrors]
    for(let index=0;index<results.length;index++){

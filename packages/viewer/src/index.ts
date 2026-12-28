@@ -24,7 +24,7 @@ import { retainedSplats, retainedSplatFootprint,restoreSplatData, retainSplatDat
 import { assetFormatOf, pairDocumentAssets } from "./asset-locator.ts"
 import { axisSuspectForGltf } from "./source-axis.ts"
 import { isGaussianCameraFrame } from "../../lyapunov-contracts/src/gaussian-frame.ts"
-import { gaussianFirstCameraPose } from "./gaussian-first-camera.ts"
+import { gaussianFirstCameraPose, reconstructionCameraPose } from "./gaussian-first-camera.ts"
 import type { Entity, Frame, ResourceRef, SceneSnapshot, Transform, WorldHandle } from "../../lyapunov-contracts/src/types.ts"
 import { FrameProjection } from "./projection.ts"
 import { DynamicGeometryVisual } from "./dynamic-geometry.ts"
@@ -4430,7 +4430,24 @@ export class SceneViewer {
     if(remember){try{localStorage.setItem("lyapunov.viewer.navigation",mode)}catch{};window.dispatchEvent(new CustomEvent("lyapunov-viewer-navigation",{detail:mode}))}
   }
   /** 环境首次打开进入主体内部；小物件、机器人继续使用物体视角。 */
-  openDefaultView(entityId?:string):void {
+  openDefaultView(entityId?:string,reconstruction?:unknown):void {
+    if(entityId&&reconstruction){
+      const loaded=this.objects.get(entityId)
+      if(loaded?.splat&&loaded.visual){
+        loaded.visual.updateWorldMatrix(true,false)
+        const pose=reconstructionCameraPose(reconstruction,loaded.visual.matrixWorld)
+        if(pose){
+          const span=objectWorldBounds(loaded.group,this.splatViewBounds).getSize(new THREE.Vector3()).length()
+          const distance=Number.isFinite(span)?Math.max(.5,span*.25):1
+          this.applyCameraView({
+            position:pose.position.toArray(),target:pose.position.clone().addScaledVector(pose.forward,distance).toArray(),
+            up:pose.up.toArray(),cameraUp:pose.up.toArray(),fovYDeg:pose.fovYDeg,near:.01,far:Math.max(100,distance*20),
+          })
+          this.lastFraming=undefined
+          return
+        }
+      }
+    }
     // 已识别首相机优先：这类文件自己声明了首帧机位，默认打开就该落在那里，而不是 bbox 中心。
     if(this.openFirstCameraView(entityId))return
     const candidates=[...this.objects.entries()].filter(([id])=>!entityId||id===entityId)
@@ -4508,6 +4525,22 @@ export class SceneViewer {
     if(box.isEmpty())for(const loaded of this.objects.values())box.union(objectWorldBounds(loaded.group,this.splatViewBounds,true,false))
     if(box.isEmpty())for(const loaded of this.objects.values())box.union(objectWorldBounds(loaded.group,this.splatViewBounds,true))
     if(this.preview)box.union(objectWorldBounds(this.preview,this.splatBounds))
+    // 新建物理场景的无限地面没有有限包围盒。上一场景的重建相机可能背对地面，
+    // 此时默认取景和「框选场景」应恢复工作台初始观察位置，确保可选中放置落点。
+    if(box.isEmpty()){
+      this.clearAppliedIntrinsics()
+      this.lastFraming=undefined
+      this.camera.up.copy(this.worldUp())
+      this.camera.position.set(5,-6,4)
+      this.camera.fov=50;this.camera.near=.01;this.camera.far=10000
+      this.camera.zoom=1
+      this.controls.target.set(0,0,0)
+      this.camera.lookAt(this.controls.target)
+      this.camera.updateProjectionMatrix()
+      this.camera.updateMatrixWorld(true)
+      this.controls.update()
+      return
+    }
     this.frameBounds(box)
   }
   focus(entityId: string): void {

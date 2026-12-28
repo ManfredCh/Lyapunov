@@ -1,8 +1,16 @@
+import { objectFrameMaxAgeMs, type ControlSequence, type BoundSource, type ControlProgress } from '../../sim-contract/src/control-sources.ts'
+import { WarmFileChecks, type WarmPolicies } from './warm-policy.ts'
+import { IMPLEMENTED_POLICY_ADAPTERS } from './pack-contract.ts'
+import { lateralPhaseOffset } from './gait-balance.ts'
+import { createGaitTransition } from './gait-transition.ts'
+import { liveOptions, liveServo } from './live-servo.ts'
+import { createSupervisor } from '../../robot-workflows/src/canvas-supervisor.ts'
+
 import {G1_23_75_ID,g1Observation75,g1Targets75} from "./g1-23-75.ts"
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { randomUUID } from 'node:crypto'
-import { mkdir, open, writeFile } from 'node:fs/promises'
+import { mkdir, open, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Frame, SceneSnapshot } from '../../lyapunov-contracts/src/types.ts'
@@ -14,6 +22,9 @@ import { asObject, checkCancelled } from './source.ts'
 
 class CPUInference {
   private serial=0
+  private invalid=false
+  get healthy(){return !this.invalid&&this.child.exitCode===null&&!this.child.killed}
+  get workerPid(){return this.child.pid}
   private pending=new Map<number,{resolve:(x:any)=>void;reject:(e:Error)=>void}>()
   private child:ReturnType<typeof spawn>
   readonly exited:Promise<void>
@@ -24,27 +35,105 @@ class CPUInference {
   private readonly timeoutMs:number
   constructor(python:string,script='torch_cpu.py',timeoutMs=30000){
     this.timeoutMs=timeoutMs
-    this.child=spawn(python,['-u',join(dirname(fileURLToPath(import.meta.url)),'../python/',script)],{stdio:['pipe','pipe','pipe'],env:{...process.env,HF_ENDPOINT:'https://hf-mirror.com',CUDA_VISIBLE_DEVICES:''}})
+    this.child=spawn(python,['-u',join(dirname(fileURLToPath(import.meta.url)),'../python/',script)],{stdio:['pipe','pipe','pipe'],env:{...process.env,HF_ENDPOINT:'https://hf-mirror.com',CUDA_VISIBLE_DEVICES:'',
+      ...script==='libero_vla_infer_server.py'?{HF_HUB_OFFLINE:'1',TRANSFORMERS_OFFLINE:'1'}:{}}})
     this.child.stderr!.on('data',chunk=>this.error=(this.error+String(chunk)).slice(-5000))
     createInterface({input:this.child.stdout!}).on('line',line=>{try{const m=JSON.parse(line), p=this.pending.get(m.id);if(p){this.pending.delete(m.id);m.error?p.reject(new Error(m.error)):p.resolve(m.result)}}catch{}})
     const fail=(message:string)=>{for(const p of this.pending.values())p.reject(new Error(message));this.pending.clear()}
+    this.child.stdin!.on('error',e=>{this.invalid=true;fail('POLICY_CPU_WRITE_FAILED: '+e.message)})
     this.child.on('error',e=>fail('POLICY_CPU_START_FAILED: '+e.message))
     this.exited=new Promise(done=>{this.child.on('exit',()=>{fail('POLICY_CPU_EXITED: '+this.error);done()});this.child.on('error',()=>done())})
   }
-  request(input:Record<string,unknown>,signal:AbortSignal):Promise<any>{
+  request(input:Record<string,unknown>,signal:AbortSignal,drainOnAbort=false):Promise<any>{
     checkCancelled(signal)
+    if(!this.healthy)throw Error('POLICY_CPU_EXITED')
     const id=++this.serial
     return new Promise((resolve,reject)=>{
-      const abort=()=>{end();this.pending.delete(id);this.child.kill('SIGTERM');reject(new Error('POLICY_CANCELLED'))}
-      const timer=setTimeout(()=>{this.pending.delete(id);this.child.kill('SIGTERM');reject(new Error('POLICY_CPU_TIMEOUT'))},this.timeoutMs)
+      // 在途 G1 计算可以收完当前一条 CPU 回执，但绝不向仿真递交已取消的结果。
+      // 其他任务、无响应、错误回包及超时保持隔离销毁。
+      const fail=(code:string)=>{
+        end();this.invalid=true;this.pending.delete(id);this.child.kill('SIGTERM');reject(new Error(code))
+      }
+      const abort=()=>{
+        if(!drainOnAbort)return fail('POLICY_CANCELLED')
+        clearTimeout(timer)
+        timer=setTimeout(()=>fail('POLICY_CANCELLED'),120)
+      }
+      let timer=setTimeout(()=>fail('POLICY_CPU_TIMEOUT'),this.timeoutMs)
       const end=()=>{clearTimeout(timer);signal.removeEventListener('abort',abort)}
-      this.pending.set(id,{resolve:x=>{end();resolve(x)},reject:e=>{end();reject(e)}})
+      this.pending.set(id,{resolve:x=>{end();signal.aborted?reject(new Error('POLICY_CANCELLED')):resolve(x)},
+        reject:e=>{this.invalid=true;end();reject(e)}})
       signal.addEventListener('abort',abort,{once:true})
-      this.child.stdin!.write(JSON.stringify({id,...input})+'\n',e=>{if(e){end();this.pending.delete(id);reject(e)}})
+      this.child.stdin!.write(JSON.stringify({id,...input})+'\n',e=>{if(e){this.invalid=true;end();this.pending.delete(id);reject(e)}})
     })
   }
-  async close(){this.child.stdin?.end();if(this.child.exitCode===null)this.child.kill('SIGTERM');await this.exited}
+  async close(){
+    this.invalid=true
+    this.child.stdin?.end()
+    if(this.child.exitCode===null)this.child.kill('SIGTERM')
+    const timer=setTimeout(()=>{if(this.child.exitCode===null)this.child.kill('SIGKILL')},1200)
+    timer.unref()
+    try{await this.exited}finally{clearTimeout(timer)}
+  }
 }
+/** 只在宿主同一轮真实巡航内延续纯转向。键仅在进程内使用，不写进度或轨迹。 */
+export function turnBinding(sequence:ControlSequence|undefined,entityId:string,frame:Frame){
+  if(!sequence?.continuation||sequence.live||sequence.wam||sequence.segments.length!==1||
+      (sequence.supervisor&&sequence.supervisor.source!=='builtin'))return
+  const cmd=sequence.segments[0]!
+  if(cmd.vx!==0||cmd.vy!==0||!Number.isFinite(cmd.yaw)||!cmd.yaw)return
+  const entity=frame.entities.find(item=>item.entityId===entityId)
+  if(!entity||frame.executionMode!=='physical-contact')return
+  return JSON.stringify([sequence.continuation,cmd,sequence.supervisor,frame.worldId,frame.generation,
+    frame.sceneRevision,frame.frameId,frame.stepIndex,frame.simTime,entityId,entity.transform,entity.joints,entity.sensors])
+}
+
+type TurnState={key:string;use:number;action:number[];start:number;info:Record<string,unknown>}
+export class TurnMemory {
+  private state:TurnState|undefined
+  take(key:string|undefined,use:number){
+    const state=this.state
+    this.state=undefined
+    if(state&&key===state.key&&use===state.use+1)return state
+  }
+  save(state:TurnState){this.state=state}
+}
+
+/** 仅存活进程携带自己的真实解释器探测回执，不给独立调用延长全局缓存。 */
+export class WarmInference extends CPUInference {
+  readonly workerId=randomUUID()
+  readonly files=new WarmFileChecks()
+  readonly turn=new TurnMemory()
+  private resettable=false
+
+  async prime(a:PreparedAdapter,signal:AbortSignal){
+    const pin=IMPLEMENTED_POLICY_ADAPTERS.find(row=>row.id==='unitree-g1-12dof-v1')
+    const g1=pin&&a.adapter===pin.id&&a.sourceModelId===pin.modelId&&a.sourceRevision===pin.revision
+      &&(a.inferenceFormat??'torchscript')==='torchscript'?pin.requires.integrity?.['deploy/pre_train/g1/motion.pt']:undefined
+    const info=await this.request({method:'load',weightsPath:a.weightsPath,format:a.inferenceFormat??'torchscript',
+      ...(g1?{g1}: {})},signal)
+    this.resettable=!!g1&&info?.resetMemory===true
+  }
+
+  async begin(input:Record<string,unknown>,signal:AbortSignal){
+    if(!this.resettable)return this.request(input,signal)
+    const info=await this.request({method:'reset'},signal)
+    if(info?.resetMemory!==true)throw Error('POLICY_G1_RESET_FAILED')
+    return info
+  }
+  override request(input:Record<string,unknown>,signal:AbortSignal){return super.request(input,signal,true)}
+  constructor(readonly runtime:Awaited<ReturnType<typeof requirePolicyRuntime>>) { super(runtime.python) }
+}
+/** 仅在 matchPolicy 核验清单和模型身份后使用，替换同路径文件也会使旧进程失效。 */
+export async function weightBinding(a:PreparedAdapter){
+  const file=await stat(a.weightsPath,{bigint:true})
+  return JSON.stringify([a.weightsPath,a.sourceRevision,a.modelSha256,a.inferenceFormat,
+    String(file.dev),String(file.ino),String(file.size),String(file.mtimeNs),String(file.ctimeNs)])
+}
+export function runtimeSelection(config:PolicyRuntimeConfig,adapter:string){
+  return JSON.stringify([adapter,config.pythonPath,config.pythonRuntimes,process.env.LYAPUNOV_POLICY_PYTHON])
+}
+
 export function policyObservation(adapter:PreparedAdapter,frame:Frame,entityId:string,command:number[],previous:number[],startTime:number,history:number[][]=[]){
   if(adapter.adapter===G1_23_75_ID)return g1Observation75(adapter,frame,entityId,command,previous)
   const observed=frame.entities.find(e=>e.entityId===entityId), joints=observed?.joints, free=observed?.sensors?.freeBase as any
@@ -98,9 +187,63 @@ export function wtwObservationFrame(adapter:PreparedAdapter,frame:Frame,entityId
 export function wtwInferenceHistory(observation:number[],historyFrames:number,history?:number[]):number[]{
   return history===undefined?Array(historyFrames*observation.length).fill(0):[...history.slice(observation.length),...observation]
 }
-export interface PolicyExecutionInput extends PolicyMatchInput {worldId:string;expectedGeneration:number;durationS?:number;command?:number[];runId?:string}
-export async function executePolicy(config:{dataDirectory:string}&PolicyRuntimeConfig,input:PolicyExecutionInput,scene:{inspect(id:string):SceneSnapshot|Promise<SceneSnapshot>},sim:SimWorlds,signal:AbortSignal){
-  const match=await matchPolicy(config,input,scene,sim)
+// 以累计模拟时间对齐控制周期，避免逐段向上取整产生累积漂移。
+export function canvasSchedule(sequence:ControlSequence,duration:number,period:number){
+  if(!Number.isFinite(duration)||duration<.02||duration>300||!Number.isFinite(period)||period<=0||
+     !Array.isArray(sequence?.segments)||!sequence.segments.length||sequence.segments.length>32)
+    throw Error('POLICY_SEQUENCE_INVALID')
+  if(sequence.supervisor!==undefined&&typeof sequence.supervisor?.focus!=='string')throw Error('POLICY_SUPERVISOR_INVALID')
+  if(sequence.live!==undefined)liveOptions(sequence.live)
+  let total=0,cycles=0
+  const segments=[]
+  for(const cmd of sequence.segments){
+    if(!cmd||!Number.isFinite(cmd.seconds)||cmd.seconds<.02||cmd.seconds>10||
+       ![cmd.vx,cmd.vy,cmd.yaw].every(v=>Number.isFinite(v)&&Math.abs(v)<=1))throw Error('POLICY_COMMAND_INVALID')
+    total+=cmd.seconds
+    const end=Math.ceil(total/period-1e-9)
+    if(!Number.isSafeInteger(end)||end<=cycles)throw Error('POLICY_SEGMENT_TOO_SHORT')
+    segments.push({command:{seconds:cmd.seconds,vx:cmd.vx,vy:cmd.vy,yaw:cmd.yaw},end})
+    cycles=end
+  }
+  if(Math.abs(total-duration)>1e-8)throw Error('POLICY_SEQUENCE_DURATION_MISMATCH')
+  const supervisor=createSupervisor(sequence.supervisor,sequence.wam)
+  return {segments,cycles,supervisor}
+}
+
+export function canvasPose(frame:Frame,entityId:string){
+  const transform=frame.entities.find(e=>e.entityId===entityId)?.transform
+  const position=transform?.position,q=transform?.quaternion
+  if(!Number.isFinite(frame.simTime)||!Number.isSafeInteger(frame.stepIndex)||
+     !Array.isArray(position)||position.length!==3||!Array.isArray(q)||q.length!==4||
+     ![...position,...q].every(Number.isFinite)||Math.abs(Math.hypot(...q)-1)>1e-4)
+    throw Error('POLICY_POSE_INVALID')
+  const [x,y,z,w]=q
+  const yaw=Math.atan2(2*(w*z+x*y),1-2*(y*y+z*z))
+  const tilt=Math.acos(Math.max(-1,Math.min(1,1-2*(x*x+y*y))))
+  return {position,yaw,tilt}
+}
+
+export interface PolicyExecutionInput extends PolicyMatchInput {worldId:string;expectedGeneration:number;durationS?:number;command?:number[];runId?:string;sequence?:ControlSequence;assertWritable?:()=>void;onProgress?:(progress:ControlProgress)=>void}
+
+/** 进度仅由已完成的物理回执触发，观察方错误不得打断控制与停止路径。 */
+export function reportControlProgress(input:Pick<PolicyExecutionInput,'onProgress'>,controls:number,stepIndex:number,segment?:number,
+  changed=false,metrics?:()=>Pick<ControlProgress,'visualSamples'|'visualHolds'|'predictions'>){
+  if(!input.onProgress||!(controls===1||controls%25===0||changed))return
+  const {visualSamples,visualHolds,predictions}=metrics?.()??{}
+  try{
+    input.onProgress({controls,stepIndex,...(segment===undefined?{}:{segment}),
+      ...(visualSamples===undefined?{}:{visualSamples}),...(visualHolds===undefined?{}:{visualHolds}),
+      ...(predictions===undefined?{}:{predictions})})
+  }catch{ /* UI 观察方不持有控制权。 */ }
+}
+export async function executePolicy(config:{dataDirectory:string}&PolicyRuntimeConfig,input:PolicyExecutionInput,scene:{inspect(id:string):SceneSnapshot|Promise<SceneSnapshot>},sim:SimWorlds,signal:AbortSignal,
+  control?:{ pool:WarmPolicies<WarmInference>; owner:string; source:BoundSource; match:Awaited<ReturnType<typeof matchPolicy>> }){
+  checkCancelled(signal)
+  // 组合执行的宿主已在本次 execute 入口重新完成匹配。普通工具仍独立执行匹配。
+  const match=control?.match??await matchPolicy(config,input,scene,sim)
+  checkCancelled(signal)
+  if(input.sequence!==undefined&&match.status==='MATCHED'&&
+     match.adapter?.adapter!==G1_23_75_ID&&match.adapter?.adapter!=='unitree-g1-12dof-v1')throw Error('POLICY_SEQUENCE_G1_REQUIRED')
   if(match.status!=='MATCHED')throw new Error('POLICY_MATCH_BLOCKED: '+JSON.stringify(match.differences))
   // DEV-028 条件③：VLA（LIBERO×SmolVLA）派生件没有关节级 PreparedAdapter，走**并列**的 VLA 执行分支；
   // 其余情况（既无 adapter 也无 vlaAdapter）保持原有明确失败，Go1/WTW 分支的行为逐字不变。
@@ -112,26 +255,106 @@ export async function executePolicy(config:{dataDirectory:string}&PolicyRuntimeC
   const g1Experimental=match.adapter.adapter===G1_23_75_ID,duration=input.durationS??(g1Experimental?3:4),command=input.command??[g1Experimental?.3:.5,0,0]
   if(!Number.isFinite(duration)||duration<.02||duration>300)throw new Error('POLICY_DURATION_INVALID')
   if(command.length!==3||!command.every(x=>Number.isFinite(x)&&Math.abs(x)<=1))throw new Error('POLICY_COMMAND_INVALID')
-  const a=match.adapter,c=a.config,period=c.simulation_dt*c.control_decimation,cycles=Math.ceil(duration/period),runId=input.runId??'policy-'+randomUUID()
+  const a=match.adapter,c=a.config,period=c.simulation_dt*c.control_decimation,schedule=input.sequence===undefined?undefined:canvasSchedule(input.sequence,duration,period)
+  const cycles=schedule?.cycles??Math.ceil(duration/period),runId=input.runId??'policy-'+randomUUID()
   // 自定义观测契约（当前只有 WTW 声明）：缺字段 ⇒ 保持原单帧路径逐字不变。
   const custom=a.observations as any,twoStage=custom?.inference==='torchscript-adaptation'&&Number.isInteger(custom?.historyFrames)
   const initial=await sim.observe(input.worldId,{entityIds:[input.entityId],sensors:true,contacts:true})
   if(a.adapter===G1_23_75_ID)g1Observation75(a,initial,input.entityId,command,Array(23).fill(0))
+  const tracker=input.sequence?.live ? liveServo(sim,input.entityId,input.sequence.live) : undefined
+  // 只允许通过世界核验的 MuJoCo 物理接触仿真使用标准 G1 起步与反向修正。
+  const gait=schedule&&!tracker&&!g1Experimental&&a.adapter==='unitree-g1-12dof-v1'&&
+    match.worldEngine==='mujoco'&&initial.executionMode==='physical-contact'&&c.num_obs===47
+    ?createGaitTransition(a):undefined
+  let phaseOffset:0|0.5=0
+  let pose=schedule?canvasPose(initial,input.entityId):undefined
+  let segment=0,predictions=0,segments=0,minHeightM=pose?.position[2]??0,maxTiltRad=pose?.tilt??0
+  const metrics=():{segments?:number;predictions?:number;minHeightM?:number;maxTiltRad?:number;
+     visualSamples?:number;visualHolds?:number;visualArrivals?:number}=>
+     schedule?{segments,predictions,minHeightM,maxTiltRad,...tracker?.metrics()}:{}
+  checkCancelled(signal)
   const outputDir=join(config.dataDirectory,'policy-runs',runId);await mkdir(outputDir,{recursive:true})
-  const runtime=await requirePolicyRuntime(config,a.adapter)
-  const trace=await open(join(outputDir,'trace.jsonl'),'w'),cpu=new CPUInference(runtime.python)
-  let frame=initial,action=Array(c.num_actions).fill(0),targets=[...c.default_angles],controls=0,inferences=0,peakJointDelta=0,peakTranslationM=0,cpuInfo:any,error:string|undefined,status='COMPLETED',stop:any
-  let lastActionId:string|undefined;const history:number[][]=[]
+  const lease=control&&(a.adapter==='unitree-g1-12dof-v1'||a.adapter===G1_23_75_ID)
+    ? control.pool.acquire(control.owner,control.source,runtimeSelection(config,a.adapter),await weightBinding(a).catch(error=>{
+        control.pool.invalidateIdle(control.owner)
+        throw error
+      }))
+    : undefined
+  const prepared=lease?.process
+  const turn=gait&&prepared&&input.sequence?.continuation?input.sequence:undefined
+  const runtime=prepared?.runtime??await requirePolicyRuntime(config,a.adapter)
+  let trace
+  try{
+    checkCancelled(signal)
+    trace=await open(join(outputDir,'trace.jsonl'),'w')
+  }catch(error){lease?.finish(false);throw error}
+  const cpu=prepared??new CPUInference(runtime.python)
+  const workerInfo=lease&&prepared?{prewarmed:true,resident:true,workerPid:prepared.workerPid,workerId:prepared.workerId,useCount:lease.useCount}:undefined
+  let frame=initial,action=Array(c.num_actions).fill(0),targets=[...c.default_angles],controls=0,inferences=0,peakJointDelta=0,peakTranslationM=0,cpuInfo:any=workerInfo,error:string|undefined,status='COMPLETED',stop:any
+  let turnStart=initial.simTime
+  let lastActionId:string|undefined,interruptedAction;const history:number[][]=[]
   let prevAction=Array(c.num_actions).fill(0) as number[],wtwHistory:number[]|undefined
   const initialEntity=initial.entities.find(e=>e.entityId===input.entityId)!
   try{
-    cpuInfo=await cpu.request({method:'load',weightsPath:a.weightsPath,format:twoStage?'torchscript-adaptation':(a.inferenceFormat??'torchscript'),...(twoStage?{adaptationPath:custom.adaptationWeightsPath}:{})},signal)
+    const load={method:'load',weightsPath:a.weightsPath,format:twoStage?'torchscript-adaptation':(a.inferenceFormat??'torchscript'),...(twoStage?{adaptationPath:custom.adaptationWeightsPath}:{})}
+    const previous=lease?.process.turn.take(turnBinding(turn,input.entityId,initial),lease.useCount)
+    if(previous)action=previous.action
+    turnStart=previous?.start??initial.simTime
+    cpuInfo=previous?{...previous.info,continuedTurn:true,resetMemory:false}
+      :prepared?await prepared.begin(load,signal):await cpu.request(load,signal)
+    if(workerInfo)cpuInfo={...cpuInfo,...workerInfo}
     for(let cycle=0;cycle<cycles;cycle++){
       checkCancelled(signal)
       if((await scene.inspect(input.sceneId)).revision!==match.sceneRevision)throw new Error('POLICY_SCENE_REVISION_CHANGED')
       if(frame.generation!==input.expectedGeneration||frame.sceneRevision!==match.sceneRevision)throw new Error('POLICY_WORLD_BINDING_CHANGED')
       let observation:number[],wtwInferenceFrame:Record<string,unknown>|undefined
-      if(twoStage){
+      let sample:Record<string,unknown>|undefined
+      let motionFrameTime:number|undefined
+      if(schedule&&pose){
+        if(frame.worldId!==input.worldId)throw Error('POLICY_WORLD_BINDING_CHANGED')
+        if(cycle>=schedule.segments[segment]!.end)segment++
+        const requested=schedule.segments[segment]!.command
+        const tracked=await tracker?.next(frame,cycle,segment,requested,signal)
+        checkCancelled(signal)
+        if(tracked?.visual.sampled&&(await scene.inspect(input.sceneId)).revision!==match.sceneRevision)throw Error('POLICY_SCENE_REVISION_CHANGED')
+        checkCancelled(signal)
+        const decision=schedule.supervisor.step({command:tracked?.command??requested,dt:period,elapsed:cycle*period,...pose,segment,
+          ...(tracked?{visualYawLimit:0.25}:{})})
+        if(decision.stopReason)throw Error('POLICY_SUPERVISOR_STOP: '+decision.stopReason)
+        const {vx,vy,yaw}=decision.command,velocity=[vx,vy,yaw]
+        if(input.sequence?.live?.query && velocity.some(v=>v!==0)){
+          const stamp=tracked?.visual.sampleStartMs
+          if(typeof stamp!=='number'||!Number.isFinite(stamp)||tracked?.visual.x==null)
+            throw Error('POLICY_VISUAL_OBSERVATION_INVALID')
+          motionFrameTime=stamp
+        }
+        if(!velocity.every(v=>Number.isFinite(v)&&Math.abs(v)<=1))throw Error('POLICY_COMMAND_INVALID')
+        if(decision.prediction&&!Object.values(decision.prediction).every(Number.isFinite))throw Error('POLICY_PREDICTION_INVALID')
+        sample={segment,requested,...decision,...(tracked?{visual:tracked.visual}:{}),pose,inferenceFrame:{frameId:frame.frameId,stepIndex:frame.stepIndex,simTime:frame.simTime}}
+        // 连续控制以当前帧和本周期速度推理，上一动作、步态相位与 CPU 会话跨段延续。
+        observation=policyObservation(a,frame,input.entityId,velocity,action,turnStart)
+        if(gait&&!input.sequence?.wam){
+          if(!phaseOffset&&cycle<3&&segment===0&&vy>0&&vx===0)
+            phaseOffset=lateralPhaseOffset(frame,input.entityId,pose.yaw,requested)
+          if(phaseOffset===0.5){
+            // 只反转本窗口的模型相位观测，不改变物理时钟、任务时长或命令。
+            observation[45]=-observation[45]!
+            observation[46]=-observation[46]!
+            sample.phaseOffset=phaseOffset
+          }
+        }
+        action=await cpu.request({method:'infer',observation,actions:c.num_actions},signal);inferences++
+        if(!Array.isArray(action)||action.length!==c.num_actions||!action.every(Number.isFinite))throw Error('POLICY_ACTION_INVALID')
+        targets=g1Experimental?g1Targets75(a,action):action.map((v:number,i:number)=>v*c.action_scale+c.default_angles[i])
+        const correction=gait?.(frame,input.entityId,decision.command,targets,segment,phaseOffset)
+        if(correction){
+          sample.originalTargets=targets
+          targets=correction.targets
+          sample.transition=correction.trace
+        }
+        if(!targets.every(Number.isFinite))throw Error('POLICY_TARGET_INVALID')
+      }
+      if(!schedule&&twoStage){
         // 官方 deployment_runner: policy(reset 后的历史) → step(action)。不先用零动作推进物理。
         const single=wtwObservationFrame(a,frame,input.entityId,command,[action,prevAction],initial.simTime)
         const historyReset=wtwHistory===undefined
@@ -144,41 +367,86 @@ export async function executePolicy(config:{dataDirectory:string}&PolicyRuntimeC
         action=action.map((v:number)=>Math.max(-clipActions,Math.min(clipActions,v)))
         targets=action.map((v:number,i:number)=>v*c.action_scale*((c.hip_action_indices??[]).includes(i)?c.hip_scale_reduction??1:1)+c.default_angles[i])
       }
-      if(a.inferenceFormat==='onnx'){
+      if(!schedule&&a.inferenceFormat==='onnx'){
         observation=policyObservation(a,frame,input.entityId,command,action,initial.simTime,history)
         action=await cpu.request({method:'infer',observation,actions:c.num_actions},signal);inferences++
         targets=action.map((v:number,i:number)=>Math.max(-1000,Math.min(1000,v))*c.action_scale+c.default_angles[i])
       }
+      checkCancelled(signal)
+      input.assertWritable?.()
+      lease?.check()
+      checkCancelled(signal)
+      // 观察通过后，策略推理仍可能卡住。在实际下发前拒绝已经过期的运动目标。
+      if(motionFrameTime!==undefined&&performance.now()-motionFrameTime>=objectFrameMaxAgeMs)
+        throw Error('POLICY_VISUAL_STALE_AT_SUBMIT')
       lastActionId=runId+'-'+cycle
+      const submittedMs=performance.now()
       const receipt=await sim.execute(input.worldId,{kind:'control',actionId:lastActionId,expectedGeneration:input.expectedGeneration,entityId:input.entityId,jointNames:a.jointNames,positions:targets,stepCount:c.control_decimation},signal)
-      if(receipt.status==='cancelled'||signal.aborted){status='CANCELLED';if(receipt.finalState)frame=receipt.finalState;break}
+      if(sample?.visual)Object.assign(sample.visual,{controlEndMs:performance.now()})
+      if(receipt.status==='cancelled'||signal.aborted){
+        status='CANCELLED'
+        const final=receipt.finalState
+        if(final)frame=final
+        // 物理侧可能已经步进。保留实际终态，不能把撤销中的回执计作一次成功控制。
+        interruptedAction={actionId:receipt.actionId,startStep:receipt.startStep,endStep:receipt.endStep,
+          status:receipt.status,reason:receipt.reason,submittedMs,returnedMs:performance.now()}
+        await trace.write(JSON.stringify({cycle,...sample,action,targets,...(schedule?{observation:observation!}:{}),controls,controlStatus:status,inFlight:true,counted:false,
+          stepIndex:final?.stepIndex??receipt.endStep,simTime:final?.simTime,frame:final,receipt:interruptedAction})+'\n')
+        break
+      }
       if(receipt.status!=='completed'||!receipt.finalState)throw new Error('POLICY_CONTROL_FAILED: '+JSON.stringify(receipt))
       const previousFrame=frame;frame=a.adapter===G1_23_75_ID?await sim.observe(input.worldId,{entityIds:[input.entityId],sensors:true,contacts:true}):receipt.finalState;controls++
       if(frame.stepIndex-previousFrame.stepIndex!==c.control_decimation||Math.abs(frame.simTime-previousFrame.simTime-period)>1e-8)throw new Error('POLICY_CONTROL_FREQUENCY_DRIFT')
       const e=frame.entities.find(e=>e.entityId===input.entityId)!
       peakJointDelta=Math.max(peakJointDelta,...e.joints!.positions.map((q,i)=>Math.abs(q-initialEntity.joints!.positions[i]!)))
       peakTranslationM=Math.max(peakTranslationM,Math.hypot(...e.transform.position.map((p,i)=>p-initialEntity.transform.position[i]!)))
-      if(!twoStage&&a.inferenceFormat!=='onnx'){
+      if(schedule){
+        if(frame.worldId!==input.worldId||frame.generation!==input.expectedGeneration||frame.sceneRevision!==match.sceneRevision)
+          throw Error('POLICY_WORLD_BINDING_CHANGED')
+        pose=canvasPose(frame,input.entityId)
+        minHeightM=Math.min(minHeightM,pose.position[2])
+        maxTiltRad=Math.max(maxTiltRad,pose.tilt)
+        if(sample?.prediction)predictions++
+        if(cycle+1===schedule.segments[segment]!.end)segments++
+      }
+      reportControlProgress(input,controls,frame.stepIndex,schedule?segment:undefined,
+        !!schedule&&segment>0&&cycle===schedule.segments[segment-1]!.end,metrics)
+      if(!schedule&&!twoStage&&a.inferenceFormat!=='onnx'){
         observation=policyObservation(a,frame,input.entityId,command,action,initial.simTime)
         action=await cpu.request({method:'infer',observation,actions:c.num_actions},signal);inferences++
         targets=a.adapter===G1_23_75_ID?g1Targets75(a,action):action.map((v:number,i:number)=>v*c.action_scale+c.default_angles[i])
       }
-      await trace.write(JSON.stringify({cycle,stepIndex:frame.stepIndex,simTime:frame.simTime,frame,observation:observation!,action,targets,...(wtwInferenceFrame?{inferenceFrame:wtwInferenceFrame}:{}),receipt:{actionId:receipt.actionId,startStep:receipt.startStep,endStep:receipt.endStep,status:receipt.status}})+'\n')
+      await trace.write(JSON.stringify({cycle,...(sample?{...sample,observedPose:pose,controls,...metrics()}:{}),stepIndex:frame.stepIndex,simTime:frame.simTime,frame,observation:observation!,action,targets,...(wtwInferenceFrame?{inferenceFrame:wtwInferenceFrame}:{}),receipt:{actionId:receipt.actionId,startStep:receipt.startStep,endStep:receipt.endStep,status:receipt.status}})+'\n')
+      if(pose&&pose.tilt>=.8)throw Error('POLICY_SUPERVISOR_STOP: 机器人倾角达到 0.8 rad，停止控制')
+      checkCancelled(signal)
     }
   }catch(caught){status=signal.aborted?'CANCELLED':'FAILED';error=String(caught)}
   finally{
     // 物理所有者原子检查代次与最后接纳的actionId，旧run不按实体泛停后续用户动作。
     if(lastActionId){
-      try{stop=await sim.stop(input.worldId,{actionId:lastActionId,expectedGeneration:input.expectedGeneration})}
+      try{
+        stop=await sim.stop(input.worldId,{actionId:lastActionId,expectedGeneration:input.expectedGeneration})
+        if(stop?.stopped!==true||stop.reason==='WORLD_ALREADY_UNAVAILABLE')throw Error('CONTROL_STOP_UNCONFIRMED: '+String(stop?.reason??'NO_RECEIPT'))
+      }
       catch(caught){
         const code=(caught as {code?:string}).code
-        if(code==='STALE_GENERATION'||code==='ACTION_NOT_FOUND')stop={status:'SKIPPED',reason:code,actionId:lastActionId,expectedGeneration:input.expectedGeneration}
+        if(!schedule&&(code==='STALE_GENERATION'||code==='ACTION_NOT_FOUND'))stop={status:'SKIPPED',reason:code,actionId:lastActionId,expectedGeneration:input.expectedGeneration}
         else{stop={status:'FAILED',reason:String(caught)};error=error??String(caught);if(status==='COMPLETED')status='FAILED'}
       }
     }else stop={status:'NOT_REQUIRED',reason:'NO_ACTION_SUBMITTED'}
-    await cpu.close();await trace.close()
+    let reusable=false
+    try{
+      if(!lease)await cpu.close()
+      await trace.close()
+      reusable=cpu.healthy&&status!=='FAILED'&&(stop?.stopped===true||stop?.status==='NOT_REQUIRED')
+      if(lease&&turn&&reusable&&status==='COMPLETED'&&!signal.aborted&&controls===cycles&&
+         stop?.stopped===true&&stop.stepIndex===frame.stepIndex&&(cpuInfo?.resetMemory||cpuInfo?.continuedTurn)){
+        const key=turnBinding(turn,input.entityId,frame)
+        if(key)lease.process.turn.save({key,use:lease.useCount,action:action.slice(),start:turnStart,info:cpuInfo})
+      }
+    }finally{lease?.finish(reusable)}
   }
-  const result={status,runId,outputDir,provider:input.provider,modelId:input.modelId,revision:match.resolvedRevision,adapter:a.adapter,worldId:input.worldId,sceneId:input.sceneId,entityId:input.entityId,worldGeneration:input.expectedGeneration,sceneRevision:match.sceneRevision,device:'cpu',runtime,cpu:cpuInfo,command,frequencyHz:a.frequencyHz,controls,inferences,physicsSteps:frame.stepIndex-initial.stepIndex,simulatedDurationS:frame.simTime-initial.simTime,peakJointDeltaRad:peakJointDelta,peakTranslationM,initialState:initial,finalState:frame,stop,error,completedAt:new Date().toISOString()}
+  const result={status,runId,outputDir,provider:input.provider,modelId:input.modelId,revision:match.resolvedRevision,adapter:a.adapter,worldId:input.worldId,sceneId:input.sceneId,entityId:input.entityId,worldGeneration:input.expectedGeneration,sceneRevision:match.sceneRevision,device:'cpu',runtime,cpu:cpuInfo,...(interruptedAction?{interruptedAction}:{}),...(schedule?{}:{command}),frequencyHz:a.frequencyHz,controls,inferences,physicsSteps:frame.stepIndex-initial.stepIndex,simulatedDurationS:frame.simTime-initial.simTime,...metrics(),...(schedule?{commands:schedule.segments.map(row=>row.command)}:{}),peakJointDeltaRad:peakJointDelta,peakTranslationM,initialState:initial,finalState:frame,stop,error,completedAt:new Date().toISOString()}
   await writeFile(join(outputDir,'result.json'),JSON.stringify(result,null,2)+'\n')
   return result
 }
@@ -277,7 +545,7 @@ export async function executeLiberoVlaPolicy(config:{dataDirectory:string}&Polic
   let frame=await sim.observe(input.worldId,{entityIds:[input.entityId],sensors:true})
   const initial=frame,initialEntity=frame.entities.find(entity=>entity.entityId===input.entityId)
   if(!initialEntity)throw new Error('POLICY_VLA_OBSERVATION_UNAVAILABLE: 初始帧无实体 '+input.entityId)
-  let controls=0,inferences=0,peakTranslationM=0,status='COMPLETED',error:string|undefined,lastActionId:string|undefined,termination:string|undefined,cpuInfo:any
+  let controls=0,inferences=0,peakTranslationM=0,status='COMPLETED',error:string|undefined,lastActionId:string|undefined,termination:string|undefined,cpuInfo:any,interruptedAction
   try{
     cpuInfo=await cpu.request({method:'load',format:'libero-vla',adapterPath:join(policyDir,'derived','adapter.json'),policyDir,...(typeof task==='string'&&task?{task}:{}),...(depsPath?{depsPath}:{})},signal)
     for(let cycle=0;cycle<cycles;cycle++){
@@ -297,17 +565,30 @@ export async function executeLiberoVlaPolicy(config:{dataDirectory:string}&Polic
         // 产品模块回 `{values,steps,actionDim}`、既有 harness 回裸数组：两种形状都在这里归一化（`vlaActionValues`）。
         queue.push(...vlaChunkQueue(vlaActionValues(values,contract.actionDim),contract.actionDim,contract.chunkSteps))
       }
+      checkCancelled(signal)
       const action=queue.shift()!
       lastActionId=runId+'-'+cycle
       // 既有执行通路：官方套件把 positions 当 values 转发给 worker（operations.ts:617-618），stepCount=1 ⇒ 一个控制周期一步。
+      const submittedMs=performance.now()
       const receipt=await sim.execute(input.worldId,{kind:'control',actionId:lastActionId,expectedGeneration:input.expectedGeneration,entityId:input.entityId,jointNames:contract.axisNames,positions:action,stepCount:1},signal)
-      if(receipt.status==='cancelled'||signal.aborted){status='CANCELLED';if(receipt.finalState)frame=receipt.finalState;break}
+      if(receipt.status==='cancelled'||signal.aborted){
+        status='CANCELLED'
+        const final=receipt.finalState
+        if(final)frame=final
+        // 物理侧可能已经步进。保留实际终态，不能把撤销中的回执计作一次成功控制。
+        interruptedAction={actionId:receipt.actionId,startStep:receipt.startStep,endStep:receipt.endStep,
+          status:receipt.status,reason:receipt.reason,submittedMs,returnedMs:performance.now()}
+        await trace.write(JSON.stringify({cycle,action,queueRemaining:queue.length,controls,controlStatus:status,inFlight:true,counted:false,
+          stepIndex:final?.stepIndex??receipt.endStep,simTime:final?.simTime,frame:final,receipt:interruptedAction})+'\n')
+        break
+      }
       if(receipt.status!=='completed'||!receipt.finalState)throw new Error('POLICY_VLA_CONTROL_FAILED: '+JSON.stringify(receipt))
       const previousFrame=frame;frame=receipt.finalState;controls++
       if(frame.stepIndex-previousFrame.stepIndex!==1||Math.abs(frame.simTime-previousFrame.simTime-period)>1e-8)throw new Error('POLICY_VLA_FREQUENCY_DRIFT')
       const entity=frame.entities.find(item=>item.entityId===input.entityId)
       if(!entity)throw new Error('POLICY_VLA_OBSERVATION_UNAVAILABLE: 回执帧无实体 '+input.entityId)
       peakTranslationM=Math.max(peakTranslationM,Math.hypot(...entity.transform.position.map((value,index)=>value-initialEntity.transform.position[index]!)))
+      reportControlProgress(input,controls,frame.stepIndex)
       const benchmarkStatus=typeof receipt.effect?.benchmarkStatus==='string'?receipt.effect.benchmarkStatus:undefined
       await trace.write(JSON.stringify({cycle,stepIndex:frame.stepIndex,simTime:frame.simTime,action,queueRemaining:queue.length,receipt:{actionId:receipt.actionId,startStep:receipt.startStep,endStep:receipt.endStep,status:receipt.status,taskAchieved:receipt.taskAchieved??false,reason:receipt.reason,benchmarkStatus}})+'\n')
       if(receipt.taskAchieved===true||benchmarkStatus==='success'){termination=receipt.reason??'check_success';break}
@@ -316,7 +597,7 @@ export async function executeLiberoVlaPolicy(config:{dataDirectory:string}&Polic
     if(status==='COMPLETED'&&termination===undefined)termination='duration-exhausted'
   }catch(caught){status=signal.aborted?'CANCELLED':'FAILED';error=String(caught)}
   finally{await cpu.close();await trace.close()}
-  const result={status,runId,outputDir,provider:input.provider,modelId:input.modelId,revision:match.resolvedRevision,adapter:adapter.adapter,executionBranch:'vla-osc-pose-delta',worldId:input.worldId,sceneId:input.sceneId,entityId:input.entityId,worldGeneration:input.expectedGeneration,sceneRevision:match.sceneRevision,device:'cpu',runtime,cpu:cpuInfo,actionDim:contract.actionDim,chunkSteps:contract.chunkSteps,frequencyHz:1/period,controls,inferences,physicsSteps:frame.stepIndex-initial.stepIndex,simulatedDurationS:frame.simTime-initial.simTime,peakTranslationM,termination,initialState:initial,finalState:frame,error,completedAt:new Date().toISOString()}
+  const result={status,runId,outputDir,provider:input.provider,modelId:input.modelId,revision:match.resolvedRevision,adapter:adapter.adapter,executionBranch:'vla-osc-pose-delta',worldId:input.worldId,sceneId:input.sceneId,entityId:input.entityId,worldGeneration:input.expectedGeneration,sceneRevision:match.sceneRevision,device:'cpu',runtime,cpu:cpuInfo,...(interruptedAction?{interruptedAction}:{}),actionDim:contract.actionDim,chunkSteps:contract.chunkSteps,frequencyHz:1/period,controls,inferences,physicsSteps:frame.stepIndex-initial.stepIndex,simulatedDurationS:frame.simTime-initial.simTime,peakTranslationM,termination,initialState:initial,finalState:frame,error,completedAt:new Date().toISOString()}
   await writeFile(join(outputDir,'result.json'),JSON.stringify(result,null,2)+'\n')
   return result
 }

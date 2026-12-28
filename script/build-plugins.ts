@@ -62,6 +62,13 @@ for(const name of packages){
     const request = await Bun.build({ entrypoints: [join(dir, 'src/request.ts')], outdir: join(dir, 'dist'), target: 'node', format: 'esm', naming: '[name].js', minify: false })
     if (!request.success) throw new AggregateError(request.logs, 'motion-mink 入参模块构建失败')
   }
+  if (name === 'live-cua') {
+    // 独立可发布的 stdio MCP Server 与 CLI 入口（零外部 npm 依赖，可直接 npm pack / npx 运行）。
+    const mcp = await Bun.build({ entrypoints: [join(dir, 'src/mcp-server.ts'), join(dir, 'src/mcp-bin.ts')], outdir: join(dir, 'dist'), target: 'node', format: 'esm', naming: '[name].js', minify: false })
+    if (!mcp.success) throw new AggregateError(mcp.logs, 'live-cua MCP 构建失败')
+    const { chmod } = await import('node:fs/promises')
+    await chmod(join(dir, 'dist/mcp-bin.js'), 0o755)
+  }
   for(const file of await readdir(join(dir,"src")))if(file.endsWith(".py"))await copyFile(join(dir,"src",file),join(dir,"dist",file))
   // 算法 worker 随包复制：消费方（scene-kit）把 asset-bake 的 physicalize/operations 整个内联进自己的
   // bundle 后，`new URL('./bake.py', import.meta.url)` 会解析到**消费方的 dist**——所以谁的产品里出现了

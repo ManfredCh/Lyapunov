@@ -24,7 +24,7 @@ import { buildForkSeed, SessionId, SessionLogOffset, type Session } from '@deeps
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import { WorkspaceId } from '@deepseek-ai/dsh-workspace'
+import { type EnvironmentId, WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import {
   startTerminalSession,
   type TerminalStartupConfig,
@@ -91,7 +91,7 @@ function inertAgent(ctx: Context, session: Session, stateOf: () => ModelSelectio
       append: unexpectedAgentWork, prepend: unexpectedAgentWork,
       replace: unexpectedAgentWork, remove: unexpectedAgentWork, splice: unexpectedAgentWork,
     },
-    cancel: unexpectedAgentWork, whenIdle: unexpectedAgentWork,
+    wake: unexpectedAgentWork, cancel: unexpectedAgentWork, whenIdle: unexpectedAgentWork,
     runMaintenance: unexpectedAgentWork, send: unexpectedAgentWork,
     followup: unexpectedAgentWork, steer: unexpectedAgentWork, inject: unexpectedAgentWork,
   }
@@ -175,7 +175,7 @@ async function installFixture(ctx: Context, cwd: string) {
       return {
         created: true,
         workspace: {
-          workspaceId: WORKSPACE_ID, path: cwd, title: 'Startup fixture', sessionIds: [],
+          workspaceId: WORKSPACE_ID, defaultEnvironmentId: 'startup-env' as EnvironmentId, path: cwd, title: 'Startup fixture', sessionIds: [],
           createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
         },
       }

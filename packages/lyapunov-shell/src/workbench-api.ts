@@ -131,7 +131,7 @@ export function workbenchAPI(sessionId:string){
   type ViewSelection={sceneId?:string;entityId?:string;worldId?:string;sequence:number}
   let controlsBlocked=false
   const setControlsBlocked=(value:boolean)=>{controlsBlocked=value}
-  const motionCommand=(name:string,input:unknown)=>['robot_move','joint_move','vehicle_drive','robot_gripper','sim_execute_batch'].includes(name)||(name==='robot_flight'&&!['stop','status','describe'].includes(String((input as {operation?:unknown}|null)?.operation)))
+  const motionCommand=(name:string,input:unknown)=>(name==='robot_direct'&&['start','steer'].includes(String((input as {action?:unknown}|null)?.action)))||['robot_move','joint_move','vehicle_drive','robot_gripper','sim_execute_batch'].includes(name)||(name==='robot_flight'&&!['stop','status','describe'].includes(String((input as {operation?:unknown}|null)?.operation)))
   let currentSelection:{input:ViewSelection;pending:Promise<{updated:boolean;facts?:Record<string,unknown>}>}|undefined
   const clearControlSelection=()=>{currentSelection=undefined}
   const selection=(input:ViewSelection)=>{

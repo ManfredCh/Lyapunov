@@ -286,7 +286,7 @@ export async function apply(ctx:Context,config:Config){
       const result=await run(agent,["git","worktree","add",...(input.create?["-b",input.branch]:[]),"--",path,...(!input.create?[input.branch]:[])],signal)
       if(result.exitCode!==0)return result
       const workspace=await ctx.workspaceRegistry.create(path,input.branch)
-      return {...result,workspaceId:workspace.id,path:workspace.path}
+      return {...result,workspaceId:workspace.id,path:ctx.workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId)}
     }
     if(action==="comments"||action==="comment-add"||action==="comment-remove"){
       if(!config.dataDirectory)throw new Error("PRIVATE_DATA_DIRECTORY_REQUIRED")

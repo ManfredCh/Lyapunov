@@ -15,6 +15,7 @@ import { Config as PiAiSchema, type Options as PiAiOptions } from '@deepseek-ai/
 import { formalModelRows } from "../packages/lyapunov-product-bundle/src/account/formal.ts"
 import { runtimePaths } from "../packages/lyapunov-product-bundle/src/runtime-paths.ts"
 import { backendEnvironment } from "./profile.ts"
+import { prepareGuestModelProfile } from "./guest-profile.ts"
 import { PRODUCT_LINK_SWITCH_AUDIT, INSTALLATION_MIRROR_AUDIT, censusModuleLinkScope, isaacRuntimeOptions, linkProductBundleSlot, migrateLegacyProfileAndReport, productLinkSwitchNotice, reconcileAndReportInstallationMirror, reconcileAndReportProductLinks, runtimePatch, runtimePluginInsert, publicChooserHome, hostDesktopAvailable, usesNativeBuiltInComputerUse } from "./runtime-patch.ts"
 
 test('Gauntlet 仿真扰动只在显式开发装配启用', () => {
@@ -25,6 +26,14 @@ test('Gauntlet 仿真扰动只在显式开发装配启用', () => {
   expect(config('developer', granted)?.labFaults).toBe(true)
   expect(config('developer')?.labFaults).toBeUndefined()
   for (const mode of ['formal', 'guest', 'local'] as const) expect(config(mode, granted)?.labFaults).toBeUndefined()
+})
+
+test('视觉直控使用引擎已授权的会话采集根，与工作台相同', () => {
+  const rows = runtimePluginInsert({mode:'guest',surface:'web',sceneRoot:'/fixture/guest/worlds',engine:'mujoco'})
+  const captureRoot = rows.find(row=>row.id==='lyapunov-robot-workflows')?.config?.captureRoot
+  expect(typeof captureRoot).toBe('string')
+  expect(rows.find(row=>row.id==='lyapunov-shell')?.config?.captureRoot).toBe(captureRoot)
+  expect(rows.find(row=>row.id==='lyapunov-sim-mujoco')?.config?.productRoots).toContain(captureRoot)
 })
 
 const root = join(import.meta.dirname, "..")
@@ -196,7 +205,17 @@ test("formal/local/guest消费旧Peiri Profile后清默认搜索，模型与客�
       }
       const api=rows.find(row=>row.id==="lyapunov-lyapunov-api-client")
       if(mode==="formal"){expect(api?.config).toEqual({apiUrl:"https://central.example.invalid/lyaup-unified",search:false});expect(text).toContain('"provider":"lyapunov-plans","model":"peiri"')}
-      else{expect(api).toBeUndefined();expect(text).toContain(mode==="guest"?'"initiallyUnconfigured":true':'"provider":"lyapunov-plans","model":"peiri"')}
+      else if (mode === 'guest') {
+        expect(api).toBeUndefined()
+        // DSH 0.4 的 argv 层替换整个 config。初始选择由原生用户层持有，后续加载不得清空已存设置。
+        await prepareGuestModelProfile(dir)
+        const saved = parseEntryYaml(await readFile(join(dir, 'cordis.patch.yml'), 'utf8')) as PatchOptions[]
+        const initial = applyEntryPatches([{ id:'agent-default-model', name:'@deepseek-ai/dsh-agent-default-model', config:{provider:'deepseek-official',model:'deepseek-flash'} }],
+          [...saved, ...patches].filter(row=>row.id==='agent-default-model')).data
+        expect(initial[0]?.config).toEqual({initiallyUnconfigured:true,manualOnlyPresentation:'guest'})
+        expect(patches.find(p=>p.id==='agent-default-model')).toBeUndefined()
+        expect(patches.find(p=>p.id==='llm-pi-ai')?.config).toBeUndefined()
+      } else {expect(api).toBeUndefined();expect(text).toContain('"provider":"lyapunov-plans","model":"peiri"')}
     }
   }finally{if(savedUndo===undefined)delete process.env.LYAPUNOV_SESSION_UNDO;else process.env.LYAPUNOV_SESSION_UNDO=savedUndo;await rm(box,{recursive:true,force:true})}
 })

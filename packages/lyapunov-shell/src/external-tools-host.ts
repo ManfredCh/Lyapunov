@@ -23,7 +23,7 @@ const NativeMcpConfig=NativeMcp.Config
 const connectionHandleOf=(NativeMcp as unknown as {connectionHandleOf?:(ctx:Context)=>{ready:Promise<{error?:unknown}|undefined>}|undefined}).connectionHandleOf
 import Schema from '@deepseek-ai/schemastery'
 import {parseDocument,isSeq} from 'yaml'
-import {readFile,stat} from 'node:fs/promises'
+import {readFile,stat,lstat} from 'node:fs/promises'
 import {existsSync} from 'node:fs'
 import {join,resolve,basename,isAbsolute} from 'node:path'
 import {execFile} from 'node:child_process'
@@ -31,8 +31,11 @@ import {createHash} from 'node:crypto'
 import {ensureUnityMcp,unityMcpSupplyPaths,UNITY_MCP_VERSION} from '../../../script/unity-mcp-supply.ts'
 import {blenderMcpLock,blenderMcpPaths,blenderMcpStatus,ensureBlenderMcp} from '../../../script/blender-mcp.ts'
 import {resolveBlenderExecutable} from '../../../script/runtime-patch.ts'
-import {CREATIVE_TOOLS_CATALOG,downloadPlan,HF_DEFAULT_MIRROR,type CreativeToolId} from '../../../script/creative-tools-catalog.ts'
+import {CREATIVE_TOOLS_CATALOG,downloadPlan} from '../../../script/creative-tools-catalog.ts'
 
+import {readDownloadRegion} from './preferences-host.ts'
+import {huggingFaceEndpoint,type DownloadRegion} from '../../lyapunov-product-bundle/src/download-endpoints.ts'
+import {downloadFile,hashFile,selectSourceFiles,sourceSnapshot} from '../../policy-registry/src/source.ts'
 import {redactSecretsText} from '../../lyapunov-contracts/src/command-privacy.ts'
 import {canonicalTargetPath,pathWithin,isForeignSessionTarget} from '../../lyapunov-contracts/src/writable-boundary.ts'
 import type {ExternalToolsState,ExternalMcpInput,ExternalMcpRow,ExternalToolReading} from './external-tools-state.ts'
@@ -205,7 +208,7 @@ export async function externalToolsState(ctx:Context,sessionId?:string,signal:Ab
 }
 
 /** 安装仅在显式点击后起原生 Jobs；目录、版本与HF端点来自现有 owner。 */
-export async function startExternalAcquisition(ctx:Context,input:{id:string;localDir?:string;sessionId?:string},options:{manual?:boolean}={}):Promise<string>{
+export async function startExternalAcquisition(ctx:Context,input:{id:string;localDir?:string;sessionId?:string;expectedRegion?:DownloadRegion},options:{manual?:boolean}={}):Promise<string>{
  const agent=input.sessionId?ctx.get('agents')?.get(SessionId(input.sessionId)):undefined
  if(input.sessionId&&!agent)throw Error('SESSION_NOT_LIVE: 请先打开会话。 / Open the session first.')
  const jobs=ctx.get('jobs');if(!jobs)throw Error('JOBS_UNAVAILABLE: 原生后台作业未装配。 / Native jobs are unavailable.')
@@ -259,19 +262,50 @@ export async function startExternalAcquisition(ctx:Context,input:{id:string;loca
  if(!entry?.model)throw Error('EXTERNAL_ACQUISITION_UNSUPPORTED: 此项请使用已有官方安装入口。 / Use the existing official installer.')
  if(!input.localDir||!isAbsolute(input.localDir))throw Error('MODEL_DIRECTORY_REQUIRED: 请填写绝对下载目录。 / Supply an absolute download directory.')
  requireExternalWrite(ctx,agent,input.localDir)
- const plan=downloadPlan(input.id as CreativeToolId,{endpoint:HF_DEFAULT_MIRROR,localDir:input.localDir})
- const subprocess=ctx.get('subprocess');if(!subprocess)throw Error('SUBPROCESS_UNAVAILABLE')
- const hf=await subprocess.resolveExecutable('hf').catch(()=>null);if(!hf)throw Error('HF_CLI_MISSING: 未安装 hf CLI；请先准备隔离下载环境。 / Prepare an isolated hf CLI environment.')
- return startJob({kind:'external-install',label:entry.name+' pinned download',owner:agent?.id,run:job=>{
-  const controller=new AbortController()
-  const child=subprocess.spawn({argv:[hf,...plan.argv.slice(1)],cwd:ctx.profileContext?.cwd??process.cwd(),env:{...plan.env,HF_HUB_DISABLE_XET:'1',HF_HUB_CACHE:join(input.localDir!,'.hf-cache'),HF_XET_CACHE:join(input.localDir!,'.hf-xet')},signal:controller.signal,graceMs:3000,stdio:{stdin:'ignore',stdout:{maxBytes:120000},stderr:{maxBytes:120000}}})
-  const offsets={stdout:0,stderr:0},pump=()=>{for(const channel of ['stdout','stderr'] as const){const read=child.collected[channel]?.readFrom(offsets[channel]);if(read){offsets[channel]=read.nextOffset;job.append(redactSecretsText(read.text),{channel,...read.lossy?{gapBefore:true as const}:{}})}}}
-  const timer=setInterval(pump,250)
+ const model=entry.model, targetRoot=canonicalTargetPath(input.localDir)
+ const region=ctx.get('settings')?readDownloadRegion(ctx):'zh_CN'
+ if(input.expectedRegion!==undefined&&input.expectedRegion!==region)
+  throw Error('EXTERNAL_REGION_CHANGED: 下载区域已变化，请重新核对来源。 / Review the changed download region.')
+ const endpoint=huggingFaceEndpoint(region)
+ const sourceLabel=new URL(endpoint).hostname+' · '+model.modelId+'@'+model.revision
+ return startJob({kind:'external-install',label:entry.name+' · '+new URL(endpoint).hostname,owner:agent?.id,run:job=>{
+  const controller=new AbortController(),signal=controller.signal
   const done=(async():Promise<JobOutcome>=>{
-   try{const result=await child.done;pump();if(controller.signal.aborted)return {status:'killed',detail:'Download cancelled; partial files retained.'};if(result.exitCode!==0)return {status:'failed',detail:`HF mirror download blocked: ${entry.model!.modelId}@${entry.model!.revision}; exit=${String(result.exitCode)}. No official-endpoint fallback.`}
-    for(const file of entry.model!.files){const item=await stat(join(input.localDir!,file));if(!item.isFile()||item.size===0)throw Error('MODEL_FILE_MISSING: '+file)}
-    return {status:'completed',detail:'Pinned files acquired through the HF mirror; runtime inference remains unverified.'}
-   }catch(e){return {status:controller.signal.aborted?'killed':'failed',detail:errorText(e)}}finally{clearInterval(timer)}
+   let filename=''
+   try{
+    job.updateProgress('Checking '+sourceLabel)
+    // HF CLI 可能自动跟随跨站跳转。预检和下载统一复用策略来源的逐跳验证与校验流程。
+    const snapshot=await sourceSnapshot('huggingface',model.modelId,model.revision,endpoint,signal,undefined,region)
+    if(snapshot.resolvedRevision!==model.revision)throw Error('MODEL_REVISION_MISMATCH')
+    const files=selectSourceFiles(snapshot.files,[...model.files])
+    if(files.length!==model.files.length)throw Error('MODEL_FILE_LIST_INVALID')
+    for(const [i,file] of files.entries()){
+     signal.throwIfAborted()
+     filename=file.path
+     const target=join(targetRoot,filename)
+     if(!pathWithin(targetRoot,target)||!file.bytes||new URL(file.url).origin!==endpoint)throw Error('MODEL_FILE_INVALID')
+     for(const path of [target,target+'.part',target+'.part.json']){
+      requireExternalWrite(ctx,agent,path)
+      const item=await lstat(path).catch(e=>{if(e.code!=='ENOENT')throw e})
+      if(canonicalTargetPath(path)!==path||(item&&(!item.isFile()||item.nlink!==1)))throw Error('MODEL_FILE_INVALID')
+     }
+     job.updateProgress((i+1)+'/'+files.length+' · '+filename)
+     if(existsSync(target)){
+      const found=await hashFile(target,file.gitBlob?file.bytes:undefined)
+      if(found.bytes!==file.bytes||(file.sha256&&found.sha256!==file.sha256)||(file.gitBlob&&found.gitBlob!==file.gitBlob))
+       throw Error('MODEL_EXISTING_FILE_MISMATCH')
+      continue
+     }
+     await downloadFile(file,target,signal,true,undefined,{hfRegion:region})
+    }
+    signal.throwIfAborted()
+    return {status:'completed',detail:'Verified '+sourceLabel+'. Runtime inference remains unverified.'}
+   }catch(error){
+    if(signal.aborted)return {status:'killed',detail:'Download cancelled; partial files retained.'}
+    // 不回显远程报文、鉴权信息或带签名的 CDN 查询参数。
+    const reason=errorText(error).match(/\b(?:EXTERNAL|POLICY|MODEL)_[A-Z0-9_]+\b/g)?.at(-1)??'MODEL_ACQUISITION_FAILED'
+    return {status:'failed',detail:reason+' · '+sourceLabel+(filename?'/'+filename:'')+'. No cross-region fallback.'}
+   }
   })()
   return {cancel:()=>controller.abort(),done}
  }})
@@ -338,7 +372,7 @@ export async function associateInstalledKnownMcp(ctx:Context,defaults:readonly i
 export function applyExternalToolsHost(ctx:Context,defaults:readonly import('../../../script/known-mcp.ts').KnownMcpDefault[]=[]):void{
  let association:Promise<void>|undefined
  ctx.on('agent/created',async()=>{association??=associateInstalledKnownMcp(ctx,defaults).catch(error=>ctx.logger.warn('Known MCP association failed: '+errorText(error))).finally(()=>{association=undefined});await association})
- ctx.tools.register(defineTool({name:'external_tool_management',description:'Inspect, acquire, and read native Jobs for the existing software/model catalog (Blender, Unity, SAM3, SAM3D, DA3) and pinned Blender/Unity MCP bridges. For user requests to download/install Blender or Unity, inspect first and reuse an existing installed executable; acquire missing software through its official installer and continue normal installer/license interaction using available native tools. Report manual steps or missing tools explicitly. Never infer installation from an opened URL, Job completion, checkpoint files, or MCP configuration. All Hub acquisition uses hf-mirror.com with no official-endpoint fallback. FastGS has its existing fastgs_external tool.',parameters:{action:{type:'string',required:true,enum:['inspect','acquire','status']},id:{type:'string',enum:[...CREATIVE_TOOLS_CATALOG.map(v=>v.id),'blender-mcp','unity-mcp']},localDir:{type:'string',description:'Absolute writable model directory, required for model acquisition.'},jobId:{type:'string',description:'Existing native acquisition Job identity for status.'}},output:{schema:{type:'json'},render:(_args,value)=>[{type:'text',text:JSON.stringify(value)}]},execute:async(args,exec)=>JSON.parse(JSON.stringify(await externalToolManagement(ctx,args as {action:string;id?:string;localDir?:string;jobId?:string},String(exec.agent!.id),exec.signal))) as never}))
+ ctx.tools.register(defineTool({name:'external_tool_management',description:'Inspect, acquire, and read native Jobs for the existing software/model catalog (Blender, Unity, SAM3, SAM3D, DA3) and pinned Blender/Unity MCP bridges. For user requests to download/install Blender or Unity, inspect first and reuse an existing installed executable; acquire missing software through its official installer and continue normal installer/license interaction using available native tools. Report manual steps or missing tools explicitly. Never infer installation from an opened URL, Job completion, checkpoint files, or MCP configuration. Hub acquisition follows the active download region. Never fall back to a different region. FastGS has its existing fastgs_external tool.',parameters:{action:{type:'string',required:true,enum:['inspect','acquire','status']},id:{type:'string',enum:[...CREATIVE_TOOLS_CATALOG.map(v=>v.id),'blender-mcp','unity-mcp']},localDir:{type:'string',description:'Absolute writable model directory, required for model acquisition.'},jobId:{type:'string',description:'Existing native acquisition Job identity for status.'}},output:{schema:{type:'json'},render:(_args,value)=>[{type:'text',text:JSON.stringify(value)}]},execute:async(args,exec)=>JSON.parse(JSON.stringify(await externalToolManagement(ctx,args as {action:string;id?:string;localDir?:string;jobId?:string},String(exec.agent!.id),exec.signal))) as never}))
 
  ctx.on('agent/created',async()=>{await associateKnownBlender(ctx).catch(error=>ctx.logger.warn('Existing Blender association failed: '+errorText(error)))})
  const register=(path:string,methods:readonly ('GET'|'POST')[],handler:(r:Request)=>Promise<Response>)=>ctx.effect(()=>ctx.connection.fetch.register({path:'/api/lyapunov/external-tools/'+path,methods,requestBody:'buffered',fetch:async r=>{try{return await handler(r)}catch(e){return Response.json({error:errorText(e)},{status:400})}}}))
@@ -346,7 +380,7 @@ export function applyExternalToolsHost(ctx:Context,defaults:readonly import('../
  register('discover',['GET'],async r=>Response.json(await discoverExtensions(r.signal),{headers:{'cache-control':'private, no-store'}}))
  register('mcp',['POST'],async r=>{await saveExternalMcp(ctx,await r.json() as ExternalMcpInput);return Response.json({saved:true,handshake:'Read the native server state and tool list separately.'})})
  register('enable',['POST'],async r=>Response.json(await setExternalMcpEnabled(ctx,await r.json() as {id:string;enabled:boolean})))
- register('acquire',['POST'],async r=>Response.json({jobId:await startExternalAcquisition(ctx,await r.json() as {id:string;localDir?:string;sessionId?:string},{manual:true})}))
+ register('acquire',['POST'],async r=>Response.json({jobId:await startExternalAcquisition(ctx,await r.json() as {id:string;localDir?:string;sessionId?:string;expectedRegion?:DownloadRegion},{manual:true})}))
  register('job',['GET'],async r=>{
   const q=new URL(r.url).searchParams,agent=q.get('sessionId')?ctx.agents.get(SessionId(q.get('sessionId')!)):undefined
   if(q.get('sessionId')&&!agent)throw Error('SESSION_NOT_LIVE')

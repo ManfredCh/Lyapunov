@@ -74,6 +74,26 @@ async function run(ctx, config, receipt, signal) {
     const after = await armPosition()
     assert(Math.abs(after - before) > 0.1)
     receipt.checks.robotMotion = { joint: 'j1', before, after, status: motion.status }
+    const target = {
+      sceneId: created.sceneId, expectedRevision: scene.revision, entityId: 'test-arm',
+      worldId: world.worldId, expectedGeneration: world.worldGeneration,
+    }
+    const loaded = await command('robot_direct', { ...target, action: 'load', profile: { planner: 'local' } })
+    assert.equal(loaded.phase, 'loaded')
+    const { controlId } = loaded
+    const running = await command('robot_direct', { ...target, controlId, action: 'start', focus: '第一关节转到 -12 度' })
+    assert.ok(running.jobId)
+    let status
+    for (let n = 0; n < 150; n++) {
+      await delay(100, undefined, { signal })
+      status = await command('robot_direct', { ...target, controlId, action: 'status' })
+      if (status.phase !== 'running') break
+    }
+    assert.equal(status.phase, 'completed', JSON.stringify(status))
+    const measured = await armPosition()
+    assert(Math.abs(measured + Math.PI / 15) < 0.025)
+    receipt.checks.direct = { phase: status.phase, measured, step: status.feedback.stepIndex }
+    await command('robot_direct', { ...target, controlId, action: 'unload' })
   } else {
     await delay(650, undefined, { signal })
   }

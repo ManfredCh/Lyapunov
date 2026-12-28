@@ -158,17 +158,76 @@ describe('游客可直接配置MCP与取得权重，不依赖模型安装会话'
   expect(()=>requireExternalWrite(ctx('workspace-write'),undefined,'/task/model')).not.toThrow()
   expect(()=>requireExternalWrite({get:()=>undefined} as unknown as Context,undefined,'/task/model')).toThrow('EXTERNAL_POLICY_UNAVAILABLE')
  })
- test('镜像计划锁定revision/files/argv；即使父环境HF_ENDPOINT指官方，也不会回退',async()=>{
-  const calls:Record<string,unknown>[]=[],old=process.env.HF_ENDPOINT
-  let done!:Promise<unknown>
-  const ctx={get:(name:string)=>name==='sandboxPolicy'?{resolve:()=>({mode:'danger-full-access',workspaceRoot:'/task'})}:name==='jobs'?{start:(spec:any)=>{const hooks=spec.run({append:()=>undefined,updateProgress:()=>undefined});done=hooks.done;return 'external-install-1'}}:name==='subprocess'?{resolveExecutable:async()=>'/tools/hf',spawn:(spec:unknown)=>{calls.push(spec as Record<string,unknown>);return {done:Promise.resolve({exitCode:17,signal:null}),collected:{}}}}:undefined,profileContext:{cwd:'/task'}} as unknown as Context
+ test('镜像计划仍固定原始 hf argv；没有原生地区的独立入口不继承环境中的官方端点',async()=>{
+  const { downloadPlan, HF_DEFAULT_MIRROR }=await import('../../../script/creative-tools-catalog.ts')
+  const plan=downloadPlan('da3',{endpoint:HF_DEFAULT_MIRROR,localDir:'/task/models/da3'})
+  expect(plan).toMatchObject({argv:['hf','download','depth-anything/DA3-BASE','--revision','f4a6c9b3c95e41c82048423d3493a81ec3fa810e','config.json','model.safetensors','--local-dir','/task/models/da3'],env:{HF_ENDPOINT:'https://hf-mirror.com'}})
+ })
+ test('原生模型作业在两区按相同 revision 下载，来源变更后拒绝过期请求，跨区重定向不会触达目标',async()=>{
+  const {createHash}=await import('node:crypto')
+  const box=await mkdtemp(join(tmpdir(),'creative-model-region-'))
+  const oldFetch=globalThis.fetch,old=process.env.HF_ENDPOINT,oldToken=process.env.HF_TOKEN
+  const revision='f4a6c9b3c95e41c82048423d3493a81ec3fa810e',calls:string[]=[]
+  const rows=['config.json','model.safetensors'].map(path=>({type:'file',path,lfs:{oid:createHash('sha256').update(path).digest('hex'),size:path.length}}))
+  let region:'en_US'|'zh_CN'|undefined
+  let done!:Promise<{status:string;detail:string}>
+  let redirect:string|undefined
+  const ctx={get:(name:string)=>name==='sandboxPolicy'?{resolve:()=>({mode:'danger-full-access',workspaceRoot:box})}
+   :name==='settings'&&region?{describe:()=>[{ns:'lyapunov-preferences',value:{downloadRegion:region}}]}
+   :name==='jobs'?{start:(spec:any)=>{done=spec.run({append:()=>{},updateProgress:()=>{}}).done;return 'external-install-1'}}:undefined} as unknown as Context
   try{
    process.env.HF_ENDPOINT='https://huggingface.co'
-   expect(await startExternalAcquisition(ctx,{id:'da3',localDir:'/task/models/da3'})).toBe('external-install-1')
-   expect(calls[0]).toMatchObject({argv:['/tools/hf','download','depth-anything/DA3-BASE','--revision','f4a6c9b3c95e41c82048423d3493a81ec3fa810e','config.json','model.safetensors','--local-dir','/task/models/da3'],env:{HF_ENDPOINT:'https://hf-mirror.com'}})
-   expect(await done).toMatchObject({status:'failed',detail:expect.stringContaining('No official-endpoint fallback')})
-   expect(calls).toHaveLength(1)
-  }finally{if(old===undefined)delete process.env.HF_ENDPOINT;else process.env.HF_ENDPOINT=old}
+   process.env.HF_TOKEN='synthetic-credential-do-not-forward'
+   globalThis.fetch=(async(url:any,init?:RequestInit)=>{
+    const u=new URL(String(url));calls.push(u.origin)
+    expect(init?.redirect).toBe('manual')
+    if(u.pathname.includes('/revision/'))return Response.json({sha:revision})
+    if(u.pathname.includes('/tree/'))return Response.json(rows)
+    if(redirect)return new Response(null,{status:308,headers:{location:redirect+'/no-fallback?token=fixture-secret'}})
+    return new Response(u.pathname.split('/').at(-1)!)
+   }) as typeof fetch
+   for(const [selected,origin] of [[undefined,'https://hf-mirror.com'],['zh_CN','https://hf-mirror.com'],['en_US','https://huggingface.co']] as const){
+    region=selected
+    const localDir=join(box,selected??'legacy')
+    calls.length=0
+    expect(await startExternalAcquisition(ctx,{id:'da3',localDir,expectedRegion:selected})).toBe('external-install-1')
+    region=selected==='en_US'?'zh_CN':'en_US'
+    expect((await done).status).toBe('completed')
+    expect(calls).toEqual(Array(4).fill(origin))
+    expect(await readFile(join(localDir,'model.safetensors'),'utf8')).toBe('model.safetensors')
+    if(selected){
+     await expect(startExternalAcquisition(ctx,{id:'da3',localDir,expectedRegion:selected})).rejects.toThrow('EXTERNAL_REGION_CHANGED')
+     expect(calls).toHaveLength(4)
+    }
+   }
+   for(const selected of ['zh_CN','en_US'] as const){
+    region=selected
+    redirect=selected==='zh_CN'?'https://huggingface.co':'https://hf-mirror.com'
+    calls.length=0
+    await startExternalAcquisition(ctx,{id:'da3',localDir:join(box,'redirect-'+region)})
+    const failure=await done
+    expect(failure.status).toBe('failed')
+    expect(failure.detail).toContain('No cross-region fallback')
+    expect(failure.detail).not.toContain('fixture-secret')
+    expect(failure.detail).not.toContain('synthetic-credential')
+    expect(calls).toHaveLength(3)
+    expect(calls).not.toContain(redirect)
+   }
+  }finally{
+   globalThis.fetch=oldFetch
+   if(old===undefined)delete process.env.HF_ENDPOINT;else process.env.HF_ENDPOINT=old
+   if(oldToken===undefined)delete process.env.HF_TOKEN;else process.env.HF_TOKEN=oldToken
+   await rm(box,{recursive:true,force:true})
+  }
+ })
+ test('模型安装请求与当前地区显示的模型卡一致',async()=>{
+  const {externalToolOption}=await import('../src/external-tools.ts')
+  for(const [region,origin] of [['zh_CN','https://hf-mirror.com'],['en_US','https://huggingface.co']] as const){
+   const f=fixture();await startExternalInstallSession(f.ctx,'da3',f.close,undefined,region)
+   const prompt=JSON.stringify(f.calls.find(row=>row.kind==='prompt')!.value)
+   expect(prompt).toContain('Use only '+origin)
+   expect(externalToolOption('da3',region).source).toBe(origin+'/depth-anything/DA3-BASE')
+  }
  })
 })
 
@@ -301,6 +360,26 @@ test('原生静态MCP新增与已有更新真实事务，旧revision与跨profil
 },20000)
 
 describe('RC2 原生偏好 Config/profile 事务', () => {
+ test('下载区域采用独立原生偏好，拒绝非法值，保留热更新及 profile 隔离', async () => {
+  const h = await preferencesFixture()
+  const scope = PREFERENCES_NAMESPACE
+  const before = h.ctx.configEditor.entries().find(row => row.options.id === scope)!.fiber
+  expect(ShellPreferences.readDownloadRegion(h.ctx)).toBe('en_US')
+  await h.ctx.settings.mutate(scope, [{ op: 'set', path: ['downloadRegion'], value: 'zh_CN' }], h.view(h.ctx, scope).revision)
+  expect(ShellPreferences.readDownloadRegion(h.ctx)).toBe('zh_CN')
+  expect(h.ctx.configEditor.entries().find(row => row.options.id === scope)!.fiber).toBe(before)
+  await expect(h.ctx.settings.mutate(scope, [{ op: 'set', path: ['downloadRegion'], value: 'invalid' }], h.view(h.ctx, scope).revision)).rejects.toThrow()
+  expect(ShellPreferences.readDownloadRegion(h.ctx)).toBe('zh_CN')
+  await h.ctx.settings.update(scope, { agentSound: false }, h.view(h.ctx, scope).revision)
+  await h.ctx.fiber.dispose()
+  const reopened = await h.start()
+  expect(ShellPreferences.readDownloadRegion(reopened)).toBe('zh_CN')
+  expect(h.view(reopened, scope).value).toMatchObject({ agentSound: false, downloadRegion: 'zh_CN' })
+  expect(ShellPreferences.readDownloadRegion((await preferencesFixture()).ctx)).toBe('en_US')
+  await reopened.settings.mutate(scope, [{ op: 'unset', path: ['downloadRegion'] }], h.view(reopened, scope).revision)
+  expect(ShellPreferences.readDownloadRegion(reopened)).toBe('en_US')
+ })
+
  test('产品两个真实built exports通过Loader生成可写原生表单并重开', async () => {
   const h = await preferencesFixture({ built: true })
   const shell = h.view(h.ctx, PREFERENCES_NAMESPACE)

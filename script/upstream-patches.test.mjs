@@ -50,7 +50,8 @@ function sdkSourceSnapshot(source){
 const sourceSdkBefore=sdkSourceSnapshot(rc2Upstream)
 after(()=>{const after=sdkSourceSnapshot(rc2Upstream);assert.deepEqual(after,sourceSdkBefore,'临时SDK构造/变异/签名测试不得改变来源SDK的HEAD/config/index或受保护源字节');console.log('SDK_SOURCE_READ_ONLY_PROOF '+JSON.stringify({before:sourceSdkBefore,after,unchanged:true}))})
 
-test('本地SDK夹具独立index/ref/对象写入且不配置传输，源SDK字节不变',()=>{
+// 这里同样要检出完整的固定 SDK 并两次扫描源码，沿用本文件隔离副本的时限。
+test('本地SDK夹具独立index/ref/对象写入且不配置传输，源SDK字节不变', {timeout: isolatedTestTimeoutMs}, ()=>{
  const scratch=mkdtempSync(join(tmpdir(),'sdk-local-object-proof-')),sdk=join(scratch,'candidate'),before=sdkSourceSnapshot(rc2Upstream)
  try{
   localSdkFixture(rc2Upstream,sdk,SDK_BASE_COMMIT)

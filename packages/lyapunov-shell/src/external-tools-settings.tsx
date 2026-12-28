@@ -6,7 +6,9 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {PropsRuntime} from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {SessionId} from '@deepseek-ai/dsh-session/types'
-import {EXTERNAL_TOOL_OPTIONS,type ExternalToolOption} from './external-tools.ts'
+import {useDownloadRegion} from './download-region.tsx'
+import {huggingFaceEndpoint,type DownloadRegion} from '../../lyapunov-product-bundle/src/download-endpoints.ts'
+import {externalToolOptions,EXTERNAL_TOOL_OPTIONS,type ExternalToolOption} from './external-tools.ts'
 import {mainSessionId} from './history-navigation.ts'
 import {startExternalInstallSession} from './external-install-session.ts'
 import {ExtensionDiscoverySettings,ExtensionMarketIcon,ExtensionMarketSources,marketKindByOption,type MarketSourceReference} from './extension-discovery-settings.tsx'
@@ -18,7 +20,7 @@ type Translate=(zh:string,en:string)=>string
 export const EXTENSION_MARKET_TAB_KIND='lyapunov.extension-market'
 const extensionMarketTabId='@lyapunov/shell/extension-market'
 const integrationNames={blender:'Blender',unity:'Unity','computer-use-linux':'Computer Use for Linux'} satisfies Record<IntegrationAssociation['kind'],string>
-const descriptionsEn:Record<string,string>={blender:'3D modeling and a separately configured editor bridge.',unity:'Unity Hub/editor and a separately configured editor bridge.',sam3:'Local image segmentation; gated access must succeed through the HF mirror.',sam3d:'Downloadable weights; no SAM 3D Objects runtime adapter.',da3:'DA3 BASE weights. The current depth adapter uses DA-V2.','blender-mcp':'Third-party mcp-for-blender service and Blender addon, locked by this product.','unity-mcp':'Third-party CoplayDev bridge; addon, endpoint and tools are separate checks.',fastgs:'Optional official FastGS source and isolated environment.',mcp:'Configure an MCP service without requiring a language model.'}
+const descriptionsEn:Record<string,string>={blender:'3D modeling and a separately configured editor bridge.',unity:'Unity Hub/editor and a separately configured editor bridge.',sam3:'Local image segmentation; repository access must be granted before downloading.',sam3d:'Downloadable weights; no SAM 3D Objects runtime adapter.',da3:'DA3 BASE weights. The current depth adapter uses DA-V2.','blender-mcp':'Third-party mcp-for-blender service and Blender addon, locked by this product.','unity-mcp':'Third-party CoplayDev bridge; addon, endpoint and tools are separate checks.',fastgs:'Optional official FastGS source and isolated environment.',mcp:'Configure an MCP service without requiring a language model.'}
 
 type AcquisitionAction = 'acquire' | 'assistant' | 'fastgs-download' | 'fastgs-install'
 interface AcquisitionRequest {option: ExternalToolOption; action: AcquisitionAction; localDir?: string; sessionId?: string; revision?: string}
@@ -28,7 +30,7 @@ function acquisitionCopy({action,option}:AcquisitionRequest,tr:Translate) {
  if(action==='fastgs-download')return {confirm:tr('确认下载源码','Confirm source download'),effect:tr('将固定版本的 FastGS 源码下载到本机工具目录。','Download the pinned FastGS source to the local tool directory.')}
  if(action==='fastgs-install')return {confirm:tr('确认安装环境','Confirm environment setup'),effect:tr('为 FastGS 准备本机隔离运行环境。','Prepare an isolated local FastGS environment.')}
  if(option.kind==='software')return {confirm:tr('确认打开安装页','Confirm and open installer page'),effect:tr('系统会检查本机版本；缺少软件时会打开官方安装页。','Check for an existing local version and open the official installer page if it is missing.')}
- if(option.kind==='model')return {confirm:tr('确认下载','Confirm download'),effect:tr('从指定镜像将固定版本的权重下载到所选目录。','Download the pinned weights from the mirror to the selected directory.')}
+ if(option.kind==='model')return {confirm:tr('确认下载','Confirm download'),effect:tr('从当前区域的来源下载固定版本权重到所选目录。','Download pinned weights from this region to the selected directory.')}
  const effect=option.id==='blender-mcp'
   ?tr('供给或复用 Blender MCP 服务及编辑器插件。安装后可在 Blender 内启用插件并检查连接。','Prepare or reuse the Blender MCP service and editor add-on. Enable the add-on in Blender and check the connection afterward.')
   :tr('供给或复用 Unity MCP 本机服务并登记连接。编辑器端插件由 Unity 项目管理。','Prepare or reuse the local Unity MCP service and register its connection. The Unity project manages the editor add-on.')
@@ -38,9 +40,11 @@ async function request<T>(path:string,body?:unknown):Promise<T>{
  const response=await fetch('/api/lyapunov/external-tools/'+path,body===undefined?undefined:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})
  const value=await response.json() as T&{error?:string};if(!response.ok)throw Error(value.error??'外部工具操作失败。 / External tool operation failed.');return value
 }
-interface Props {view?:'integrations'|'downloads'|'market';active?:boolean;tr:Translate;start:(id:string,close:()=>void)=>Promise<string>;close:()=>void;sessionId:()=>string|undefined;openDocument:()=>Promise<void>}
+interface Props {downloadRegion?:DownloadRegion;view?:'integrations'|'downloads'|'market';active?:boolean;tr:Translate;start:(id:string,close:()=>void,region?:DownloadRegion)=>Promise<string>;close:()=>void;sessionId:()=>string|undefined;openDocument:()=>Promise<void>}
 /** 单个设置面复用原生 profile、MCP 与 Jobs；安装助手只是可选入口。 */
-export function ExternalToolsSettings({view='integrations',active=true,tr,start,close,sessionId,openDocument}:Props) {
+export function ExternalToolsSettings({downloadRegion,view='integrations',active=true,tr,start,close,sessionId,openDocument}:Props) {
+ const options=externalToolOptions(downloadRegion)
+ const endpoint=downloadRegion&&huggingFaceEndpoint(downloadRegion)
  const [busy,setBusy]=useState<string>(),[error,setError]=useState(''),[notice,setNotice]=useState(''),[state,setState]=useState<ExternalToolsState>()
  const [modelDirs,setModelDirs]=useState<Record<string,string>>({}),[logs,setLogs]=useState<Record<string,string>>({})
  const [packageFilter,setPackageFilter]=useState<'all'|'apps'|'bridges'|'models'>('all')
@@ -70,9 +74,10 @@ export function ExternalToolsSettings({view='integrations',active=true,tr,start,
  const edit=(_name:string)=>{void performDocument()}
  const fastgs=async(action:'download'|'install'|'doctor')=>{const r=await fetch('/api/lyapunov/fastgs-tool',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action})});if(!r.ok)throw Error(await r.text());const value=await r.json() as {tool?:{ready?:{source:boolean;environment:boolean;trainable:boolean}};install?:{running:boolean;result?:{detail?:string;message?:string}}};setFastgsReading(value.tool?.ready);setNotice(tr('FastGS 源码／环境／可训练：','FastGS source / environment / trainable: ')+[value.tool?.ready?.source,value.tool?.ready?.environment,value.tool?.ready?.trainable].map(v=>v===true?tr('已核','checked'):tr('未就绪','not ready')).join(' / ')+(value.install?.running?' · '+tr('后台安装处理中，稍后检查真实结果。','Acquisition is running; inspect its actual result later.'):value.install?.result?.detail??value.install?.result?.message??''))}
  const runAcquisition=({option,action,localDir,sessionId}:AcquisitionRequest)=>void perform(option.id,async()=>{
-  if(action==='assistant'){await start(option.id,close);return}
+  if(option.kind==='model'&&(!endpoint||option.source!==options.find(v=>v.id===option.id)?.source))throw Error(tr('下载区域已变更，请核对来源再试。','Download region changed. Review the source and retry.'))
+  if(action==='assistant'){await start(option.id,close,downloadRegion);return}
   if(action==='fastgs-download'||action==='fastgs-install'){await fastgs(action==='fastgs-download'?'download':'install');return}
-  const result=await request<{jobId:string}>('acquire',{id:option.id,localDir,sessionId})
+  const result=await request<{jobId:string}>('acquire',{id:option.id,localDir,sessionId,...option.kind==='model'?{expectedRegion:downloadRegion}:{}})
   await refresh()
   setNotice(tr('下载／安装请求已提交，进度和结果见下方：','Download / installation request submitted; inspect its progress and result below: ')+result.jobId)
  })
@@ -83,7 +88,7 @@ export function ExternalToolsSettings({view='integrations',active=true,tr,start,
  }
  const readJob=async(jobId:string)=>{const r=await request<{output:{text:string}[];nextOffset:number}>(scoped('job?jobId='+encodeURIComponent(jobId)+'&offset='+(offsets.current[jobId]??0)));offsets.current[jobId]=r.nextOffset;setLogs(old=>({...old,[jobId]:((old[jobId]??'')+r.output.map(v=>v.text).join('')).slice(-8000)}));await refresh()}
  const entries=state?marketplaceEntries(state):[],filtered=filterMarketplace(entries,query,filter,availability)
- const visibleOptions=EXTERNAL_TOOL_OPTIONS.filter(option=>!query.trim()||[option.name,option.description,descriptionsEn[option.id],option.source].filter(Boolean).join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+ const visibleOptions=options.filter(option=>!query.trim()||[option.name,option.description,descriptionsEn[option.id],option.source].filter(Boolean).join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
  useEffect(()=>{
   const activeJobs=state?.installJobs.filter(job=>job.status==='running'||job.status==='stopping')??[];if(!active||!activeJobs.length)return
   let live=true,pending=false
@@ -91,7 +96,8 @@ export function ExternalToolsSettings({view='integrations',active=true,tr,start,
   return()=>{live=false;clearInterval(timer)}
  },[active,state?.installJobs.map(job=>job.jobId+':'+job.status).join('|')])
  const mcpStatus=(status:string,count:number)=>status==='connected'?tr('已连接','Connected')+' · '+count+' tools':status==='unavailable'?tr('不可用','Unavailable'):tr('已配置','Configured')
- const selectedOption=view==='downloads'||marketOpen?EXTERNAL_TOOL_OPTIONS.find(row=>row.id===detail):undefined
+ const selectedOption=view==='downloads'||marketOpen?options.find(row=>row.id===detail):undefined
+ const shownSources=selectedOption?.kind==='model'?marketSources.flatMap(row=>row.url===EXTERNAL_TOOL_OPTIONS.find(o=>o.id===selectedOption.id)?.source?(selectedOption.source?[{...row,url:selectedOption.source}]:[]):[row]):marketSources
  const selectedEntry=view==='downloads'?undefined:entries.find(row=>row.id===detail)
  const displayOrder=['blender','unity','blender-mcp','unity-mcp','sam3','sam3d','da3','fastgs','mcp']
  const versionText=(id:string,version?:string)=>id==='blender'?version?.replace(/^Blender\s+/i,''):version
@@ -183,22 +189,22 @@ export function ExternalToolsSettings({view='integrations',active=true,tr,start,
     {selectedOption.kind==='model'&&<SettingsField label={tr('运行支持','Runtime')}>{['sam3d','da3'].includes(selectedOption.id)?tr('尚未集成','Not integrated'):tr('未检查','Not checked')}</SettingsField>}
     {selectedOption.id==='fastgs'&&(['source','environment','trainable'] as const).map((key,index)=><SettingsField key={key} label={[tr('源码','Source'),tr('环境','Environment'),tr('可训练','Trainable')][index]!}>{fastgsReading?fastgsReading[key]?tr('检查通过','Checked'):tr('未就绪','Not ready'):tr('待检查','Not checked')}</SettingsField>)}
    </dl>
-   {marketOpen&&marketSources.length>0&&<dl className='lya-settings-fields'><ExtensionMarketSources sources={marketSources} tr={tr}/></dl>}
+   {marketOpen&&shownSources.length>0&&<dl className='lya-settings-fields'><ExtensionMarketSources sources={shownSources} tr={tr}/></dl>}
    {selectedOption.kind==='model'&&<label className='lya-settings-search-label'><span>{tr('本地权重目录','Local weights directory')}</span><Input value={modelDirs[selectedOption.id]??''} onChange={e=>setModelDirs({...modelDirs,[selectedOption.id]:e.target.value})} placeholder='/absolute/model-directory'/></label>}
    <div className='lya-settings-actions'>
-    {selectedOption.kind==='model'&&<Button size='sm' variant='primary' disabled={!!busy||!modelDirs[selectedOption.id]?.trim()} onClick={()=>requestAcquisition(selectedOption,'acquire')}>{tr('下载权重','Download weights')}</Button>}
+    {selectedOption.kind==='model'&&<Button size='sm' variant='primary' disabled={!!busy||!endpoint||!modelDirs[selectedOption.id]?.trim()} onClick={()=>requestAcquisition(selectedOption,'acquire')}>{tr('下载权重','Download weights')}</Button>}
     {selectedOption.id!=='fastgs'&&<Button size='sm' disabled={!!busy} onClick={()=>void perform('check',refresh)}>{tr('检查已有','Inspect existing')}</Button>}
     {(selectedConnection?.kind||selectedOption.id==='mcp')&&<Button size='sm' disabled={documentPending} onClick={()=>edit(selectedConnection?.server?.serverName??selectedConnection?.kind??'')}>{tr('打开 MCP 配置','Open MCP configuration')}</Button>}
     {selectedOption.id==='fastgs'&&<Button size='sm' disabled={!!busy} onClick={()=>void perform('fastgs',()=>fastgs('doctor'))}>{tr('检查 FastGS','Inspect FastGS')}</Button>}
    </div>
-   {selectedOption.kind==='model'&&<p className='lya-settings-caption'>{tr('来源仅为 hf-mirror.com；访问或校验失败会显示具体阻断。','Source: hf-mirror.com only. Access or validation failures show the exact blocker.')}</p>}
+   {selectedOption.kind==='model'&&<p className='lya-settings-caption'>{endpoint?tr('下载来源','Download source')+' · '+new URL(endpoint).hostname+' · '+tr('失败时不跨区切换。','No fallback across regions.'):tr('等待下载区域设置。','Waiting for download region settings.')}</p>}
    {selectedOption.id==='fastgs'&&<div className='lya-settings-actions'><Button size='sm' disabled={!!busy} onClick={()=>requestAcquisition(selectedOption,'fastgs-download')}>{tr('下载官方源码','Download official source')}</Button><Button size='sm' disabled={!!busy} onClick={()=>requestAcquisition(selectedOption,'fastgs-install')}>{tr('安装隔离环境','Install isolated environment')}</Button></div>}
    {selectedOption.id==='blender-mcp'&&<SettingsDetails title={tr('编辑器 Addon','Editor addon')}><p className='lya-settings-caption'>{displayDetail(state?.blenderSupply.detail)}</p><code>{state?.blenderSupply.addon}</code>{state?.blenderSupply.existingCommand&&<code>{state.blenderSupply.existingCommand}</code>}<p className='lya-settings-caption'>{tr('在 Blender Preferences → Add-ons 启用所选 Addon，再启动其侧栏服务。','Enable the selected addon in Blender Preferences → Add-ons, then start its side-panel server.')}</p></SettingsDetails>}
    <SettingsDetails title={tr('安装选项','Installation options')} open={marketOpen}>
     {selectedOption.kind==='software'&&<Button size='sm' variant='outline' disabled={!!busy} onClick={()=>requestAcquisition(selectedOption,'acquire')}>{tr('打开官方安装入口','Open official installer')}</Button>}
     {(selectedOption.id==='blender-mcp'||selectedOption.id==='unity-mcp')&&<Button size='sm' variant={marketOpen?'primary':'outline'} disabled={!!busy} onClick={()=>requestAcquisition(selectedOption,'acquire')}>{marketOpen?tr('安装或修复 MCP','Install or repair MCP'):tr('供给／修复锁定桥接','Acquire / repair locked bridge')}</Button>}
     {selectedOption.source&&<a href={selectedOption.source} target='_blank' rel='noreferrer'>{tr('项目／官方来源','Project / official source')} ↗</a>}
-    <Button size='sm' disabled={!!busy} onClick={()=>requestAcquisition(selectedOption,'assistant')}>{tr('在新会话中用助手安装','Install with assistant in a new chat')}</Button>
+    <Button size='sm' disabled={!!busy||(selectedOption.kind==='model'&&!endpoint)} onClick={()=>requestAcquisition(selectedOption,'assistant')}>{tr('在新会话中用助手安装','Install with assistant in a new chat')}</Button>
     {selectedOption.kind==='software'&&<p className='lya-settings-caption'>{tr('完成官方安装后，再检查已有软件。MCP 需单独配置。','After completing the official installation, inspect the software. Configure MCP separately.')}</p>}
    </SettingsDetails>
    {(!marketOpen||selectedReading)&&<SettingsDetails title={tr('来源与安装详情','Source & installation details')}>{!marketOpen&&<p className='lya-settings-caption'>{tr(selectedOption.description,descriptionsEn[selectedOption.id]??selectedOption.description)}</p>}{selectedReading&&<><p className='lya-settings-message'>{displayDetail(selectedReading.detail)}</p>{selectedReading.location&&<code>{selectedReading.location}</code>}<p className='lya-settings-caption'>{selectedReading.adapter}</p></>}</SettingsDetails>}
@@ -230,8 +236,12 @@ function externalToolsControls(owner:Context) {
 export function applyExternalToolsSettings(ctx:Context):void {
  ctx.inject(['slots','locale','remote','remote.settings'],owner=>{
  const {tr,openDocument}=externalToolsControls(owner)
+ function ProfileSettings(props:Props){
+  const region=useDownloadRegion(owner)
+  return <ExternalToolsSettings {...props} downloadRegion={region}/>
+ }
  for(const [id,order,view,zh,en] of [['lyapunov-integrations',19,'integrations','集成','Integrations'],['lyapunov-downloads',50,'downloads','下载','Downloads']] as const){
- owner.slots.inject('settings.section',()=>owner.slots.register({name:'settings.section',id,order,label:()=>tr(zh,en),inject:()=>({view,tr,close:()=>{closeTopModal(document)},start:(id:string,close:()=>void)=>startExternalInstallSession(owner,id,close),sessionId:()=>mainSessionId((owner.get('sessions') as unknown as ISessions).list.getSnapshot()),openDocument})},ExternalToolsSettings))
+ owner.slots.inject('settings.section',()=>owner.slots.register({name:'settings.section',id,order,label:()=>tr(zh,en),inject:()=>({view,tr,close:()=>{closeTopModal(document)},start:(id:string,close:()=>void,region?:DownloadRegion)=>startExternalInstallSession(owner,id,close,undefined,region),sessionId:()=>mainSessionId((owner.get('sessions') as unknown as ISessions).list.getSnapshot()),openDocument})},ProfileSettings))
  }
  })
 }
@@ -241,9 +251,10 @@ export function applyExtensionMarketSidebar(ctx:Context):void {
   const {tr,openDocument}=externalToolsControls(owner)
   function MarketPane({sessionId,useTabInfo}:PropsRuntime<'sidebar.right.pane.tab'>) {
    const {tab}=useTabInfo()
+   const region=useDownloadRegion(owner)
    return <div style={{flex:'1',minHeight:0,overflow:'auto',padding:16}}>
-    <ExternalToolsSettings view='market' active={tab.visible} tr={tr} sessionId={()=>sessionId} openDocument={openDocument}
-     close={()=>{}} start={(id,close)=>startExternalInstallSession(owner,id,close,sessionId as SessionId)}/>
+    <ExternalToolsSettings downloadRegion={region} view='market' active={tab.visible} tr={tr} sessionId={()=>sessionId} openDocument={openDocument}
+     close={()=>{}} start={(id,close,region)=>startExternalInstallSession(owner,id,close,sessionId as SessionId,region)}/>
    </div>
   }
   owner.effect(()=>owner.sidebarRightTabs.register({id:extensionMarketTabId,kind:EXTENSION_MARKET_TAB_KIND,priority:'extension',keepMounted:true,title:()=>tr('扩展市场','Extension market')}))

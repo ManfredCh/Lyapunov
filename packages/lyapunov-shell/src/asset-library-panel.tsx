@@ -6,7 +6,7 @@ import {SceneNodeVisibility,assetSceneInstances,sceneSubtreeIds} from "./scene-n
 import type {Vec3} from '../../lyapunov-contracts/src/types.ts'
 import type {ResourcePhysicsProgress} from './physics-binding-settings.ts'
 
-export interface AssetPlacement {resourceId:string;version:number;name:string;alignBottomToSurface:boolean;nativeUsd?:boolean}
+export interface AssetPlacement {resourceId:string;version:number;name:string;alignBottomToSurface:boolean;nativeUsd?:boolean;reconstruction?:unknown}
 /** 只消费资源库的真实解析类型；原生模型按源原点放置，不推测底脚或文件扩展名。 */
 export function assetPlacementOf(asset:AssetRecord):AssetPlacement{
  const nativeUsd=asset.ref.original.mimeType==='model/vnd.usd'

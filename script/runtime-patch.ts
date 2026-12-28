@@ -114,7 +114,7 @@ export type RuntimePluginInsert = {id:string;name:string;config?:Record<string,u
 export type RuntimeDomains = {worldsRoot:string;assetsRoot:string;robotsRoot:string;cacheRoot:string;catalogRoot:string}
 export type RuntimePatchInput = {dir?:string;mode:"developer"|"formal"|"local"|"guest";surface:string;sceneRoot:string;domains?:RuntimeDomains;benchmarkOutputRoot?:string;engine?:RuntimeSimEngine;isaac?:IsaacRuntimeOptions;sdkEnvironment?:NodeJS.ProcessEnv;grasp?:"none"|"analytic"|"graspgenx"|"anygrasp";accountApiUrl?:string;accountId?:string;administrator?:VerifiedAdministrator['admin'];modelBilling?:'own-key'}
 
-/** DSH 0.3.0-rc.2 起 macOS/Windows 由原生 dsh-web-app/cua.patch.yml 内置提供 Computer Use（ui-cua + cua-macos/cua-windows）；不重复挂载实验驱动。 */
+/** DSH 0.4.0-rc.1 起 macOS/Windows 由原生 dsh-web-app/cua.patch.yml 内置提供 Computer Use（ui-cua + cua-macos/cua-windows）；不重复挂载实验驱动。 */
 export function usesNativeBuiltInComputerUse(platform: NodeJS.Platform = process.platform): boolean {
   return platform === "darwin" || platform === "win32"
 }
@@ -217,7 +217,7 @@ export function runtimePluginInsert(input:RuntimePatchInput,platform:NodeJS.Plat
     add("robot-tools")
   }
   add("robot-workflows",{
-    recordingRoot, labExportPython: sdkEnvironment.LYAPUNOV_LAB_EXPORT_PYTHON,
+    recordingRoot, captureRoot, labExportPython: sdkEnvironment.LYAPUNOV_LAB_EXPORT_PYTHON,
     offlineUsdPython: sdkEnvironment.LYAPUNOV_OFFLINE_USD_PYTHON,
     roboticsLabPython: readRuntimeEnv(sdkEnvironment, 'roboticsLabPython')?.trim() || mujocoPython,
     playgroundPython: readRuntimeEnv(sdkEnvironment, 'playgroundPython')?.trim(),
@@ -304,13 +304,14 @@ export function runtimePluginInsert(input:RuntimePatchInput,platform:NodeJS.Plat
     {id:"lyapunov-directory-browse",name:"@deepseek-ai/dsh-host-directory-picker-browse",config:{homeDirectory:publicChooserHome(input.sdkEnvironment??process.env)}},
     {id:"lyapunov-directory-browse-ui",name:"@deepseek-ai/dsh-client-ui-directory-picker-browse"},
   )
-  // 原生 computer-use：macOS/Windows 使用 DSH 0.3.0-rc.2 内置的 ui-cua（cua-macos/cua-windows + app-cast + cua-animations）；
-  // 仅在无内置原生 CUA 的 Linux 上，显式 LYAPUNOV_COMPUTER_USE=1 时挂载实验驱动。
+  // 原生 computer-use：macOS/Windows 使用 DSH 0.4.0-rc.1 内置的 ui-cua（cua-macos/cua-windows + app-cast + cua-animations）；
+  // 仅在无内置原生 CUA 的 Linux 上，显式 LYAPUNOV_COMPUTER_USE=1 时挂载实验驱动与 Lyapunov Skydive 式实时流式 CUA 插件。
   const desktopEnv=input.sdkEnvironment??process.env
   const desktopAvailable=hostDesktopAvailable(desktopEnv,platform)
   if(input.surface==="web"&&!usesNativeBuiltInComputerUse(platform)&&desktopEnv.LYAPUNOV_COMPUTER_USE==="1"&&desktopAvailable)plugins.push(
     {id:"lyapunov-computer-use",name:join(UPSTREAM,"packages/computer-use/computer-use/lib/index.js")},
     {id:"lyapunov-computer-use-cua-native",name:join(UPSTREAM,"packages/experimental/computer-use-cua-driver-native/lib/index.js")},
+    {id:"lyapunov-live-cua",name:"@lyapunov/live-cua"},
   )
   // browser-use:launch 模式每个会话独立隔离 Chromium,不占用 9222/9223 等既有调试通道;有显示环境时可见窗口便于观察。
   const browserExecutable=process.platform==='darwin'?['/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(existsSync):undefined

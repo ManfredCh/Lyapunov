@@ -13,6 +13,7 @@
  * 用法：node packages/depth-estimation/test/depth-estimate.test.ts
  * 退出码：0=全部通过；1=有失败；2=缺前置条件。
  */
+import { registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { executeToolCall } from '../../lyapunov-contracts/src/tool-input.ts'
 import { Context } from '@deepseek-ai/cordis'
 import LocalSubprocess from '@deepseek-ai/dsh-subprocess-local'
@@ -188,7 +189,7 @@ async function registerFakeOwner(sessionId:string,cwd:string,inbox:unknown[]){
  const scopeFiber=await ctx.plugin(()=>{})
  const id=SessionId(sessionId)
  const agent={id,ctx:scopeFiber.ctx,inject:(message:unknown)=>inbox.push(message),followup:()=>{},status:'running',session:{id,header:{version:0,id,createdAt:0,isSeeded:false,cwd}}} as unknown as Agent
- const release=await ctx.agents.register(agent)
+ const release=await registerTestAgent(ctx,agent)
  return {agent,dispose:async()=>{await release();await scopeFiber.dispose()}}
 }
 console.log('驱动: '+python+'\n权重: '+modelDirectory+'\n照片: '+image+'\n产物: '+scratch+'\n')

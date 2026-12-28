@@ -1,9 +1,12 @@
+import type { DownloadRegion } from '../../lyapunov-product-bundle/src/download-endpoints.ts'
+
 export const PREFERENCES_NAMESPACE = 'lyapunov-preferences'
 export const LEGACY_PREFERENCES_NAMESPACE = 'lyaup-preferences'
 export const shortcutActions = ['newSession', 'sidebar', 'previousSession', 'nextSession', 'previousCompleted', 'nextCompleted', 'archiveSession', 'projectOpen', 'projectPrevious', 'projectNext', 'themeCycle', 'languageCycle', 'modelChoose', 'modelReasoningCycle', 'agentNext', 'agentPrevious', 'permissionChoose', 'commandMenu', 'stopSession'] as const
 export type ShortcutAction = typeof shortcutActions[number]
 export type NotificationKind = 'agent' | 'permissions' | 'errors'
 export interface Preferences extends NotificationReading {
+  downloadRegion: DownloadRegion
   agent: boolean
   permissions: boolean
   errors: boolean
@@ -18,6 +21,7 @@ export interface Preferences extends NotificationReading {
   shortcuts: Record<ShortcutAction, string>
 }
 export const defaultPreferences: Preferences = {
+  downloadRegion: 'en_US',
   agent: true, permissions: true, errors: false,
   agentSound: true, permissionsSound: true, errorsSound: true,
   agentSoundId: 'staplebops-01', permissionsSoundId: 'staplebops-02', errorsSoundId: 'nope-03',

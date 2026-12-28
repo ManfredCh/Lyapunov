@@ -1,3 +1,4 @@
+import { createTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 /** @tier L1 @cap cpu_fixture：仅真实localhost HTTP/SSE，实际pi-ai/Retry/AgentLoop；零收费上游。 */
 import {afterEach,describe,expect,test} from 'bun:test'
 import {createServer,type ServerResponse} from 'node:http'
@@ -28,7 +29,7 @@ async function harness(handler:(response:ServerResponse,n:number)=>void,mode:'no
  await ctx.plugin(AgentLoop);await ctx.plugin(Retry)
  await ctx.plugin(PiAi,{providers:{'lyapunov-plans':{api:'openai-completions',apiKeyEnv:keyName,baseURL:`http://127.0.0.1:${address.port}/v1`,compat:{supportsStore:false,supportsUsageInStreaming:true},retryPolicy:mode==='always'?{mode:'always'}:{mode:'normal',maxRetries:5,requestPhaseTimeoutMs:600,backoff:{initialDelayMs:1,maxDelayMs:1,jitterRatio:0}},models:[{id:'peiri',name:'Peiri',input:['text'],contextWindow:262144,maxTokens:64}]}}})
  const read=applyExecutionGraph(ctx,'http-fixture')
- const agent=await ctx.agentLoop.create(SessionId('model-http'),{provider:'lyapunov-plans',model:'peiri',maxTokens:32})
+ const agent=await createTestAgent(ctx, SessionId('model-http'),{provider:'lyapunov-plans',model:'peiri',maxTokens:32})
  const send=async()=>{const guard=setTimeout(()=>agent.cancel({kind:'user'}),1800);try{agent.followup(createUserMessage({content:[{type:'text',text:'隔离虚构请求'}],source:{kind:'user'}}));await agent.whenIdle();if(requests===0){const end=agent.session.snapshotEvents().findLast(x=>x.type==='turn/end'),error=end?.type==='turn/end'&&end.data.reason.kind==='error'?end.data.reason.error:undefined;console.log(JSON.stringify({fixtureZeroRequests:true,code:error?.code,messageChars:error?.message.length,flags:{adapter:/adapter/i.test(error?.message??''),credential:/credential|key/i.test(error?.message??''),function:/not a function/i.test(error?.message??''),tools:/tool/i.test(error?.message??''),undefined:/undefined/i.test(error?.message??'')}}))}}finally{clearTimeout(guard)}}
  return {ctx,agent,read,send,requests:()=>requests}
 }

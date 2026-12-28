@@ -228,6 +228,8 @@ for(const item of (await readdir(join(root,'packages'))).sort()){
   const node=await requirePackage(dir);rootLinks.set(node.manifest.name,node)
 }
 for(const name of Object.keys(product.dependencies??{}))rootLinks.set(name,await requirePackage(await locate(name,root)))
+// DSH 生成的部分 typert.host.js 直接 import zod，依赖由 SDK 根清单声明。
+const typertZod=await requirePackage(await locate('zod',upstreamReal))
 // 原生入口委托共享加载器执行 require；预编译包须在两者共同的发行根可解析。
 // 不改第三方模块字节，不使用 --preserve-symlinks，也不依赖开发机的 pnpm hoist。
 for(const name of ['node-addon-require-builtin',...(macOS?MACOS_NATIVE_LOADER_PACKAGES:LINUX_NATIVE_LOADER_PACKAGES)]){
@@ -270,6 +272,7 @@ for(const node of nodes.values()){
   }
 }
 for(const [name,node] of rootLinks)await link(join(stage,'node_modules',name),join(stage,node.destination))
+await link(join(stage,lock.directory,'node_modules','zod'),join(stage,typertZod.destination))
 // 使用原 SDK 插件构建器，将发布版本注入所有消费客户端版本的模块；只写 staging。
 await buildReleaseClientVersions(upstream,stage,lock.directory,product.version)
 // 欢迎页读产品根清单。同步 staging 的应用清单，让 Electron 版本和发行清单也对应同一产品版本。
@@ -426,6 +429,9 @@ if(sandboxProblems.length)throw new Error(sandboxProblems.join('；'))
 if(!macOS&&!computerUseLinuxReady(stage))throw new Error('COMPUTER_USE_LINUX_PAYLOAD_INVALID: 固定CLI、修复补丁、MIT许可或出处校验失败')
 const productProblems=productRuntimeViolations(stage,lock.directory,runtimePlatform)
 if(productProblems.length)throw new Error(productProblems.join('；'))
+const strictImports=spawnSync(nodeRuntime.executable,[join(root,'script/verify-typert-host.ts'),stage,lock.directory],{stdio:'inherit'})
+if(strictImports.error)throw strictImports.error
+if(strictImports.status!==0)throw Error('TYPERT_HOST_CLOSURE_FAILED: 工作区远程接口的发行依赖不完整')
 const topLevelExecutables=topLevel.filter(row=>!row.directory&&row.executable).map(row=>row.name).sort()
 // 上游 TS/source 条件不用于发行进程，完整保留已构建 lib、原生资源和许可证。
 const records=[...nodes.values()].map(node=>({name:node.manifest.name,version:node.manifest.version,license:node.manifest.license??null,path:node.destination})).sort((a,b)=>a.name.localeCompare(b.name))

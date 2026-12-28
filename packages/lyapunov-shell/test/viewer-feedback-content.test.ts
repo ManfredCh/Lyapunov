@@ -1,3 +1,4 @@
+import { createTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { describe, expect, test } from "bun:test"
 import { AttachmentId } from "@deepseek-ai/dsh-attachment"
 import { Context } from "@deepseek-ai/cordis"
@@ -9,8 +10,8 @@ import { SessionId } from "@deepseek-ai/dsh-session"
 import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { MockAdapter, textResponse } from "../../../.upstream/deepseek-harness-0.3.0-rc.2/packages/core/agent-loop/tests/mock-adapter.ts"
-import { toPiContext } from "../../../.upstream/deepseek-harness-0.3.0-rc.2/packages/llm/llm-pi-ai/src/context.ts"
+import { MockAdapter, textResponse } from "../../../.upstream/deepseek-harness-0.4.0-rc.1/packages/core/agent-loop/tests/mock-adapter.ts"
+import { toPiContext } from "../../../.upstream/deepseek-harness-0.4.0-rc.1/packages/llm/llm-pi-ai/src/context.ts"
 import { isolateProviderInstaller } from "./fixtures/isolated-provider-installer.ts"
 import { sessionNamespace } from "../../lyapunov-contracts/src/session-scope.ts"
 import { defaultPreferences } from "../src/preferences.ts"
@@ -43,8 +44,8 @@ async function boot() {
     await ctx.plugin(AttachmentLocal, { dshHome: join(root, "dsh") })
     const adapter = new MockAdapter(Array.from({ length: 10 }, () => textResponse("received")))
     ctx.llm.registerAdapter(["mock"], adapter)
-    const agent = await ctx.agentLoop.create(SessionId("session-a"), { provider: "mock", model: "mock" }, { cwd: root })
-    const other = await ctx.agentLoop.create(SessionId("session-b"), { provider: "mock", model: "mock" }, { cwd: root })
+    const agent = await createTestAgent(ctx, SessionId("session-a"), { provider: "mock", model: "mock" }, { cwd: root })
+    const other = await createTestAgent(ctx, SessionId("session-b"), { provider: "mock", model: "mock" }, { cwd: root })
     // These host services are outside the feedback slice; their fixtures do not implement image or inbox logic.
     ctx.provide("connection", { fetch: { register: (entry: { path: string; fetch: (request: Request) => Promise<Response> }) => { routes.set(entry.path, entry.fetch); return () => routes.delete(entry.path) } } } as never)
     const namespaces = new Set<string>()

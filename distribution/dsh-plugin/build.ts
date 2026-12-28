@@ -17,7 +17,7 @@ await mkdir(dist, { recursive: true })
 const providerEntries = [
   'asset-bake', 'blender', 'depth-estimation',
   'grasp-analytic', 'grasp-anygrasp', 'grasp-graspgenx',
-  'human-crowd', 'motion-mink', 'motion-ompl',
+  'human-crowd', 'live-cua', 'motion-mink', 'motion-ompl',
   'segment-sam3', 'teleop-capture',
   'generate-image', 'generate-hunyuan', 'generate-marble', 'generate-tripo',
 ]
@@ -124,7 +124,7 @@ for (const name of ['scene-kit', ...providerEntries]) {
 }
 
 for (const relative of [
-  'packs', 'packages/sim-mujoco/python', 'packages/sim-contract/python',
+  'packs', 'packages/sim-mujoco/python', 'packages/sim-contract/python', 'packages/lyapunov-shell/python',
   'packages/desktop/renderer/fonts', 'packages/robot-workflows/python',
   'packages/sim-isaac/python', 'packages/sim-newton/python',
   'packages/benchmark-libero/python', 'packages/benchmark-gymnasium/python',

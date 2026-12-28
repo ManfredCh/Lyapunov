@@ -11,6 +11,7 @@ export const siblingPolicyBundlePath=(path:string):string=>path.replace(/[^\\/]+
 /** 由本地策略缓存 owner 返回的登记条目；没有 identity 的权重不能准备或应用。 */
 export interface LocalPolicyEntry {
  id:string;label:string;registeredAt:string;available:boolean
+ kinds?:('policy'|'vla')[]
  identity?:{provider:'github'|'modelscope'|'huggingface'|'packs';modelId:string;revision:string}
  adapterId?:string;sourceBytesVerified:boolean;licenseUnchecked?:boolean
 }

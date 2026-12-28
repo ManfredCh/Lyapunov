@@ -1,3 +1,4 @@
+import { createTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { mountTestSessions, createTestSession } from "../../lyapunov-contracts/src/test-session.ts"
 /**
  * W4 · DEV-019（域指针和技能加载的**真实模型回合**）· 规则路径验收。
@@ -158,8 +159,8 @@ async function boot(models: { a: SkillLoadingAdapter; b: SkillLoadingAdapter }) 
     installerIsolation.assertCalled()
   } finally { installerIsolation.restore() }
 
-  const a = await ctx.agentLoop.create(SessionId("w4-rules-a"), { provider: "w4-rules-a", model: "fixture" })
-  const b = await ctx.agentLoop.create(SessionId("w4-rules-b"), { provider: "w4-rules-b", model: "fixture" })
+  const a = await createTestAgent(ctx, SessionId("w4-rules-a"), { provider: "w4-rules-a", model: "fixture" })
+  const b = await createTestAgent(ctx, SessionId("w4-rules-b"), { provider: "w4-rules-b", model: "fixture" })
   const dispose = async () => { await ctx.fiber.dispose() }
   return { a, b, dispose, ctx }
 }

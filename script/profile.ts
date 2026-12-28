@@ -1,5 +1,6 @@
+import {prepareGuestModelProfile} from './guest-profile.ts'
 import { appendFile, lstat, mkdir, readFile, readdir, readlink, writeFile } from "node:fs/promises"
-import { basename, dirname, join, resolve, sep } from "node:path"
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path"
 import {existsSync,readFileSync,realpathSync} from "node:fs"
 import { runtimePaths, ensureWorkspaceMapping, RUNTIME_ENV, LEGACY_RUNTIME_ENV, FASTGS_RUNTIME_ENV_KEYS, readRuntimeEnv, RUNTIME_NAME, type RunMode } from "../packages/lyapunov-product-bundle/src/runtime-paths.ts"
 import { SDK_PYTHON_ENV } from "../packages/lyapunov-product-bundle/src/sdk-python.mjs"
@@ -337,7 +338,8 @@ export async function prepareProfile(options: {mode: RunMode; surface: "web" | "
   try {await writeFile(join(dir,"package.json"),JSON.stringify(manifest,null,2)+"\n",{flag:"wx"})} catch(e){if((e as NodeJS.ErrnoException).code!=="EEXIST")throw e}
   // 预切换的槽位必须在这里就报出来：reconcile 再跑时它已"无改动"（见 `linkProductBundleSlot`）。
   await linkProductBundleSlot({profileDirectory:dir,productRoot:PRODUCT_ROOT,log})
-  try{await writeFile(join(dir,"cordis.patch.yml"),"[]\n",{flag:"wx"})}catch(e){if((e as NodeJS.ErrnoException).code!=="EEXIST")throw e}
+  if(options.mode==="guest")await prepareGuestModelProfile(dir)
+  else try{await writeFile(join(dir,"cordis.patch.yml"),"[]\n",{flag:"wx"})}catch(e){if((e as NodeJS.ErrnoException).code!=="EEXIST")throw e}
   return {paths,profile,dir}
 }
 
@@ -347,6 +349,8 @@ export async function backendEnvironment(mode:RunMode, paths:ReturnType<typeof r
   const permitted=["PATH","HOME","USER","LOGNAME","SHELL","LANG","LC_ALL","TZ","TMPDIR","DISPLAY","WAYLAND_DISPLAY","XAUTHORITY","AT_SPI_BUS_ADDRESS","XDG_SESSION_TYPE","XDG_CURRENT_DESKTOP","XDG_SESSION_DESKTOP","DESKTOP_SESSION","NIRI_SOCKET","SWAYSOCK","HYPRLAND_INSTANCE_SIGNATURE","I3SOCK","YDOTOOL_SOCKET","XDG_RUNTIME_DIR","DBUS_SESSION_BUS_ADDRESS","HTTP_PROXY","HTTPS_PROXY","ALL_PROXY","NO_PROXY","http_proxy","https_proxy","all_proxy","no_proxy","SystemRoot","WINDIR","APPDATA","LOCALAPPDATA","USERPROFILE","COMSPEC","PATHEXT"]
   const inherited=mode!=="developer"||options.isolated?Object.fromEntries(permitted.filter(k=>parent[k]!==undefined).map(k=>[k,parent[k]])):{...parent}
   const env:NodeJS.ProcessEnv={...inherited,DSH_HOME:paths.dshHome,DSH_AGENTS_HOME:join(paths.root,"agents-home"),DSH_TELEMETRY_DISABLED:"1",HF_ENDPOINT:"https://hf-mirror.com",[RUNTIME_ENV.sceneRoot]:paths.sceneRoot,[RUNTIME_ENV.pluginRoot]:paths.pluginRoot,[RUNTIME_ENV.mode]:mode}
+  // 显式传入的离线 VLA 处理器目录只用于本机推理，不继承用户的 Hub 密钥。
+  if(parent.LYAPUNOV_HF_HOME?.trim())env.LYAPUNOV_HF_HOME=parent.LYAPUNOV_HF_HOME
   // 仅请求原portal记忆正常授予；原服务仍需一次用户许可，显式0与原entry env优先。
   env.COMPUTER_USE_LINUX_PERSIST_REMOTE_DESKTOP=parent.COMPUTER_USE_LINUX_PERSIST_REMOTE_DESKTOP??"1"
   if(mode==="guest"){env.DSH_ENV_FILES="disabled";env.DSH_PERMISSION_MODE="workspace-write"}
@@ -378,6 +382,19 @@ export async function backendEnvironment(mode:RunMode, paths:ReturnType<typeof r
     const path=parent[key]?.trim()
     if(path)env[key]=path
     else delete env[key]
+  }
+  // 仅接受显式配置的本机 S1 服务。只转发文件位置，不读取或扩散密钥内容。
+  {
+    const {s1Url, s1Model, s1KeyFile}=RUNTIME_ENV
+    const url=parent[s1Url], model=parent[s1Model], file=parent[s1KeyFile]
+    const port=url?.match(/^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/v1(?:\/chat\/completions)?\/?$/)?.[1]
+    for(const k of [s1Url,s1Model,s1KeyFile])delete env[k]
+    if(url&&port&&Number(port)<=65535&&model&&/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}$/.test(model)
+       &&file&&isAbsolute(file)&&!/[\u0000-\u001f]/.test(file)){
+      env[s1Url]=url
+      env[s1Model]=model
+      env[s1KeyFile]=file
+    }
   }
   // 人体 CUDA 是用户显式开关（install-provider mujoco --human-cuda 后在入口环境设置）；
   // 只转发合法值 cpu/cuda:0，非法值不进 Host，Provider 侧 resolveHumanComputeDevice 兜底校验。

@@ -16,6 +16,7 @@ import { legacyThemePresets } from './preferences-theme-data.ts'
 import { applyPreferenceNotificationMarkers } from './preferences-notification-host.ts'
 
 const preferenceFields = {
+  downloadRegion: Schema.union(['zh_CN', 'en_US']).default(defaultPreferences.downloadRegion),
   agent: Schema.boolean().default(defaultPreferences.agent),
   permissions: Schema.boolean().default(defaultPreferences.permissions),
   errors: Schema.boolean().default(defaultPreferences.errors),
@@ -38,6 +39,7 @@ export const PreferencesSchema = Schema.object(preferenceFields) as Schema<Prefe
 /** 原生 Loader 配置中的偏好字段；表单 namespace 仍是现有 entry id。 */
 export type Config = { [K in keyof Preferences]: Volatile<Preferences[K]> }
 export const Config = Schema.object({
+  downloadRegion: preferenceFields.downloadRegion.volatile(),
   agent: preferenceFields.agent.volatile(),
   permissions: preferenceFields.permissions.volatile(),
   errors: preferenceFields.errors.volatile(),
@@ -126,6 +128,15 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   })
   ctx.effect(() => ctx.settings.configure({ auto: false }, owner))
   await prepareLegacyPreferenceSection(ctx, PREFERENCES_NAMESPACE, LEGACY_PREFERENCES_NAMESPACE)
+}
+
+/** 从当前 Host 的原生设置读取，调用方只在发起安装时取一次快照。 */
+export function readDownloadRegion(ctx: Context): Preferences['downloadRegion'] {
+  const entry = ctx.get('settings')?.describe().find(item => item.ns === PREFERENCES_NAMESPACE)
+  const region = (entry?.value as Partial<Preferences> | undefined)?.downloadRegion
+  if (region === undefined) return defaultPreferences.downloadRegion
+  if (region === 'zh_CN' || region === 'en_US') return region
+  throw new Error('下载区域无效，请在设置中重新选择。')
 }
 
 /** 保留声音路由和通知标记接线，字段归原生 Config 小入口。 */

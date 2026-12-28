@@ -51,6 +51,7 @@ import { createProviderInstaller, ISAAC_EULA_URL } from "./provider-installer.ts
 // FastGS 官方外部可选工具的桥接（来源元数据 + 下载/安装/检查/训练转发；唯一实现在 product-bundle，
 // 与 CLI `./lyapunov fastgs` 共用，本文件只做宿主路由/工具接线，不复制第二份）。
 import { FASTGS_COMMIT, FASTGS_REPOSITORY, fastgsDownload, fastgsInstall, fastgsStatus, type FastGSReceipt, type FastGSStatus } from "../../lyapunov-product-bundle/src/fastgs-external.ts"
+import { registerReconstruction } from './reconstruction-host.ts'
 import { EngineInstallAuthorization } from "./engine-install-routing.ts"
 import { execFileSync } from "node:child_process"
 import { createUserMessage } from "@deepseek-ai/dsh-llm"
@@ -91,7 +92,8 @@ import { presentationFaceFrom, presentationFaceNote } from "./presentation-captu
 // 宿主用它做"排队前预检"与"落盘前的内参↔投影矩阵比对"，不自己再写一套投影数学。
 import { assertRenderSize, normalizeCameraRequest, normalizeIntrinsics, projectionMatrixFromIntrinsics, scaleIntrinsics, type ViewerCameraIntrinsics, type ViewerCameraRequest } from "../../viewer/src/camera-view.ts"
 import type {VerifiedAdministrator} from '../../lyapunov-product-bundle/src/account/administrator.ts'
-import {applyPreferencesHost} from './preferences-host.ts'
+import {registerSand3D} from './sand3d-host.ts'
+import {applyPreferencesHost, readDownloadRegion} from './preferences-host.ts'
 import {applyExternalToolsHost} from './external-tools-host.ts'
 import {applyProductFontsHost} from './product-fonts.ts'
 import {applyExecutionGraph,type GraphConfig} from './execution-graph-host.ts'
@@ -1527,6 +1529,9 @@ const register=(path:string,methods:readonly ("GET"|"POST")[],handler:(request:R
   path:"/api/lyapunov/"+path,methods,requestBody:"buffered",
   fetch:async request=>{try{return await handler(request)}catch(error){return Response.json({error:error instanceof Error?error.message:String(error)},{status:400})}},
  }))
+ const assetTools = { captureRoot: root, productRoot: PRODUCT_ROOT_FOR_ENGINE, sceneFor, downloadRegion:()=>readDownloadRegion(ctx) }
+ registerReconstruction(ctx, register, assetTools)
+ registerSand3D(ctx, register, assetTools)
  register("robot-library",["GET","POST"],async request=>{
   const sessionKey=await bindSessionId(ctx,new URL(request.url).searchParams.get("sessionId"),"机器人库")
   const scene=sceneFor(sessionKey),policies=await (ctx.get('policyDefaults')?.prepare(request.method==="POST")??Promise.resolve([]))
@@ -1536,6 +1541,17 @@ const register=(path:string,methods:readonly ("GET"|"POST")[],handler:(request:R
   return Response.json(value,{headers:{"cache-control":"private, no-store"}})
  })
  // 状态轮询是只读观察：访问原飞控插件的状态 owner，不经过会写入会话历史的命令或工具事件路由。
+ // 只读状态轮询不写入会话，也不创建 Agent 或第二份控制状态。
+ register("robot-direct-status",["GET"],async request=>{
+  const q=new URL(request.url).searchParams
+  const session=await bindSessionId(ctx,q.get('sessionId'),'直控状态')
+  const field=(k:string)=>{const v=q.get(k);if(!v)throw Error('DIRECT_TARGET_REQUIRED: '+k);return v}
+  const reader=ctx.get('robotControl')
+  if(!reader)throw Error('DIRECT_UNAVAILABLE')
+  const result=reader.read(session,{worldId:field('worldId'),entityId:field('entityId'),sceneId:field('sceneId'),
+   expectedRevision:Number(field('expectedRevision')),expectedGeneration:Number(field('expectedGeneration'))})
+  return Response.json({control:uiCommandFields('robot_direct',result,productPathRoots,privacyMode==='developer')},{headers:{'cache-control':'private, no-store'}})
+ })
  register("flight-status",["GET"],async request=>{
   const query=new URL(request.url).searchParams
   const sessionKey=await bindSessionId(ctx,query.get('sessionId'),'飞控状态')

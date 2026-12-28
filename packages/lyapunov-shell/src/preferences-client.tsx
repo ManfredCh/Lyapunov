@@ -11,6 +11,7 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import { defaultPreferences, matchShortcut, PREFERENCES_NAMESPACE, shortcutActions, shouldNotify, validateShortcuts, type NotificationKind, type Preferences, type ShortcutAction } from './preferences.ts'
 import { executePreferenceShortcut } from './preferences-actions.ts'
 import { soundOptions } from './preferences-sounds.ts'
+import { applyDownloadRegion } from './download-region.tsx'
 import { applyPreferenceThemes } from './preferences-themes.tsx'
 import { latestNotificationSequence, unreadNotificationMarkers } from './preferences-notification-state.ts'
 import { mainSessionId } from './history-navigation.ts'
@@ -72,6 +73,7 @@ function Notices({ surface }: { surface: Surface }) {
 
 /** 有界产品快捷键与通知直接消费现有 Client 服务，生命周期由父插件释放。 */
 export function applyPreferencesClient(root: Context) {
+  applyDownloadRegion(root)
   root.inject(['slots', 'locale', 'configForms', 'sessions', 'uiSession', 'layout', 'uiWorkspace', 'remote'], ctx => {
     const scope = ctx.configForms.get<Preferences>(PREFERENCES_NAMESPACE)
     const sessions = ctx.get('sessions') as unknown as ISessions

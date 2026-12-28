@@ -106,6 +106,7 @@ const frameStyle = `
 .lya-frame-actions button{width:28px;height:28px;min-height:28px;padding:0;display:grid;place-items:center;border:1px solid color-mix(in srgb,var(--lya-line) 82%,transparent);border-radius:6px;background:color-mix(in srgb,var(--lya-chrome) 88%,transparent);color:var(--lya-text);box-shadow:0 2px 8px rgba(0,0,0,.24)}
 .lya-frame-actions button:hover:not(:disabled){background:var(--lya-active)}
 .lya-frame-actions button:disabled{opacity:.45}
+.lya-frame-actions .lya-scene-mission{width:auto;white-space:nowrap;padding:0 8px;font-size:12px}
 .lya-frame-actions .lya-scene-focus{width:28px;padding:0;font-size:15px;line-height:1;white-space:nowrap}
 /* 资源详情只读预览的自有主画布宿主：只是 Main Viewer 的兄弟覆盖层，卸载即恢复原 Viewer/镜头。 */
 .lya-resource-preview-host{position:absolute;inset:0;z-index:19;display:none;min-width:0;min-height:0;background:#1a2129}
@@ -583,4 +584,25 @@ export const workbenchStyle = frameStyle + libraryStyle + `
 .lya-wb-panel .lya-recording-side .lya-recording-source{padding:4px 0}
 
 /* 确保 libraryStyle 的旧尺寸不覆盖 V9 面板节奏（同一选择器顺序：放在最后的规则生效）。 */
+
+/* 三个独立控制入口共用原生工作台的字号、颜色和间距。 */
+.lya-wb-panel .lya-control-form,.lya-wb-panel .lya-direct-group,.lya-wb-panel .lya-direct-feedback{display:flex;flex-direction:column;min-width:0;gap:9px;overflow-wrap:anywhere}
+.lya-wb-panel .lya-control-form{font-size:12px;padding:2px 0 12px}
+.lya-wb-panel .lya-control-form label{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0;color:var(--lya-text)}
+.lya-wb-panel .lya-control-form label.lya-direct-link{flex-direction:row;align-items:center;gap:6px}
+.lya-wb-panel .lya-control-form input[type=text],.lya-wb-panel .lya-control-form select,.lya-wb-panel .lya-control-form textarea{box-sizing:border-box;width:100%;max-width:100%;min-width:0;line-height:1.5;padding:6px 8px;min-height:32px}
+.lya-wb-panel .lya-control-form textarea{font-family:var(--lya-font-mono);resize:vertical;min-height:76px}
+.lya-wb-panel .lya-control-form .lya-row{flex-wrap:wrap;gap:6px}
+.lya-wb-panel .lya-control-form .lya-row button,.lya-wb-panel .lya-control-form label.lya-direct-file{flex:1 1 auto;min-height:30px;white-space:normal}
+.lya-wb-panel .lya-control-form label.lya-direct-file{cursor:pointer;position:relative;align-items:center;justify-content:center;background:var(--lya-hover);border-radius:var(--lya-r-sm);padding:0 8px}
+.lya-wb-panel .lya-direct-file>input{position:absolute;inset:0;width:100%;max-width:100%;opacity:0;cursor:pointer}
+.lya-wb-panel .lya-control-form label.lya-direct-file:focus-within{outline:2px solid var(--lya-accent)}
+.lya-wb-panel .lya-direct-group,.lya-wb-panel .lya-direct-feedback{border-top:1px solid var(--lya-line);padding-top:10px;margin-top:3px}
+.lya-wb-panel .lya-direct-kicker{color:var(--lya-text);font-size:12px;font-weight:500}
+.lya-wb-panel .lya-direct-status,.lya-wb-panel .lya-direct-joint{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center}
+.lya-wb-panel .lya-direct-joint>span:last-child{font-family:var(--lya-font-mono);font-variant-numeric:tabular-nums;color:var(--lya-text)}
+.lya-wb-panel .lya-direct-feedback{gap:4px}
+.lya-wb-panel .lya-control-form .lya-direct-stop:enabled{color:var(--lya-danger);border:1px solid currentColor}
+.lya-wb-panel .lya-control-form .lya-help,.lya-wb-panel .lya-control-form details{margin:0;line-height:1.55;white-space:normal}
+.lya-wb-panel .lya-control-form code{font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}
 `

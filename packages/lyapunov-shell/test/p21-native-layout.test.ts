@@ -43,7 +43,7 @@ function documentStub(collapsed=false){
 /** 记录调用顺序的 stub ctx；`effect` 同步执行（cordis 的 effect 在应用时同步跑）。 */
 function stubContext(order:string[],toggle:()=>void){
  const ctx:any={
-  layout:{toggleSidebar:toggle,openRightbar:(track:boolean,fullscreen:boolean,alongside?:boolean)=>{order.push(`open-rightbar:${String(track)}:${String(fullscreen)}:${String(alongside)}`)},closeRightbar:()=>{order.push("close-rightbar")}},
+  layout:{toggleSidebar:toggle,openRightbar:(track:boolean,fullscreen:boolean,_instant?:boolean,alongside?:boolean)=>{order.push(`open-rightbar:${String(track)}:${String(fullscreen)}:${String(alongside)}`)},closeRightbar:()=>{order.push("close-rightbar")}},
   locale:{bind:()=>(zh:string,en:string)=>en||zh},
   get:(name:string)=>name==="sessions"?{scope:()=>undefined,refresh(){},list:{getSnapshot:()=>[]}}:undefined,
   sidebarRightTabs:{register:()=>{order.push("register-scene-tab");return()=>{}}},
@@ -96,7 +96,7 @@ describe("P21 首次右栏 openRightbar 之前的公开 collapse（真实初始�
 })
 
 describe("V10 pinned Scene 首开 alongside 正常默认（公开 ILayout 动作，真实初始化顺序）",()=>{
- test("注册 Scene tab 之前先 openRightbar(false,false,true) 再 close，只预置首开默认宽度",()=>{
+ test("注册 Scene tab 之前先 openRightbar(false,false,true,true) 再 close，只预置首开默认宽度",()=>{
   resetSidebarCompactionForTests()
   const order:string[]=[]
   withGlobals({window:windowStub(1440),document:documentStub(false)},()=>{
@@ -124,7 +124,7 @@ describe("V10 pinned Scene 首开 alongside 正常默认（公开 ILayout 动作
 
 test("V10 真实 Layout store：预置 alongside 后首开保持 984px，不再落成 45% 的 648px",async()=>{
  resetSidebarCompactionForTests()
- const {createLayoutStore}=await import("../../../.upstream/deepseek-harness-0.3.0-rc.2/packages/client/ui-layout/src/client/stores.ts")
+ const {createLayoutStore}=await import("../../../.upstream/deepseek-harness-0.4.0-rc.1/packages/client/ui-layout/src/client/stores.ts")
  withGlobals({window:windowStub(1440)},()=>{
   const {store,actions}=createLayoutStore().create()
   // 与真实首开顺序一致：先折左栏（280→0），再注册 pinned Scene 前预置 alongside。

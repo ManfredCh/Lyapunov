@@ -9,7 +9,7 @@ import {SceneOperations} from '../../scene-kit/src/operations.ts'
 import {SCENE_COORDINATES,identityTransform,type SceneSnapshot,type SceneCommit} from '../../lyapunov-contracts/src/types.ts'
 import {ExitCoordinator,ExitParticipants,type ExitFailureAction} from '../../desktop/src/exit-coordinator.ts'
 
-const sdkRequire=createRequire(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json',import.meta.url))
+const sdkRequire=createRequire(new URL('../../../.upstream/deepseek-harness-0.4.0-rc.1/package.json',import.meta.url))
 async function fixture(surface=false,native=false){
  const {JSDOM}=sdkRequire('jsdom'),dom=new JSDOM('<div id="root"></div><div id="app-side-panel"></div>',{url:'http://fixture.invalid'})
  const previous=new Map<string,PropertyDescriptor|undefined>()

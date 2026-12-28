@@ -163,7 +163,7 @@ export async function runRemoteTerminal(options: TerminalRemoteOptions & { start
     const pages: SessionEvent[][] = []
     let more = false, selectedPage: ReturnType<typeof historyPage>
     do {
-      const page = value(await remote.session.page({ address: { kind: 'session', sessionId }, throughSeq: view.cursor, ...(cursor === undefined ? {} : { beforeSeq: cursor }), maxMessages: 100 }, signal))
+      const page = value(await remote.session.events({ address: { kind: 'session', sessionId }, throughSeq: view.cursor, ...(cursor === undefined ? {} : { beforeSeq: cursor }), maxMessages: 100 }, signal))
       const events = page.records.map(row => row.event as unknown as SessionEvent)
       pages.unshift(events); more = page.hasMore; cursor = events[0]?.seq
       if (more && cursor === undefined) throw new Error('远端历史缺少下一页游标。')

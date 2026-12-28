@@ -190,7 +190,7 @@ export function registerWorkspaceTabs(ctx:Context,surface:WorkspaceSurface){
  ctx.inject(['remote','remote.workspaceFiles'],owner=>{
   owner.effect(()=>{
    reader=async(sessionId,path,signal)=>{
-    const result=await owner.remote.workspaceFiles.readBytes(sessionId as SessionId,path,{},signal)
+    const result=await owner.remote.workspaceFiles.readBytes(sessionId as SessionId,{path},{},signal)
     if(!result.ok)throw Error(result.error.message)
     return result.value.data
    }

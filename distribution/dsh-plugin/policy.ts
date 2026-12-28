@@ -14,7 +14,7 @@ export async function apply(ctx: Parameters<typeof applyPolicy>[0]) {
   applyPolicy(ctx, {
     guest: true,
     dataDirectory: join(dataRoot(), 'cache'),
-    pythonPath: mujocoPython(),
+    pythonPath: process.env.LYAPUNOV_POLICY_PYTHON?.trim() || mujocoPython(),
     skillPacksRoot,
   })
 }

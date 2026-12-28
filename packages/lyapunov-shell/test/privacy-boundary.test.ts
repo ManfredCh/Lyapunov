@@ -782,3 +782,77 @@ test('R-013 提取/重组/成对历史的机器投影保留 supported/snapshot/s
  expect(history).toMatchObject({...identity,subtreePartitions:[{operationId:'op-1',role:'extract',undoable:true}]})
  expect(history).not.toHaveProperty('privateDiagnostic')
 })
+
+describe("直控状态与任务执行流的机器面投影", () => {
+  test("支持续接任务和动作回执，公开摘要仅保留阶段和步骤", () => {
+    const source = {
+      sceneId: "场景甲", worldId: "w", expectedRevision: 7, expectedGeneration: 3, entityId: "g1",
+      phase: "running", controlId: "c-1", owner: "human", intent: 2, intentSource: "model",
+      focus: "沿桌面巡视", route: "lab/session", step: 3, decisions: 4, pendingCall: "policy(1,0.1,0,0)",
+      profile: {
+        planner: "session", mission: { maxRounds: 16, maxSeconds: 90 },
+        live: { camera: "front", color: "green", interval: 2, targetArea: 0.2 },
+        wam: { source: "builtin", preset: "kinematic" },
+        policy: { provider: "test", modelId: "fixture", revision: "r1" },
+      },
+      missionProgress: { completed: 3, firstStep: 0, lastStep: 30, stalled: 0, lastMotionM: 0.09, lastYawRad: -0.1 },
+      events: [
+        { seq: 60, at: 123, round: 3, intent: 2, layer: "S0", kind: "feedback", text: "动作回读 10 周期" },
+        { seq: 61, at: 125, round: 4, intent: 2, layer: "S2", kind: "observe", text: "读取第 30 步" },
+      ],
+      feedback: { frameId: "f30", stepIndex: 30, simTime: 0.6, positions: [0.05], basePose: { x: 0.1, y: 0, yaw: -0.1 } },
+      sourceResult: { controls: 10, runId: "r3", predictions: 9, visualSamples: 2 },
+    }
+    for (const mode of ["guest", "account", "developer"]) {
+      const response = commandRouteResponse("robot_direct", { kind: "success", text: JSON.stringify(source) }, mode)
+      expect(JSON.parse(response.text)).toEqual({ phase: "running", step: 3 })
+      expect(response.ui).toEqual(source)
+      expect(uiCommandFields("robot_direct", source, undefined, mode === "developer")).toEqual(response.ui)
+    }
+  })
+
+  test("事件、来源、目标和回执不转发推理块、任意嵌套对象和凭据", () => {
+    const privateValue = "SYNTHETIC_INTERNAL_MESSAGE"
+    const inject = { reasoning: privateValue, thinking: privateValue, rawBlocks: [{ text: privateValue }], token: MARKER_TOKEN }
+    const event = { seq: 1, at: 42, round: 0, intent: 1, kind: "goal", layer: "human", text: "收到目标" }
+    const source = {
+      ...inject,
+      focus: "token=" + privateValue, lastError: "<think>" + privateValue + "</think>", route: MARKER_ENDPOINT,
+      history: ["Bearer " + privateValue, MARKER_USER_PATH, MARKER_TOKEN, inject],
+      intentSource: privateValue, pendingCall: inject,
+      sourceResult: { controls: 4, ...inject },
+      feedback: { stepIndex: 4, basePose: { x: 0.2, ...inject }, ...inject },
+      profile: {
+        planner: "session", mission: { maxRounds: 12, maxSeconds: 60, ...inject },
+        policy: { modelId: "known", revision: inject, ...inject }, ...inject,
+      },
+      missionProgress: { completed: 1, lastStep: 4, lastMotionM: privateValue, ...inject },
+      events: [
+        { ...event, ...inject },
+        { ...event, seq: 2, text: MARKER_TOKEN },
+        { ...event, seq: 3, text: "<analysis>" + privateValue },
+        { ...event, seq: 4, text: "api_key=" + privateValue },
+        { ...event, seq: 5, text: MARKER_USER_PATH },
+        { ...event, seq: "6", text: privateValue },
+        { ...event, seq: 7, kind: "reasoning", text: privateValue },
+        { ...event, seq: 8, layer: "internal", text: privateValue },
+        { ...event, seq: 9, text: inject },
+        { ...event, seq: 10, intent: -1, text: privateValue },
+      ],
+    }
+    for (const mode of ["guest", "account", "developer"]) {
+      const response = commandRouteResponse("robot_direct", { kind: "success", text: JSON.stringify(source) }, mode)
+      const wire = JSON.stringify(response)
+      for (const marker of [privateValue, MARKER_TOKEN, MARKER_ENDPOINT, "/home/alice", "rawBlocks", "reasoning", "thinking"])
+        expect(wire).not.toContain(marker)
+      expect(response.ui?.intentSource).toBeUndefined()
+      expect(response.ui?.pendingCall).toBeUndefined()
+      expect(response.ui?.sourceResult).toEqual({ controls: 4 })
+      expect(response.ui?.missionProgress).toEqual({ completed: 1, lastStep: 4 })
+      const emitted = response.ui?.events as unknown[]
+      expect(emitted).toHaveLength(5)
+      expect(emitted[0]).toEqual(event)
+      expect(uiCommandFields("robot_direct", source, undefined, mode === "developer")).toEqual(response.ui)
+    }
+  })
+})

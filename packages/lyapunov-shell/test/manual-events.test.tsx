@@ -12,7 +12,7 @@ import {deriveEventMessage} from '@deepseek-ai/dsh-session/types'
 import {Context} from '@deepseek-ai/cordis'
 import {SessionId} from '@deepseek-ai/dsh-session'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
-const sdkRoot=new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/',import.meta.url).href
+const sdkRoot=new URL('../../../.upstream/deepseek-harness-0.4.0-rc.1/',import.meta.url).href
 const sdkFixture=async()=>{const path=sdkRoot+'packages/client/ui-chat/src/client/conversation-nodes/';return {...await import(path+'command.ts'),...await import(sdkRoot+'packages/client/ui-conversation/src/client/conversation/assembler.ts'),...await import(path+'chat-snapshot-builder.ts')}}
 const display=(sequence:number,phase:'update'|'final'|'stop'='update')=>({kind:'control-gesture' as const,clientId:'client',gestureId:'gesture',worldId:'world',generation:2,entityId:'robot',jointName:'j1',sequence,phase})
 const at=(seq:number,type:string,data:any)=>({seq,time:seq*10,type,data})
@@ -162,7 +162,7 @@ test('桌面committing真实订阅锁住晚到控制，flush失败解锁；Stop/
 })
 
 test('异步读回零关节目标会填入0，缺失读数保持空态且不代发动作',async()=>{
- const {JSDOM}=createRequire(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json',import.meta.url))('jsdom')
+ const {JSDOM}=createRequire(new URL('../../../.upstream/deepseek-harness-0.4.0-rc.1/package.json',import.meta.url))('jsdom')
  const dom=new JSDOM('<div id="root"></div>'),saved=new Map<string,PropertyDescriptor|undefined>()
  for(const key of ['window','document','navigator','IS_REACT_ACT_ENVIRONMENT']){saved.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value:key==='IS_REACT_ACT_ENVIRONMENT'?true:dom.window[key],configurable:true,writable:true})}
  const {createRoot}=await import('react-dom/client'),root=createRoot(dom.window.document.getElementById('root')!),joint={name:'joint1',type:'hinge',unit:'rad',range:[-2.9,2.9]} as const

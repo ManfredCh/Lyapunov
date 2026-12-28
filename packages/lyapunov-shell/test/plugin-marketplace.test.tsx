@@ -17,7 +17,7 @@ const settingsUiBuild=await Bun.build({entrypoints:[join(productRootForUi,'packa
 if(!settingsUiBuild.success)throw new AggregateError(settingsUiBuild.logs,'设置组件测试编译失败')
 await writeFile(join(settingsUiDir,'settings-ui.mjs'),await settingsUiBuild.outputs.find(row=>row.path.endsWith('.js'))!.text())
 // react-dom 在首次加载时探测 DOM；先建立独立探测文档，再由每条测试建立自身文档。
-const {JSDOM:InitialDom}=createRequire(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json',import.meta.url))('jsdom')
+const {JSDOM:InitialDom}=createRequire(new URL('../../../.upstream/deepseek-harness-0.4.0-rc.1/package.json',import.meta.url))('jsdom')
 const initialDom=new InitialDom('<!doctype html><html><body></body></html>'),initialGlobals=new Map<string,PropertyDescriptor|undefined>()
 for(const key of ['window','document','navigator']){initialGlobals.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value:initialDom.window[key],configurable:true,writable:true})}
 const {ExternalToolsSettings,applyExternalToolsSettings}=await import(join(settingsUiDir,'settings-ui.mjs')) as typeof import('../src/external-tools-settings.tsx')
@@ -167,7 +167,7 @@ describe('插件市场原生读数的薄投影',()=>{
 })
 
 test('真实React DOM搜索／筛选／详情／唯一关联与歧义选择；不显示secret值、不调用模型',async()=>{
- const req=createRequire(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json',import.meta.url)),{JSDOM}=req('jsdom')
+ const req=createRequire(new URL('../../../.upstream/deepseek-harness-0.4.0-rc.1/package.json',import.meta.url)),{JSDOM}=req('jsdom')
  const dom=new JSDOM('<div id="root"></div>',{url:'http://fixture.invalid',pretendToBeVisual:true}),saved=new Map<string,PropertyDescriptor|undefined>()
  const names=['window','document','navigator','HTMLElement','HTMLButtonElement','HTMLInputElement','HTMLSelectElement','HTMLTextAreaElement','Event','MouseEvent','KeyboardEvent','Node','Element','MutationObserver','getComputedStyle','requestAnimationFrame','cancelAnimationFrame','localStorage','IS_REACT_ACT_ENVIRONMENT','fetch']
  for(const name of names){saved.set(name,Object.getOwnPropertyDescriptor(globalThis,name));Object.defineProperty(globalThis,name,{value:name==='IS_REACT_ACT_ENVIRONMENT'?true:dom.window[name],configurable:true,writable:true})}
@@ -214,6 +214,16 @@ test('真实React DOM搜索／筛选／详情／唯一关联与歧义选择；�
   await click(marketTab('MCP'));expect(marketGroups()).toEqual(['MCP']);expect(marketButton('Blender MCP')).not.toBeNull();expect(marketButton('Blender')).toBeNull()
   await click(marketTab('Software'));expect(marketGroups()).toEqual(['Software']);expect(marketButton('FastGS')).not.toBeNull();expect(marketButton('SAM 3')).toBeNull()
   await click(marketTab('Models'));expect(marketGroups()).toEqual(['Models']);expect(marketButton('SAM 3')).not.toBeNull();expect(marketButton('Blender MCP')).toBeNull()
+  const modelProps={tr:(_zh:string,en:string)=>en,start:async()=>{throw Error('Model must not be called')},close:()=>{},sessionId:()=> 'current',openDocument:async()=>{nativeDocumentCalls++}}
+  await act(async()=>{root.render(<ExternalToolsSettings {...modelProps} downloadRegion="en_US"/>)})
+  await click(marketButton('SAM 3'))
+  const endpointLinks=()=>Array.from(document.querySelectorAll<HTMLAnchorElement>('a[href*="facebook/sam3"]'),a=>a.origin)
+  expect(endpointLinks().length).toBeGreaterThan(0)
+  expect([...new Set(endpointLinks())]).toEqual(['https://huggingface.co'])
+  await act(async()=>{root.render(<ExternalToolsSettings {...modelProps} downloadRegion="zh_CN"/>)})
+  expect([...new Set(endpointLinks())]).toEqual(['https://hf-mirror.com'])
+  expect(posted()).toHaveLength(0)
+  await click(button('Extension market'))
   for (const [name, source] of [
     ['MotionBricks G1', 'https://github.com/NVlabs/motionbricks/blob/54fc563aeaaf819a753d72cc9fdc6713989cdd43/docs/unitree_g1_model.md'],
     ['GEAR-SONIC', 'https://github.com/NVlabs/GR00T-WholeBodyControl/blob/main/docs/source/model_card.md'],
@@ -257,11 +267,11 @@ test('真实React DOM搜索／筛选／详情／唯一关联与歧义选择；�
 
 // 原SDK外壳和原inventory组件参加交互，不由产品重写官方列表。
 test('原插件列表仍默认且可打开集成；软件下载不藏details，正常按钮提交原acquire而非模型会话',async()=>{
- const req=createRequire(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json',import.meta.url)),{JSDOM}=req('jsdom'),dom=new JSDOM('<!DOCTYPE html><div id="root"></div>',{url:'http://fixture.invalid',pretendToBeVisual:true}),saved=new Map<string,PropertyDescriptor|undefined>()
+ const req=createRequire(new URL('../../../.upstream/deepseek-harness-0.4.0-rc.1/package.json',import.meta.url)),{JSDOM}=req('jsdom'),dom=new JSDOM('<!DOCTYPE html><div id="root"></div>',{url:'http://fixture.invalid',pretendToBeVisual:true}),saved=new Map<string,PropertyDescriptor|undefined>()
  for(const key of ['window','document','navigator','HTMLElement','HTMLButtonElement','HTMLInputElement','HTMLSelectElement','HTMLTextAreaElement','Event','MouseEvent','KeyboardEvent','Node','Element','MutationObserver','getComputedStyle','requestAnimationFrame','cancelAnimationFrame','localStorage','IS_REACT_ACT_ENVIRONMENT','fetch']){saved.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value:key==='IS_REACT_ACT_ENVIRONMENT'?true:dom.window[key],configurable:true,writable:true})}
  dom.window.HTMLElement.prototype.scrollIntoView ??= () => {}
  // SDK与产品独立安装React；以既有Bun编译原组件并固定本测试同一React，不改SDK/共享依赖。
- const nativeDir=await realpath(await mkdtemp(join(tmpdir(),'native-plugin-settings-ui-'))),productRoot=fileURLToPath(new URL('../../../',import.meta.url)),sdkRoot=fileURLToPath(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/',import.meta.url))
+ const nativeDir=await realpath(await mkdtemp(join(tmpdir(),'native-plugin-settings-ui-'))),productRoot=fileURLToPath(new URL('../../../',import.meta.url)),sdkRoot=fileURLToPath(new URL('../../../.upstream/deepseek-harness-0.4.0-rc.1/',import.meta.url))
  await writeFile(join(nativeDir,'entry.ts'),`export {SettingsRoot} from ${JSON.stringify(join(sdkRoot,'packages/client/ui-settings-general/src/client/SettingsRoot.tsx'))};\nexport {AgentPresetSection} from ${JSON.stringify(join(sdkRoot,'packages/client/ui-agent-preset/src/client/AgentPresetSection.tsx'))};\n`)
  await symlink(join(productRoot,'node_modules'),join(nativeDir,'node_modules'),'dir')
  const built=await Bun.build({entrypoints:[join(nativeDir,'entry.ts')],target:'bun',format:'esm',plugins:[{name:'test-single-react',setup(builder){builder.onResolve({filter:/^react(?:\/.*)?$/},args=>({path:Bun.resolveSync(args.path,productRoot),external:true}));builder.onResolve({filter:/^@deepseek-ai\/dsh-client-ui-primitives(?:\/client)?$/},()=>({path:join(sdkRoot,'packages/client/ui-primitives/src/client/index.ts')}));builder.onResolve({filter:/^@deepseek-ai\/dsh-client-ui-slots(?:\/client)?$/},()=>({path:join(sdkRoot,'packages/client/ui-slots/src/client/index.ts')}))}}]})
@@ -277,7 +287,7 @@ test('原插件列表仍默认且可打开集成；软件下载不藏details，�
  clientCtx.provide('sessions',{list:{getSnapshot:()=>({byId:{}})}} as never)
  clientCtx.provide('remote',{settings:remoteSettings} as never);clientCtx.provide('remote.settings',remoteSettings as never)
  await clientCtx.plugin({name:'product-settings-native-context-fixture',inject:['slots','locale','sessions'],apply:applyExternalToolsSettings});await new Promise(r=>setTimeout(r,0))
- const rows=entries.sort((a,b)=>a.order-b.order),calls:any[]=[];let modelCalls=0,openerExit=0,presetLoads=0,creatorRequests=0;const {en:presetEn}=await import('../../../.upstream/deepseek-harness-0.3.0-rc.2/packages/client/ui-agent-preset/src/client/locales.ts')
+ const rows=entries.sort((a,b)=>a.order-b.order),calls:any[]=[];let modelCalls=0,openerExit=0,presetLoads=0,creatorRequests=0;const {en:presetEn}=await import('../../../.upstream/deepseek-harness-0.4.0-rc.1/packages/client/ui-agent-preset/src/client/locales.ts')
  const {default:NativeJobs}=await import('@deepseek-ai/dsh-jobs-local'),{applyExternalToolsHost}=await import('../src/external-tools-host.ts'),hostCtx=new Context(),routes=new Map<string,(r:Request)=>Promise<Response>>()
  hostCtx.provide('systemPrompt',{tools:()=>()=>{},section:()=>()=>{},getSectionOrder:()=>0} as never);await hostCtx.plugin((await import('@deepseek-ai/dsh-tools')).default)
  await hostCtx.plugin(NativeJobs);const removeController=hostCtx.jobs.attachController('plugin-download-ui-fixture');const waitForJob=async(count:number)=>{for(let i=0;i<300&&hostCtx.jobs.list().length<count;i++)await new Promise(r=>setTimeout(r,10));if(hostCtx.jobs.list().length<count)throw Error('Native acquisition Job was not created')}

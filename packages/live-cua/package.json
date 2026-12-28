@@ -1,0 +1,54 @@
+{
+  "name": "@lyapunov/live-cua",
+  "version": "0.3.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Freefall + DeskDive-style Linux streaming Computer Use MCP server and DeepSeek Harness / Lyapunov plugin (warm JPEG ring buffer, 4-mode safety gate, DSL + normalized coords, AT-SPI pointing, out-of-band preemptive stop/steer).",
+  "bin": {
+    "lyapunov-live-cua-mcp": "./dist/mcp-bin.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "exports": {
+    ".": "./dist/plugin.js",
+    "./mcp": "./dist/mcp-server.js",
+    "./cli": "./dist/mcp-bin.js",
+    "./src": "./src/index.ts",
+    "./plugin": "./src/plugin.ts"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "keywords": [
+    "mcp",
+    "computer-use",
+    "linux",
+    "skydive",
+    "freefall",
+    "deskdive",
+    "lyapunov",
+    "deepseek-harness"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "4.3.0",
+    "@deepseek-ai/dsh-commands": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-llm": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-tools": "0.4.0-rc.1"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-commands": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-llm": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    }
+  }
+}

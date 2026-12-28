@@ -27,9 +27,9 @@ test('登记成功后兼容检查失败保留登记回执和真实错误，不�
  expect(result.entry).toEqual(entry);expect(result.failure.code).toBe('POLICY_WORLD_BINDING_MISMATCH');expect(result.failure.message).toContain('Policy registered')
  expect(calls).toEqual(['policy_load_local','policy_load_state'])
 })
-test('侧栏有策略/VLA文件与来源入口，原生控制不被强制下载流程',()=>{
+test('Policy 侧栏独立登记与选择来源，原生控制不被强制下载流程',()=>{
  const html=renderToStaticMarkup(<PolicyLibraryPanel available canLoad sceneId="s" entityId="r" command={async()=>{throw new Error('SSR不得请求模型或下载')}} tr={cn=>cn}/>)
- expect(html).toContain('robot-policy-vla-library');expect(html).toContain('登记本地文件 / 目录');expect(html).toContain('检查状态 / 兼容');expect(html).toContain('原生关节和夹爪控制无需训练策略')
+ expect(html).toContain('robot-policy-library');expect(html).not.toContain('VLA');expect(html).toContain('登记本地文件 / 目录');expect(html).toContain('检查状态 / 兼容');expect(html).toContain('原生关节和夹爪控制无需训练策略')
  expect(Object.values(policyCategoryLabels)).toHaveLength(4)
 })
 test('无机器人仍可选择登记；准备与应用保留真实实例限制，登记未执行',()=>{
@@ -150,7 +150,7 @@ test('B3 旧路径不可证：资格只能来自本实例重准备，主按钮�
 
 const savedDom=new Map<string,PropertyDescriptor|undefined>()
 function installDom(){
- const req=createRequire(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json',import.meta.url))
+ const req=createRequire(new URL('../../../.upstream/deepseek-harness-0.4.0-rc.1/package.json',import.meta.url))
  const {JSDOM}=req('jsdom'),dom=new JSDOM('<div id="root"></div>',{url:'http://fixture.invalid',pretendToBeVisual:true})
  for(const key of ['window','document','HTMLElement','Node','navigator','IS_REACT_ACT_ENVIRONMENT']){
   savedDom.set(key,Object.getOwnPropertyDescriptor(globalThis,key))

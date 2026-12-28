@@ -41,20 +41,21 @@ const persist=async(path:string,value:unknown)=>{
  try{await writeFile(temporary,JSON.stringify(value,null,2)+'\n',{mode:0o600});await rename(temporary,path)}finally{await rm(temporary,{force:true})}
 }
 /** 登记信息与既有缓存 manifest 同存，不写场景、实例、世界或第二份库索引。 */
-export async function recordLocalPolicyEntry(cacheRoot:string,entryPath:string,selectedPath:string,source:LocalPolicySource):Promise<LocalPolicyLibraryEntry>{
+export async function recordLocalPolicyEntry(cacheRoot:string,entryPath:string,selectedPath:string,source:LocalPolicySource,kind:'policy'|'vla'='policy'):Promise<LocalPolicyLibraryEntry>{
  policyFile(entryPath)
  const path=join(cacheRoot,'manifest.json'),manifest=JSON.parse(await readFile(path,'utf8')) as PolicyManifest
  const prior=manifest.metadata?.localImport as StoredEntry|undefined
  const missingLicense=source.missingLicense??prior?.missingLicense
  const fixed=source.identity?.provider&&source.identity.revision?{provider:source.identity.provider,modelId:source.identity.modelId,revision:source.identity.revision}:undefined
  const id=fixed&&basename(dirname(cacheRoot))!=='local'?`${fixed.provider}/${fixed.modelId}@${fixed.revision}`:'local/'+basename(cacheRoot)
- const stored:StoredEntry={id,label:prior?.label??(localPolicyFileKind(selectedPath)==='bundle'?basename(dirname(selectedPath)):basename(selectedPath)),entryPath,registeredAt:prior?.registeredAt??new Date().toISOString(),sourceBytesVerified:source.sourceBytesVerified,...fixed?{identity:fixed}:{},...source.adapterId?{adapterId:source.adapterId}:{},...missingLicense?.length?{missingLicense}:{}}
+ const kinds=Array.from(new Set([...(prior?.kinds??(prior?['policy' as const]:[])),kind]))
+ const stored:StoredEntry={id,kinds,...source.licenseUnchecked?{licenseUnchecked:true}:{},label:prior?.label??(localPolicyFileKind(selectedPath)==='bundle'?basename(dirname(selectedPath)):basename(selectedPath)),entryPath,registeredAt:prior?.registeredAt??new Date().toISOString(),sourceBytesVerified:source.sourceBytesVerified,...fixed?{identity:fixed}:{},...source.adapterId?{adapterId:source.adapterId}:{},...missingLicense?.length?{missingLicense}:{}}
  await persist(path,{...manifest,metadata:{...manifest.metadata,localImport:stored}})
  return {...stored,filePath:join(cacheRoot,entryPath),available:true}
 }
 
 /** 未识别权重只保原件与格式事实；本地内容指纹不是模型或适配器身份。 */
-export async function registerLocalPolicyWeights(dataDirectory:string,path:string,signal:AbortSignal,source:LocalPolicySource={status:'unidentified',sourceBytesVerified:false,prepareFrom:'unsupported'}):Promise<LocalPolicyLibraryEntry>{
+export async function registerLocalPolicyWeights(dataDirectory:string,path:string,signal:AbortSignal,source:LocalPolicySource={status:'unidentified',sourceBytesVerified:false,prepareFrom:'unsupported'},kind:'policy'|'vla'='policy'):Promise<LocalPolicyLibraryEntry>{
  const fact=await inspectLocalPolicyFile(path)
  if(!fact.valid)throw Error(`${fact.code}: ${fact.detail}`)
  signal.throwIfAborted()
@@ -71,7 +72,7 @@ export async function registerLocalPolicyWeights(dataDirectory:string,path:strin
  // provider=local 只标缓存原件来源，不赋公共 modelId；既有 prepare/activate 仍无可用 identity。
  const file={path:entryPath,bytes:actual.bytes,sha256:actual.sha256,revision:'local',url:''}
  await persist(manifestPath,{status:'DOWNLOADED',provider:'local',metadata:{...previous.metadata,localFormat:fact.format},sourceFiles:[],files:[file],transfers:[],execution:{status:'BLOCKED',reason:'本地权重已登记；来源、观测、动作与本体适配未验证'},updatedAt:new Date().toISOString()})
- return recordLocalPolicyEntry(cacheRoot,entryPath,path,source)
+ return recordLocalPolicyEntry(cacheRoot,entryPath,path,source,kind)
 }
 
 /** 仅枚举本 owner 的既有缓存层级和登记元数据，不扫描用户策略目录、不联网。 */

@@ -38,7 +38,7 @@ export async function selectPolicyRuntime(config:PolicyRuntimeConfig={},adapterI
  const ordered=[...candidates].sort((a,b)=>rank(a)-rank(b)),out:PolicyRuntimeResolution={status:'BLOCKED',adapterId,requiredModules:[...requiredModules],modules:[],versions:{},device:'cpu',physicalEngineStarted:false,policyInferenceVerified:false,observedAt:new Date().toISOString(),checked:[]}
  for(const candidate of ordered){
   if(!candidate||typeof candidate.python!=='string'||!candidate.python.trim())continue
-  const report=await probe(candidate,[...requiredModules]);out.checked.push({...candidate,missingModules:report.missingModules,error:report.error})
+  const report=await probe(candidate,[...requiredModules]);out.checked.push({...candidate,missingModules:report.missingModules,...report.error===undefined?{}:{error:report.error}})
   if(report.missingModules.length)continue
   return {...out,status:'AVAILABLE',...candidate,modules:report.modules,versions:report.versions,moduleFiles:report.moduleFiles,pythonPrefix:report.pythonPrefix,observedAt:new Date().toISOString()}
  }

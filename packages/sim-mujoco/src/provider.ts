@@ -1,7 +1,9 @@
 import { dirname, isAbsolute, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ProcessSimProvider, type SimWorkerLaunchHook } from '../../sim-contract/src/python-transport.ts'
-import type { CaptureOptions, WorldEvaluation, WorldOptions } from '../../sim-contract/src/index.ts'
+import { validObjectQuery, objectFrameMaxAgeMs } from '../../sim-contract/src/control-sources.ts'
+import { SimError } from '../../sim-contract/src/index.ts'
+import type { CaptureOptions, ObjectTrackOptions, ColorTrackOptions, ColorTrackSample, ControlRgbOptions, ControlRgbSample, WorldEvaluation, WorldOptions } from '../../sim-contract/src/index.ts'
 import { resolveMuJoCoGlBackend, type MuJoCoGlBackend } from '../../sim-contract/src/mujoco-gl.ts'
 import type { SceneSnapshot, WorldHandle, WorldWarning } from '../../lyapunov-contracts/src/types.ts'
 import { SceneCollisionBuilder, type SceneCollisionBuildResult, type SceneCollisionCompilation } from './scene-collision/index.ts'
@@ -121,7 +123,52 @@ export class MuJoCoProvider extends ProcessSimProvider {
     this.collisionWorlds.delete(worldId)
     this.labCameras.delete(worldId)
   }
-  override async capture(worldId: string, options: CaptureOptions) {
+  private async controlRgb(worldId: string, input: ControlRgbOptions, mode: 'track_color' | 'control_rgb' | 'track_object') {
+    // 故障注入世界必须通过原有采集语义交付，不能经实时通道绕过扰动。
+    if (this.labCameras.has(worldId)) throw new Error('TRACK_CAMERA_FAULT_ACTIVE')
+    const sample = await this.request<ColorTrackSample & { encoded?: string }>(mode, { worldId, input })
+    if (sample.worldId !== worldId || sample.generation !== input.expectedGeneration ||
+        !Number.isSafeInteger(sample.sceneRevision) || sample.sceneRevision < 0 ||
+        !Number.isSafeInteger(sample.stepIndex) || sample.stepIndex < 0)
+      throw new Error('INVALID_CONTROL_CAMERA_FRAME')
+    return sample
+  }
+  async trackColor(worldId: string, input: ColorTrackOptions): Promise<ColorTrackSample> {
+    if (input && 'query' in input) throw Error('S1_OBJECT_QUERY_INVALID')
+    return this.trackSample(await this.controlRgb(worldId, input, 'track_color'))
+  }
+  async trackObject(worldId: string, input: ObjectTrackOptions): Promise<ColorTrackSample> {
+    if (!input || !validObjectQuery(input.query) || 'color' in input)
+      throw Error('S1_OBJECT_QUERY_INVALID')
+    // 传输层保留原请求编号直到 worker 回执，迟到的应答不会交给后续命令。
+    let timer!: ReturnType<typeof setTimeout>
+    try {
+      return this.trackSample(await Promise.race([
+        this.controlRgb(worldId, input, 'track_object'),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new SimError('S1_OBJECT_TIMEOUT', '视觉定位超时')), objectFrameMaxAgeMs)
+        }),
+      ]))
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  private trackSample(sample: ColorTrackSample): ColorTrackSample {
+    if (!Number.isFinite(sample.area) || sample.area < 0 || sample.area > 1 ||
+        (sample.x === null ? sample.area !== 0 : !Number.isFinite(sample.x) || Math.abs(sample.x) > 1 || sample.area === 0))
+      throw new Error('INVALID_TRACK_SAMPLE')
+    return sample
+  }
+  async captureControlRgb(worldId: string, input: ControlRgbOptions): Promise<ControlRgbSample> {
+    const { generation, sceneRevision, stepIndex, encoded } = await this.controlRgb(worldId, input, 'control_rgb')
+    if (typeof encoded !== 'string' || encoded.length > 1048576) throw new Error('INVALID_CONTROL_CAMERA_IMAGE')
+    const png = Buffer.from(encoded, 'base64')
+    if (png.length < 33 || png.readUInt32BE(0) !== 0x89504e47 || png.readUInt32BE(4) !== 0x0d0a1a0a ||
+        png.readUInt32BE(16) !== 512 || png.readUInt32BE(20) !== 384)
+      throw new Error('INVALID_CONTROL_CAMERA_IMAGE')
+    return { worldId, generation, sceneRevision, stepIndex, png }
+  }
+  override async capture(worldId: string, options: CaptureOptions): Promise<Record<string, unknown>> {
     const lab = this.labCameras.get(worldId)
     if (!lab || options.cameraName !== lab.cameraName || (lab.profile.frame_delay !== 1 && lab.profile.fault !== 'camera_freeze')) {
       return super.capture(worldId, options)

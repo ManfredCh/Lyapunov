@@ -1,3 +1,4 @@
+import { createTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 /** 产品 Shell 的方向图像消息使用的是真实 DSH Agent.send/Inbox 目标语义。 */
 import { describe, expect, it } from "bun:test"
 import { Context } from "@deepseek-ai/cordis"
@@ -6,7 +7,7 @@ import AgentLoop from "@deepseek-ai/dsh-agent-loop"
 import { mountAgentLoopTestDependencies } from "@deepseek-ai/dsh-agent-loop-testkit"
 import { createUserMessage } from "@deepseek-ai/dsh-llm"
 import { SessionId } from "@deepseek-ai/dsh-session"
-import { MockAdapter } from "../../../.upstream/deepseek-harness-0.3.0-rc.2/packages/core/agent-loop/tests/mock-adapter.ts"
+import { MockAdapter } from "../../../.upstream/deepseek-harness-0.4.0-rc.1/packages/core/agent-loop/tests/mock-adapter.ts"
 import type {} from '../../lyapunov-contracts/src/message-sources.ts'
 import { OrientationChecks } from "../src/orientation-check.ts"
 
@@ -23,7 +24,7 @@ describe("真实原生 Inbox：活动导入把图交下一 step，Stop 清掉待
       await ctx.plugin(AgentLoop)
       const adapter = new MockAdapter(["hang", "hang"])
       ctx.llm.registerAdapter(["mock"], adapter)
-      const agent = await ctx.agentLoop.create(SessionId("orientation-inbox-native"), { provider: "mock", model: "mock" })
+      const agent = await createTestAgent(ctx, SessionId("orientation-inbox-native"), { provider: "mock", model: "mock" })
       agent.followup(createUserMessage({ content: [{ type: "text", text: "加载资源" }], source: { kind: "user" } }))
       await until(() => agent.status === "running" && adapter.requests.length > 0)
       const image = createUserMessage({
@@ -54,7 +55,7 @@ describe("真实原生 Inbox：活动导入把图交下一 step，Stop 清掉待
       await ctx.plugin(AgentLoop)
       const adapter = new MockAdapter(["hang", "hang"])
       ctx.llm.registerAdapter(["mock"], adapter)
-      const agent = await ctx.agentLoop.create(SessionId("orientation-keep-inbox-native"), { provider: "mock", model: "mock" })
+      const agent = await createTestAgent(ctx, SessionId("orientation-keep-inbox-native"), { provider: "mock", model: "mock" })
       agent.followup(createUserMessage({ content: [{ type: "text", text: "加载资源" }], source: { kind: "user" } }))
       await until(() => agent.status === "running" && adapter.requests.length > 0)
       const image = createUserMessage({ content: [{ type: "text", text: "方向检查图" }], source: { kind: "lyapunov-orientation" } })
@@ -76,7 +77,7 @@ describe("真实原生 Inbox：活动导入把图交下一 step，Stop 清掉待
     try {
       await mountAgentLoopTestDependencies(ctx)
       await ctx.plugin(AgentLoop)
-      const agent = await ctx.agentLoop.create(SessionId("orientation-maintenance-native"), { provider: "mock", model: "mock" })
+      const agent = await createTestAgent(ctx, SessionId("orientation-maintenance-native"), { provider: "mock", model: "mock" })
       let entered!: () => void
       const started = new Promise<void>(resolve => { entered = resolve })
       const activity = agent.runMaintenance(async signal => {
@@ -98,7 +99,7 @@ describe("真实原生 Inbox：活动导入把图交下一 step，Stop 清掉待
       await ctx.plugin(AgentLoop)
       const adapter = new MockAdapter(["hang"])
       ctx.llm.registerAdapter(["mock"], adapter)
-      const agent = await ctx.agentLoop.create(SessionId("orientation-drag-wakeup-native"), { provider: "mock", model: "mock" })
+      const agent = await createTestAgent(ctx, SessionId("orientation-drag-wakeup-native"), { provider: "mock", model: "mock" })
       const claimedIds:string[]=[]
       ctx.on("agent/inbox/claimed",({message})=>claimedIds.push(message.id))
       const image = createUserMessage({
@@ -121,7 +122,7 @@ describe("真实原生 Inbox：活动导入把图交下一 step，Stop 清掉待
       await ctx.plugin(AgentLoop)
       const adapter = new MockAdapter(["hang", "hang"])
       ctx.llm.registerAdapter(["mock"], adapter)
-      const agent = await ctx.agentLoop.create(SessionId("orientation-dedicated-stop-native"), { provider: "mock", model: "mock" })
+      const agent = await createTestAgent(ctx, SessionId("orientation-dedicated-stop-native"), { provider: "mock", model: "mock" })
       const image = createUserMessage({ content: [{ type: "text", text: "独立拖拽方向图" }, { type: "image", attachment: { attachmentId: AttachmentId("sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"), mediaType: "image/png", bytes: 160, width: 8, height: 6 } }], source: { kind: "lyapunov-orientation" } })
       const user = createUserMessage({ content: [{ type: "text", text: "用户后续任务" }], source: { kind: "user" } })
       let imageTurn=0
@@ -157,7 +158,7 @@ describe("真实原生 Inbox：活动导入把图交下一 step，Stop 清掉待
       const adapter = new MockAdapter(["hang"])
       ctx.llm.registerAdapter(["mock"], adapter)
       const sessionKey="orientation-long-native"
-      const agent = await ctx.agentLoop.create(SessionId(sessionKey), { provider: "mock", model: "mock" })
+      const agent = await createTestAgent(ctx, SessionId(sessionKey), { provider: "mock", model: "mock" })
       let now=0
       const timers=new Map<object,{at:number;callback:()=>void}>()
       const clock={setTimeout:(callback:()=>void,delay:number)=>{const timer={unref:()=>{}};timers.set(timer,{at:now+delay,callback});return timer as ReturnType<typeof setTimeout>},clearTimeout:(timer:ReturnType<typeof setTimeout>)=>{timers.delete(timer)}}

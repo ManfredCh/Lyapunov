@@ -34,7 +34,7 @@ const tr = (_zh: string, en: string) => en
 
 function withDom(run: (root: ReturnType<typeof createRoot>, flush: (ms?: number) => Promise<void>) => Promise<void>) {
   return async () => {
-    const {JSDOM} = createRequire(new URL('../../../.upstream/deepseek-harness-0.3.0-rc.2/package.json', import.meta.url))('jsdom') as {JSDOM: new (html: string, options?: {url?: string; pretendToBeVisual?: boolean}) => {window: Window & typeof globalThis}}
+    const {JSDOM} = createRequire(new URL('../../../.upstream/deepseek-harness-0.4.0-rc.1/package.json', import.meta.url))('jsdom') as {JSDOM: new (html: string, options?: {url?: string; pretendToBeVisual?: boolean}) => {window: Window & typeof globalThis}}
     const dom = new JSDOM('<div id="root"></div>', {url: 'http://fixture.invalid', pretendToBeVisual: true})
     const saved = new Map<string, PropertyDescriptor | undefined>()
     for (const key of ['window', 'document', 'HTMLElement', 'HTMLCanvasElement', 'Node', 'navigator', 'localStorage', 'sessionStorage', 'requestAnimationFrame', 'cancelAnimationFrame', 'IS_REACT_ACT_ENVIRONMENT']) {
@@ -570,7 +570,7 @@ test('真实 Workbench：Robots 首屏 → 实例详情 → 返回，无策略�
     expect(byTestId('robot-name')!.textContent).toContain('Panda One')
     // V10：根页只有层级清单与原子控制；Policy/Joints/Configuration 是同栏独占二级页。
     const rootRows=byTestId('robot-detail-rows')!.querySelectorAll('.lya-list-row')
-    expect(rootRows).toHaveLength(5)
+    expect(rootRows).toHaveLength(13)
     // V10：根页不再铺 5 行通用教程副标题；只留短任务名与真实当前值/计数。
     for(const row of rootRows)expect(row.querySelector('.lya-row-subtitle')).toBeNull()
     const rootText=byTestId('robot-detail-rows')!.textContent??''
@@ -578,10 +578,18 @@ test('真实 Workbench：Robots 首屏 → 实例详情 → 返回，无策略�
     // 设计稿 robot-policy：Joint controls 在首行，Policy 紧随；Components/Mounted cameras 在后。
     expect(rootRows[0]!.textContent).toContain('Joint controls')
     expect(rootRows[1]!.textContent).toContain('Not configured')
-    expect(rootRows[2]!.textContent).toContain('0')
+    expect(rootRows[2]!.textContent).toContain('VLA')
+    expect(rootRows[3]!.textContent).toContain('WAM')
+    expect(rootRows[4]!.textContent).toContain('S2')
+    expect(rootRows[5]!.textContent).toContain('S1')
+    expect(rootRows[6]!.textContent).toContain('S0')
+    expect(rootRows[7]!.textContent).toContain('Control canvas')
+    expect(rootRows[8]!.textContent).toContain('Robot mission')
+    expect(rootRows[9]!.textContent).toContain('SkyDive')
+    expect(rootRows[10]!.textContent).toContain('0')
     // 还未读取实例机位清单时不拿 Scene 自由机位总数冒充挂载数量。
-    expect(rootRows[3]!.textContent).toContain('Mounted cameras')
-    expect(rootRows[3]!.querySelector('.lya-row-side')).toBeNull()
+    expect(rootRows[11]!.textContent).toContain('Mounted cameras')
+    expect(rootRows[11]!.querySelector('.lya-row-side')).toBeNull()
     expect(pageVisible('robot-detail-root')).toBe(true)
     expect(pageVisible('robot-policy-page')).toBe(false)
     expect(pageVisible('robot-joints-page')).toBe(false)
@@ -603,6 +611,16 @@ test('真实 Workbench：Robots 首屏 → 实例详情 → 返回，无策略�
     await act(async () => (byTestId('robot-policy-page')!.querySelector('.lya-back') as HTMLButtonElement).click())
     await flush()
     expect(pageVisible('robot-detail-root')).toBe(true)
+    for(const name of ['vla','direct']){
+      await act(async () => (byTestId('open-robot-'+name) as HTMLButtonElement).click())
+      await flush()
+      expect(pageVisible('robot-'+name+'-page')).toBe(true)
+      expect(pageVisible('robot-policy-page')).toBe(false)
+      if(name==='direct')expect((byTestId('direct-load') as HTMLButtonElement).disabled).toBe(true)
+      else expect(byTestId('vla-source')).not.toBeNull()
+      await act(async () => (byTestId('robot-'+name+'-page')!.querySelector('.lya-back') as HTMLButtonElement).click())
+      await flush()
+    }
     // Joint controls 二级页：无 world 时给等待启动提示。
     await act(async () => (byTestId('open-robot-joints') as HTMLButtonElement).click())
     await flush()
@@ -641,7 +659,7 @@ test('真实 Workbench：Robots 首屏 → 实例详情 → 返回，无策略�
   } finally {
     if (savedFetch) Object.defineProperty(globalThis, 'fetch', savedFetch); else Reflect.deleteProperty(globalThis, 'fetch')
   }
-}))
+}), 25000)
 
 test('真实 Workbench：无机器人实例时先显示目录与真实空态，不铺策略表单', withDom(async (root, flush) => {
   const scene = {sceneId: 'rc-empty-scene', revision: 1, coordinates: {units: 'm', upAxis: 'Z', handedness: 'right', quaternion: 'xyzw'}, entities: []}
@@ -666,10 +684,80 @@ test('真实 Workbench：无机器人实例时先显示目录与真实空态，�
     await flush()
     expect(document.querySelector('[data-testid="robot-instance-empty"]')).not.toBeNull()
     expect(document.querySelector('[data-testid="policy-main-path"]')).toBeNull()
+    await act(async()=>document.querySelector<HTMLButtonElement>('[data-testid="open-scene-mission"]')!.click())
+    expect(document.querySelector('[data-testid="mission-panel"]')).toBeNull()
+    expect(document.querySelector('[data-testid="robot-library"]')).not.toBeNull()
+    expect(document.body.textContent).toContain('Add a robot to the scene')
   } finally {
     if (savedFetch) Object.defineProperty(globalThis, 'fetch', savedFetch); else Reflect.deleteProperty(globalThis, 'fetch')
   }
 }))
+
+
+test('任务对话从场景顶栏直达唯一实例，返回后可从实例详情继续草稿', withDom(async (root, flush) => {
+  const scene = {sceneId:'mission-entry',revision:1,coordinates:{units:'m',upAxis:'Z',handedness:'right',quaternion:'xyzw'},entities:[robotInstance('mission-one','Panda One')]}
+  const savedFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch')
+  globalThis.fetch = workbenchFetch(scene)
+  installWorkbenchViewer()
+  try {
+    const {Workbench} = await import('../src/workbench.tsx')
+    const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+    const click = async (id: string) => { await act(async () => byId(id)!.click()); await flush() }
+    await act(async () => root.render(createElement(Workbench,{sessionId:'mission-entry',showToolRail:true,t:(key:string)=>key==='open'?'Scene workbench':'',renderSlot:(_n:any,_p:any,options:any)=>options?.fallback??null} as any)))
+    await flush(320); await flush(320)
+    expect(byId('open-scene-mission')?.title).toContain('Panda One')
+    await click('open-sand3d')
+    expect(byId('sand3d-workspace')).not.toBeNull()
+    await click('open-scene-mission')
+    expect(byId('sand3d-workspace')).toBeNull()
+    expect(byId('mission-panel')?.textContent).toContain('Panda One')
+    const input = byId('mission-goal') as HTMLTextAreaElement
+    await act(async()=>{
+      // React 在无原生输入事件探测的 jsdom 环境使用焦点和 keyup 检查文本。
+      input.focus()
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value')!.set!.call(input,'走到桌前停下')
+      input.dispatchEvent(new window.Event('input',{bubbles:true}))
+      input.dispatchEvent(new window.KeyboardEvent('keyup',{bubbles:true,key:'下'}))
+    })
+    await click('mission-close')
+    expect(byId('mission-panel')).toBeNull()
+    expect(byId('open-scene-mission')).not.toBeNull()
+    await act(async()=>document.querySelector<HTMLButtonElement>('.lya-rail-item[aria-label="Robots"]')!.click())
+    await click('open-robot-mission')
+    expect((byId('mission-goal') as HTMLTextAreaElement).value).toBe('走到桌前停下')
+    await click('mission-canvas')
+    expect(byId('canvas-back')).not.toBeNull()
+    await click('canvas-mission')
+    expect(byId('mission-panel')?.textContent).toContain('Panda One')
+    expect((byId('mission-goal') as HTMLTextAreaElement).value).toBe('走到桌前停下')
+  } finally {
+    if(savedFetch) Object.defineProperty(globalThis,'fetch',savedFetch);else Reflect.deleteProperty(globalThis,'fetch')
+  }
+}),15000)
+
+test('任务入口不猜测多机器人目标，选定后只打开对应实例',withDom(async(root,flush)=>{
+  const scene={sceneId:'mission-many',revision:1,coordinates:{units:'m',upAxis:'Z',handedness:'right',quaternion:'xyzw'},entities:[robotInstance('one','Panda One'),robotInstance('two','Panda Two')]}
+  const savedFetch=Object.getOwnPropertyDescriptor(globalThis,'fetch')
+  globalThis.fetch=workbenchFetch(scene)
+  installWorkbenchViewer()
+  try {
+    const {Workbench}=await import('../src/workbench.tsx')
+    await act(async()=>root.render(createElement(Workbench,{sessionId:'mission-many',t:(key:string)=>key==='open'?'Scene workbench':'',renderSlot:(_n:any,_p:any,options:any)=>options?.fallback??null} as any)))
+    await flush(320);await flush(320)
+    const byId=(id:string)=>document.querySelector<HTMLElement>('[data-testid="'+id+'"]')
+    await act(async()=>byId('open-scene-mission')!.click())
+    expect(byId('mission-panel')).toBeNull()
+    expect(byId('robot-instance-one')).not.toBeNull()
+    expect(document.body.textContent).toContain('Choose the robot for this task.')
+    await act(async()=>byId('robot-instance-two')!.click())
+    expect(document.body.textContent).not.toContain('Choose the robot for this task.')
+    await act(async()=>byId('open-scene-mission')!.click())
+    expect(byId('mission-panel')?.textContent).toContain('Panda Two')
+    expect(byId('mission-panel')?.textContent).not.toContain('Panda One')
+  } finally{
+    if(savedFetch)Object.defineProperty(globalThis,'fetch',savedFetch);else Reflect.deleteProperty(globalThis,'fetch')
+  }
+}),15000)
 
 // R-004 回执归属正负回归：迟到/旧代次回执不落地；Restore 的 mismatched/not-frozen 不是“已恢复”。
 test('原子 Freeze/Restore 回执归属：旧代次不落地，Restore mismatch/not-frozen 不算已恢复', async () => {

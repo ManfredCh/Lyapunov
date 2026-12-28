@@ -48,6 +48,6 @@ export function applyProductUI(ctx:Context){
   ctx.slots.inject("sidebar.brand.mark",()=>ctx.slots.register({name:"sidebar.brand.mark"},Mark))
   ctx.slots.inject("sidebar.brand.name",()=>ctx.slots.register({name:"sidebar.brand.name",locale:'lyapunov-product'},BrandName))
   ctx.slots.inject("conversation.hero.brand.mark",()=>ctx.slots.register({name:"conversation.hero.brand.mark"},Mark))
-  ctx.slots.inject("conversation.hero.headline",()=>ctx.slots.register({name:"conversation.hero.headline",locale:'lyapunov-product'},Headline))
+  ctx.slots.inject("conversation.hero.headline",()=>ctx.slots.register({name:"conversation.hero.headline",id:"lyapunov-welcome",locale:'lyapunov-product'},Headline))
   ctx.slots.inject("conversation.session.header.actions",()=>ctx.slots.register({name:"conversation.session.header.actions",id:"lyapunov-account",order:50,locale:'lyapunov-product'},AccountShortcut))
 }

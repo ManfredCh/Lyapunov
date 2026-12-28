@@ -315,3 +315,101 @@ describe('HF 取件清单：目录前缀在真实清单上选出件，manifest �
     } finally { stub.restore() }
   })
 })
+
+describe('工作台 HF 下载地区仅由宿主配置选择', () => {
+  const us = 'https://huggingface.co', cn = 'https://hf-mirror.com'
+  const payload = encoder.encode('regional checkpoint')
+  const checkpoint = lfsRow('model.bin', sha256hex(payload), payload.byteLength)
+  const signal = () => new AbortController().signal
+
+  test('策略检索、版本、文件和下载跟随热更新，队列冻结旧地区，工具参数不能覆盖它', async () => {
+    const { apply } = await import('../src/plugin.ts')
+    let region: unknown = 'zh_CN'
+    const tools = new Map<string, any>()
+    const ctx = {
+      tools: { register: (tool: any) => tools.set(tool.name, tool) },
+      commands: { register() {} }, jobs: {}, effect() {}, reflect: { provide() {} },
+      get: (name: string) => name === 'settings'
+        ? { describe: () => [{ ns: 'lyapunov-preferences', value: { downloadRegion: region } }] } : undefined,
+    }
+    apply(ctx as any, { dataDirectory: emptyDir() })
+    const call = (name: string) => tools.get('policy_' + name).execute({
+      input: { provider: 'huggingface', modelId: MODEL, revision: COMMIT, files: ['model.bin'], hfRegion: 'en_US', endpoint: us },
+    }, { signal: signal() })
+    const stub = stubFetch(call => {
+      const path = new URL(call.url).pathname
+      if (path === '/api/models') return Response.json([{ id: MODEL }])
+      if (path.includes('/resolve/')) return new Response(payload)
+      return mirror([checkpoint])(call)
+    })
+    try {
+      await withEnv({ HF_ENDPOINT: MIRROR, HF_TOKEN: TOKEN }, async () => {
+        expect((await call('search')).endpoint).toBe(cn)
+        expect(stub.calls[0]!.redirect).toBe('error')
+        expect((await call('metadata')).endpoint).toBe(cn)
+        expect((await call('files')).files[0].url.startsWith(cn + '/')).toBe(true)
+        const pending = call('download')
+        region = 'en_US'
+        const report = await pending
+        expect(report.metadata.endpoint).toBe(cn)
+        expect(report.files[0].sha256).toBe(sha256hex(payload))
+        expect(stub.calls).toHaveLength(8)
+        expect(stub.calls.every(row => new URL(row.url).origin === cn)).toBe(true)
+        expect((await call('search')).endpoint).toBe(us)
+        expect((await call('metadata')).endpoint).toBe(us)
+        expect((await call('files')).files[0].url.startsWith(us + '/')).toBe(true)
+        expect(stub.calls.slice(8).every(row => new URL(row.url).origin === us)).toBe(true)
+        const before = stub.calls.length
+        region = 'other'
+        await expect(call('metadata')).rejects.toThrow('POLICY_HF_REGION_INVALID')
+        expect(stub.calls).toHaveLength(before)
+        expect(process.env.HF_ENDPOINT).toBe(MIRROR)
+      })
+    } finally { stub.restore() }
+  })
+
+  test('英文区仅固定官方同源使用凭据，实取分片时签名 CDN 不收令牌，摘要与字节数不变', async () => {
+    const stub = stubFetch(call => {
+      const u = new URL(call.url)
+      if (u.origin === 'https://cdn.example.org') return new Response(payload)
+      if (u.pathname.includes('/resolve/')) return new Response(null, {
+        status: 302, headers: { location: 'https://cdn.example.org/model.bin' },
+      })
+      return mirror([checkpoint])(call)
+    })
+    try {
+      await withEnv({ HF_ENDPOINT: MIRROR, HF_TOKEN: TOKEN }, async () => {
+        const report = await downloadPolicy({
+          dataDirectory: emptyDir(), endpoint: MODELSCOPE_ENDPOINT, provider: 'huggingface', hfRegion: 'en_US',
+          modelId: MODEL, revision: COMMIT, files: ['model.bin'], signal: signal(),
+        })
+        expect(report.files[0]!.sha256).toBe(sha256hex(payload))
+        expect(report.metadata.endpoint).toBe(us)
+        expect(stub.calls.map(c => new URL(c.url).origin)).toEqual([us, us, us, 'https://cdn.example.org'])
+        expect(stub.calls.map(c => c.authorization)).toEqual(['Bearer ' + TOKEN, 'Bearer ' + TOKEN, 'Bearer ' + TOKEN, undefined])
+        expect(JSON.stringify(report)).not.toContain(TOKEN)
+      })
+    } finally { stub.restore() }
+  })
+
+  test('镜像与官方拒绝相互跳转，也拒绝非授权官方子域、明文中转与未匹配的首跳', async () => {
+    for (const [area, dest] of [
+      ['zh_CN', us], ['zh_CN', 'https://www.huggingface.co.'], ['en_US', cn],
+      ['en_US', 'https://other.huggingface.co'], ['en_US', 'http://cdn.example.org'],
+    ] as const) {
+      const stub = stubFetch(() => new Response(null, { status: 308, headers: { location: dest + '/redirect' } }))
+      try {
+        await withEnv({ HF_ENDPOINT: MIRROR, HF_TOKEN: TOKEN }, async () => {
+          await expect(sourceSnapshot('huggingface', MODEL, COMMIT, MODELSCOPE_ENDPOINT, signal(), undefined, area))
+            .rejects.toThrow('POLICY_HF_REDIRECT_FORBIDDEN')
+          expect(stub.calls).toHaveLength(1)
+          expect(new URL(stub.calls[0]!.url).origin).toBe(area === 'en_US' ? us : cn)
+          const f: SourceFile = { path: 'model.bin', bytes: payload.byteLength, revision: COMMIT, url: dest + '/model.bin' }
+          await expect(downloadFile(f, join(emptyDir(), 'model.bin'), signal(), false, undefined, { hfRegion: area }))
+            .rejects.toThrow('POLICY_HF_ENDPOINT_FORBIDDEN')
+          expect(stub.calls).toHaveLength(1)
+        })
+      } finally { stub.restore() }
+    }
+  })
+})

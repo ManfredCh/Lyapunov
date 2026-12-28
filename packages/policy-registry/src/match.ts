@@ -30,13 +30,13 @@ const OFFICIAL_LIBERO_CONTROLLER = {
   axisNames: ['controller_dx', 'controller_dy', 'controller_dz', 'controller_droll', 'controller_dpitch', 'controller_dyaw', 'gripper_open_close'],
   observationFields: ['agentview_image', 'robot0_eef_pos', 'robot0_eef_quat', 'robot0_gripper_qpos', 'robot0_joint_pos', 'objects.*_pos', 'objects.*_quat', 'objects.*_to_robot0_eef_pos', 'objects.*_to_robot0_eef_quat'],
 }
-export async function matchPolicy(config:{dataDirectory:string},input:PolicyMatchInput,scene:{inspect(sceneId:string):Promise<SceneSnapshot>|SceneSnapshot},sim?:Pick<SimWorlds,'describe'|'observe'|'listWorlds'>) {
+export async function matchPolicy(config:{dataDirectory:string},input:PolicyMatchInput,scene:{inspect(sceneId:string):Promise<SceneSnapshot>|SceneSnapshot},sim?:Pick<SimWorlds,'describe'|'observe'|'listWorlds'>,cache?:import('./warm-policy.ts').WarmFileChecks) {
   const differences:PolicyMatchDifference[]=[]
   /** 键序无关的规范化：场景文档按字典序存键、适配器按语义序写键，两者内容相同却 JSON.stringify 不同 ⇒ 会报假
    *  `OBSERVATION_MAPPING_MISMATCH` 并把整条执行链永远挡在 MATCHED 之外。只比较内容，不比较键的书写顺序。 */
   const canonical=(value:unknown)=>JSON.stringify(value,(_key,item)=>item&&typeof item==='object'&&!Array.isArray(item)?Object.fromEntries(Object.keys(item).sort().map(key=>[key,(item as Record<string,unknown>)[key]])):item)
   const compare=(path:string,expected:unknown,actual:unknown,reason='VALUE_MISMATCH')=>{if(expected===undefined || canonical(expected)!==canonical(actual))differences.push({path,reason,...(expected===undefined?{}:{expected}),...(actual===undefined?{}:{actual})})}
-  const verified=await verifyPolicy(config.dataDirectory,input), manifest=verified.manifest
+  const verified=await verifyPolicy(config.dataDirectory,input,cache), manifest=verified.manifest
   if(!verified.valid)differences.push({path:'manifest',reason:'MANIFEST_NOT_VERIFIED',actual:verified})
   // M2（官方套件 scene 口径）：官方 bench world 的场景**权威是 world 句柄**——`bench_load` 回执的 `sceneId` 是
   // 官方 id（含 `/`）、`appliedSceneRevision=1`；会话命名空间里落盘的投影文档只服务 Viewer，id 被
@@ -161,6 +161,7 @@ export async function matchPolicy(config:{dataDirectory:string},input:PolicyMatc
     ...(manifest?.resolvedRevision===undefined?{}:{resolvedRevision:manifest.resolvedRevision}),
     ...(input.worldId===undefined?{}:{worldId:input.worldId}),
     ...(world?.worldGeneration===undefined?{}:{worldGeneration:world.worldGeneration}),
+    ...(adapter?.adapter==='unitree-g1-12dof-v1'&&typeof world?.engineId==='string'?{worldEngine:world.engineId as string}:{}),
     ...(sceneRevision===undefined?{}:{sceneRevision}),
     ...(manifest?.metadata===undefined?{}:{metadata:manifest.metadata}),
     ...(policyConfig===undefined?{}:{config:policyConfig}),...(adapter===undefined?{}:{adapter}),...(vlaAdapter===undefined?{}:{vlaAdapter}),...(description===undefined?{}:{description}),

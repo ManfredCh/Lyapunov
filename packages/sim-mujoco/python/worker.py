@@ -18,6 +18,7 @@ import threading
 import time
 import traceback
 import uuid
+import base64
 import struct
 import zlib
 from urllib.parse import urlparse, unquote
@@ -1006,6 +1007,8 @@ class World:
         self._actuator_statics = {}
         # 已命名相机的临时 override（渲染期生效、close/sync 清除）与真实 capture 记录
         # （captureId → 回执/逐相机标定/标注），供 camera_project_annotation 与数据集导出溯源。
+        self._control_renderers = {}
+        self._object_ticket = None
         self.camera_overrides = {}
         self.captures = {}
         # 模拟LiDAR登记：captureId → 真实 range/valid/hitGeom/preview 元数据（发布后只改 uri）。
@@ -2097,6 +2100,7 @@ class World:
                 if prepared_gpu is not None:
                     prepared_gpu.close()
                 raise
+        self._discard_control_renderers()
         self.human_gpu = prepared_gpu
         self.control_owners.clear()
         self.assisted.clear()
@@ -2817,11 +2821,12 @@ class World:
                 motion['_lastStep'] = start + motion['_steps'] - 1
         if all(m['kind'] == 'thrust' for m in prepared):
             self.active[aid]['endStep'] = start + max(m['_steps'] for m in prepared) - 1
-        # 动作prepare建立的大量长期对象（motion/_payloadStart/路径表）同步冻结；unfreeze先放行
-        # 已退役的旧对象，避免长会话累积不可回收。
-        gc.unfreeze()
-        gc.collect()
-        gc.freeze()
+        # 路径表等长生命周期对象仅在高层动作准备后冻结。逐拍控制的短期对象由
+        # Python 的常规代际回收管理，避免每 20 ms 同步解冻并扫描全部历史回执。
+        if not controls:
+            gc.unfreeze()
+            gc.collect()
+            gc.freeze()
         if resume:
             self.set_paused(False,self.generation)
         return copy.deepcopy(receipt)
@@ -3976,11 +3981,14 @@ class World:
         return calibration
 
     def _write_rgb_png(self, path, rgb, width, height):
+        path.write_bytes(self._rgb_png(rgb, width, height))
+
+    def _rgb_png(self, rgb, width, height):
         def chunk(kind, payload):
             data = kind + payload
             return struct.pack('!I', len(payload)) + data + struct.pack('!I', zlib.crc32(data) & 0xffffffff)
         rows = b''.join(b'\x00' + rgb[y].tobytes() for y in range(height))
-        path.write_bytes(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('!2I5B', width, height, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
+        return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('!2I5B', width, height, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
 
     def _capture_entry(self, name, resolved_name, rgb, depth, width, height, root):
         """单个命名相机的真实产物 + 完整标定；override 状态随本次渲染如实标注。"""
@@ -4297,6 +4305,139 @@ class World:
         if converted_fields:
             receipt.update({'frameConverted': True, 'convertedFromFrame': converted_from, 'convertedFields': converted_fields})
         return receipt
+
+    def _discard_control_renderers(self):
+        renderers, self._control_renderers = self._control_renderers, {}
+        for renderer in renderers.values():
+            renderer.close()
+
+    def _control_rgb(self, camera, body, width, height):
+        # 物理与渲染在同一 worker 主线程串行。每世界最多保留三个固定大小的上下文。
+        # 不复用 RGB 或物理结果，灯光、视图、几何与像素在每次请求时重新求值。
+        key = (width, height)
+        renderer = self._control_renderers.get(key)
+        if renderer is None:
+            settings = self.model.vis.global_
+            saved = (settings.offwidth, settings.offheight)
+            try:
+                settings.offwidth, settings.offheight = key
+                renderer = mj.Renderer(self.model, height=height, width=width)
+            finally:
+                settings.offwidth, settings.offheight = saved
+            self._control_renderers[key] = renderer
+        if camera in ('free', '@body'):
+            view = mj.MjvCamera()
+            mj.mjv_defaultFreeCamera(self.model, view)
+            renderer.update_scene(self.data, camera=view)
+            if camera == '@body':
+                # 虚拟躯干镜头。由真实根节点姿态构造光轴，G1 机位前移避开头部自遮挡。
+                # 仅调整本次渲染视图，不修改原模型、物理数据或保存的相机标定。
+                rot = self.data.xmat[body].reshape(3, 3)
+                center = self.data.xpos[body] + rot @ np.array([.20, 0., .43])
+                angle = math.radians(12.)
+                forward = rot @ np.array([math.cos(angle), 0., -math.sin(angle)])
+                up = rot @ np.array([math.sin(angle), 0., math.cos(angle)])
+                for eye in renderer.scene.camera:
+                    eye.pos[:] = center
+                    eye.forward[:] = forward
+                    eye.up[:] = up
+                # 默认头灯由 update_scene 按原自由相机取向构造；同步更新为本次镜头。
+                mj.mjv_makeLights(self.model, self.data, renderer.scene)
+            return renderer.render()
+        restore = self._pin_camera_override(camera)
+        try:
+            renderer.update_scene(self.data, camera=camera)
+            return renderer.render()
+        finally:
+            if restore:
+                restore()
+
+    def control_camera(self, options, tracking, raw=False):
+        self.require_ready()
+        if not isinstance(options, dict):
+            raise SimError('INVALID_ARGUMENT', '需要实时视觉采样参数')
+        generation, entity = options.get('expectedGeneration'), options.get('entityId')
+        if type(generation) is not int or generation != self.generation:
+            raise SimError('STALE_GENERATION', '视觉采样的世界代次已过期')
+        camera, color = options.get('camera'), options.get('color')
+        if not isinstance(entity, str) or not entity.strip() or not isinstance(camera, str) or not camera.strip():
+            raise SimError('INVALID_ARGUMENT', '请明确指定机器人和机位')
+        if tracking and ('query' in options or color not in ('red', 'green', 'blue')):
+            raise SimError('INVALID_ARGUMENT', '只支持红色、绿色或蓝色目标')
+        if getattr(self, 'gauntlet_profile', None):
+            raise SimError('TRACK_CAMERA_FAULT_ACTIVE', '故障实验必须使用既有采集路径')
+        info = self.info(entity)
+        if camera not in ('free', '@body'):
+            camera = self.resolve_camera_name(camera)
+            camid = self.model.camera(camera).id
+            parent = self._camera_parent_body_name(camid)
+            owner = next((eid for eid in sorted(self.entities, key=len, reverse=True)
+                          if parent.startswith(self.entities[eid]['prefix'])), None)
+            if owner is not None and owner != entity:
+                raise SimError('TRACK_CAMERA_MISMATCH', '机位属于其他实体')
+        self.refresh_derived()
+        width, height = (160, 120) if tracking else (320, 240) if raw else (512, 384)
+        try:
+            rgb = self._control_rgb(camera, info['body'], width, height)
+        except Exception:
+            self._discard_control_renderers()
+            raise
+        frame = {'worldId': self.id, 'generation': self.generation, 'sceneRevision': self.applied_revision,
+                 'stepIndex': self.step_index}
+        if tracking:
+            from track_color import largest_object
+            x, area = largest_object(rgb, color)
+            return {**frame, 'x': x, 'area': area}
+        if raw:
+            return frame, rgb.copy()
+        png = self._rgb_png(rgb, width, height)
+        return {**frame, 'encoded': base64.b64encode(png).decode('ascii')}
+
+    def begin_object_tracking(self, options, request_id):
+        """主线程只做身份校验及取帧。模型线程不得读取 world、OpenGL 或未来物理状态。"""
+        if not isinstance(options, dict) or 'color' in options:
+            raise SimError('INVALID_ARGUMENT', '文字目标只接受查询词')
+        query = options.get('query')
+        if (not isinstance(query, str) or not 1 <= len(query) <= 120 or query.strip() != query or
+                not query.isprintable()):
+            raise SimError('INVALID_ARGUMENT', '请输入 1 至 120 字的有效目标')
+        if self._object_ticket is not None:
+            raise SimError('S1_OBJECT_BUSY', '上一帧视觉定位尚未完成')
+        try:
+            from track_object import check_config, track_object
+        except ImportError as exc:
+            raise SimError('S1_OBJECT_UNAVAILABLE', '开放词汇定位器未安装') from exc
+        try:
+            check_config()
+        except RuntimeError as exc:
+            code = str(exc) if re.fullmatch(r'S1_OBJECT_[A-Z_0-9]{1,64}', str(exc)) else 'S1_OBJECT_INVALID_CONFIG'
+            raise SimError(code, code) from exc
+        started = time.monotonic()
+        identity, rgb = self.control_camera(options, False, raw=True)
+        ticket = object()
+        self._object_ticket = ticket
+
+        def infer():
+            try:
+                x, area = track_object(rgb, query)
+                if (not isinstance(area, (int, float)) or isinstance(area, bool) or
+                        not math.isfinite(area) or not 0 <= area <= 1 or
+                        (x is None and area != 0) or
+                        (x is not None and (not isinstance(x, (int, float)) or isinstance(x, bool) or
+                                            not math.isfinite(x) or not -1 <= x <= 1 or area == 0))):
+                    raise RuntimeError('S1_OBJECT_INVALID_SAMPLE')
+                answer = {'id': request_id, 'result': {**identity, 'x': x, 'area': area}}
+            except Exception as exc:
+                # 模型端报错可能含响应内容，不向客户端传递令牌、模型文本或外部路径。
+                code = str(exc) if re.fullmatch(r'S1_[A-Z_0-9]{1,80}', str(exc)) else 'S1_OBJECT_INFERENCE_FAILED'
+                answer = {'id': request_id, 'error': {'code': code, 'message': code}}
+            requests.put((ticket, identity, started, answer))
+
+        try:
+            threading.Thread(target=infer, daemon=True, name='s1-object').start()
+        except BaseException:
+            self._object_ticket = None
+            raise
 
     def capture_multi(self, options):
         """同一 stepIndex/simTime 一次采集全部已命名相机；物理钟不推进，帧身份只取一次。"""
@@ -4758,6 +4899,7 @@ class World:
                 'calibrationPath': str(target / 'calibration.json'), 'annotationsPath': str(target / 'annotations.json')}
 
     def close(self):
+        self._discard_control_renderers()
         self.stop({})
         if self.human_gpu is not None:
             self.human_gpu.close()
@@ -4833,6 +4975,22 @@ def main():
             batch.append(requests.get_nowait())
         # 请求顺序接纳，execute 立即返回 accepted，stop 不等待动作完成。
         for request in batch:
+            if isinstance(request, tuple):
+                # 只有上述 worker 本地线程能投递 tuple。仍由主线程串行应答，
+                # 以免重建世界时旧结果冒用新代次，或多个生产者交错写 JSON 行。
+                ticket, identity, started, answer = request
+                current = worlds.get(identity['worldId'])
+                if current is not None and current._object_ticket is ticket:
+                    current._object_ticket = None
+                    if (current.generation == identity['generation'] and
+                            current.applied_revision == identity['sceneRevision'] and
+                            current.status in ('ready', 'running') and not getattr(current, 'gauntlet_profile', None)):
+                        if time.monotonic() - started > .8:
+                            answer = {'id': answer['id'], 'error': {'code': 'S1_OBJECT_TIMEOUT', 'message': '视觉定位超时'}}
+                        emit(answer)
+                        continue
+                emit({'id': answer['id'], 'error': {'code': 'STALE_GENERATION', 'message': '采样时的世界已变更'}})
+                continue
             rid, method = request.get('id'), request.get('method')
             args = request.get('args', {})
             try:
@@ -4914,6 +5072,11 @@ def main():
                         result = world.assist(args['options'])
                     elif method == 'capture_publish':
                         result = world.publish_capture(args['captureId'], args['fromDir'], args['toDir'])
+                    elif method == 'track_object':
+                        world.begin_object_tracking(args.get('input'), rid)
+                        continue
+                    elif method in ('track_color', 'control_rgb'):
+                        result = world.control_camera(args.get('input'), tracking=method == 'track_color')
                     elif method == 'capture':
                         result = world.capture(args['options'])
                     elif method == 'capture_multi':

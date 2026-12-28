@@ -159,15 +159,21 @@ export const isPreparedAdapter = (value: unknown): value is PreparedAdapter =>
   isRecord(value) && Array.isArray(value.jointNames) && isRecord(value.config) && isRecord(value.observations) && isFiniteNumber(value.frequencyHz)
 export const isLiberoVlaAdapter = (value: unknown): value is LiberoVlaAdapter =>
   isRecord(value) && isNonEmptyString(value.policyType) && isFiniteNumber(value.actionDim) && !Array.isArray(value.jointNames)
-export async function verifyPolicy(directory: string, input: PolicyIdentity) {
+export async function verifyPolicy(directory: string, input: PolicyIdentity, cache?:import('./warm-policy.ts').WarmFileChecks) {
   const provider=input.provider ?? 'modelscope', root=policyDirectory(directory, provider, input.modelId, input.revision ?? 'master')
   let manifest: PolicyManifest
   try { manifest=JSON.parse(await readFile(join(root,'manifest.json'),'utf8')) } catch(error) { return {valid:false,status:'MISSING',root,checks:[],error:String(error)} }
-  const checks=[] as Array<Record<string,unknown>>
-  for (const file of Array.isArray(manifest.files)?manifest.files:[]) {
+  const files=Array.isArray(manifest.files)?manifest.files:[]
+  const verifyFiles=async()=>{
+   const checks=[] as Array<Record<string,unknown>>
+   for (const file of files) {
     try { const path=policyFile(file.path), actual=await hashFile(join(root,path), file.gitBlob?file.bytes:undefined); checks.push({path,...actual,...(file.sha256===undefined?{}:{expected:file.sha256}),valid:actual.sha256===file.sha256 && actual.bytes===file.bytes && (!file.gitBlob || file.gitBlob===actual.gitBlob)}) }
     catch(error){checks.push({path:String(file?.path??file),valid:false,error:String(error)})}
+   }
+   return checks
   }
+  const checks=cache?await cache.verify(JSON.stringify(manifest),
+    [join(root,'manifest.json'),...files.map(file=>join(root,policyFile(file.path)))],verifyFiles):await verifyFiles()
   return {valid:manifest.status==='DOWNLOADED' && manifest.provider===provider && manifest.modelId===input.modelId && manifest.revision===(input.revision??'master') && checks.length>0 && checks.every(x=>x.valid), status:manifest.status,manifest,root,checks}
 }
 /** packs 源的本地缓存根：`<data>/policies/packs/packs__<packId>`（downloadPack 的 policyDirectory 同族布局）。 */

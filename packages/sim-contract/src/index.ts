@@ -373,7 +373,35 @@ export type WorldEvaluation = { expectedGeneration: number } & (
   | { kind: 'fault-status' }
   | { kind: 'command'; actionId: string }
 )
+/** 仅供实时控制。相机值为 free、@body 或真实命名机位。 */
+export interface ControlRgbOptions {
+  entityId: string
+  expectedGeneration: number
+  camera: string
+}
+export interface ObjectTrackOptions extends ControlRgbOptions { query: string }
+export interface ColorTrackOptions extends ControlRgbOptions {
+  color: 'red' | 'green' | 'blue'
+}
+interface ControlFrameIdentity {
+  worldId: string
+  generation: number
+  sceneRevision: number
+  stepIndex: number
+}
+export interface ControlRgbSample extends ControlFrameIdentity { png: Uint8Array }
+/** x 为图像中心横偏 [-1,1]，左负右正；area 为目标区域（色块或文字定位框）占比，未命中时 x=null、area=0。 */
+export interface ColorTrackSample extends ControlFrameIdentity {
+  x: number | null
+  area: number
+}
 export interface SimWorlds {
+  /** 不推进物理钟、不保存图像。@body 使用机身前向，free 用引擎默认视角。 */
+  trackColor?(worldId: string, input: ColorTrackOptions): Promise<ColorTrackSample>
+  /** 开放词汇目标。使用请求时的真实图像与步号，异步定位期间控制和停止仍可执行。 */
+  trackObject?(worldId: string, input: ObjectTrackOptions): Promise<ColorTrackSample>
+  /** 仅供本机控制实时取图。512×384 单帧 PNG，不写入 Capture 或推进物理钟。 */
+  captureControlRgb?(worldId: string, input: ControlRgbOptions): Promise<ControlRgbSample>
   assess?(worldId: string, request: WorldEvaluation): Promise<unknown>
   /** 只读发现当前Provider世界；供Viewer刷新/重连，不启动未使用的SDK。 */
   listWorlds(): Promise<WorldHandle[]>

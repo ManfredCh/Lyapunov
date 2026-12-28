@@ -7,6 +7,7 @@ export { inject, name }
 export function apply(ctx: Parameters<typeof applyWorkflows>[0]) {
   applyWorkflows(ctx, {
     recordingRoot: join(dataRoot(), 'recordings'),
+    captureRoot: join(dataRoot(), 'captures'),
     labExportPython: process.env.LYAPUNOV_LAB_EXPORT_PYTHON,
     offlineUsdPython: process.env.LYAPUNOV_OFFLINE_USD_PYTHON,
     nurecPython: process.env.LYAPUNOV_ISAAC_PYTHON,

@@ -10,7 +10,9 @@ import type {} from "@deepseek-ai/dsh-client-ui-workspace/client"
 import type {ISessions} from "@deepseek-ai/dsh-api-session-controller/client"
 import type {SessionId} from "@deepseek-ai/dsh-session/types"
 import type {} from "../../lyapunov-contracts/src/workbench-slots.ts"
+import {clearReconstructionRequests,ReconstructionDrop,requestReconstruction,requestSand3D} from "./reconstruction-entry.tsx"
 import {Workbench} from "./workbench.tsx"
+import {useDownloadRegion} from "./download-region.tsx"
 import {createNativeNavigation} from "./native-navigation.ts"
 import {ToolRail} from "./tool-rail.tsx"
 import {workbenchStyle} from "./workbench-style.ts"
@@ -55,7 +57,7 @@ export function seedPinnedSceneRightbar(ctx:Context):boolean{
  if(rightbarAlongsideSeededThisPage)return false
  rightbarAlongsideSeededThisPage=true
  if(ctx.sidebarRight?.isExpanded?.())return false
- try{ctx.layout.openRightbar(false,false,true);ctx.layout.closeRightbar();return true}catch{return false}
+ try{ctx.layout.openRightbar(false,false,true,true);ctx.layout.closeRightbar();return true}catch{return false}
 }
 /**
  * 首次进入宽视口时折起 SDK 左栏一次。返回是否真的调用了公开 `toggleSidebar`。
@@ -71,8 +73,8 @@ export function compactLeftSidebarOnce(ctx:Context):boolean{
 }
 type SceneTabProps=PropsRuntime<"sidebar.right.pane.tab">&PropsRenderSlots<WorkbenchSlotKeys>&PropsLocale<"lyapunov">
 
-type ToolsProps=PropsRuntime<"sidebar.right.surface.actions">&PropsLocale<"lyapunov">&{openScene:()=>void;openFiles:()=>void;openTerminal:()=>void;openMarket:(id:SessionId)=>void}
-function WorkspaceTools({t,activeTab,expanded,openScene,openFiles,openTerminal,openMarket,sessionId}:ToolsProps){
+type ToolsProps=PropsRuntime<"sidebar.right.surface.actions">&PropsLocale<"lyapunov">&{openScene:()=>void;openFiles:()=>void;openTerminal:()=>void;openMarket:(id:SessionId)=>void;openReconstruction:(id:SessionId,files:File[])=>void;openGenerator:(id:SessionId)=>void}
+function WorkspaceTools({t,activeTab,expanded,openScene,openFiles,openTerminal,openMarket,openReconstruction,openGenerator,sessionId}:ToolsProps){
  const tr=(zh:string,en:string)=>t("open")==="Scene workbench"?en:zh
  // 引擎切换必须接在**这里**：原生工作台模式下渲染工具轨的就是本组件（`Workbench` 里的那份 rail
  // 只在非原生模式渲染）。此前只接了 Workbench 那一份，于是原生模式下按钮是个**空壳**——
@@ -89,6 +91,14 @@ function WorkspaceTools({t,activeTab,expanded,openScene,openFiles,openTerminal,o
     .catch((error:unknown)=>setEngineNotice({text:tr("引擎切换失败","Engine switch failed"),detail:String(error instanceof Error?error.message:error)}))
  },[applyEnginePreference,tr])
  return <div className="lya-wb lya-workspace-tools"><style>{workbenchStyle}</style>
+  <div className="lya-rail" style={{flex:"0 0 auto",height:"auto",paddingBottom:0}}>
+   <button type="button" className="lya-rail-item" title={tr("照片或视频重建 3DGS","Reconstruct 3DGS from photos or video")} aria-label={tr("3DGS 重建","3DGS reconstruction")} disabled={!sessionId} onClick={()=>openReconstruction(sessionId as SessionId,[])}>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M3 8V4h4m10 0h4v4m0 8v4h-4M7 20H3v-4"/><circle cx="12" cy="8" r="1.5"/><circle cx="8" cy="14" r="1.5"/><circle cx="16" cy="14" r="1.5"/></svg>
+   </button>
+   <button type="button" className="lya-rail-item" data-testid="rail-sand3d" title={tr("资产生成器 · sand3d","Asset generator · sand3d")} aria-label={tr("资产生成器","Asset generator")} disabled={!sessionId} onClick={()=>openGenerator(sessionId as SessionId)}>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d="M3 8.5 11 4l4 2M3 8.5 11 13l8-4.5M3 8.5v9L11 22l8-4.5v-6M11 13v9M19 1v6m-3-3h6"/></svg>
+   </button>
+  </div>
   <ToolRail tr={tr} nativeSceneActive={activeTab?.kind===SCENE_TAB_KIND} revealScene={openScene} openFiles={openFiles} openTerminal={openTerminal} openMarket={openExtensionMarket} marketActive={expanded&&activeTab?.kind===EXTENSION_MARKET_TAB_KIND} engine={engineState.engine??undefined} preference={engineState.preference??undefined} onSwitchEngine={switchEngine}/>
   {engineNotice?<p className="lya-rail-engine-notice" role="status" title={engineNotice.detail}>{engineNotice.text}</p>:null}
  </div>
@@ -102,9 +112,18 @@ export function registerNativeWorkspace(ctx:Context){
  // 与原生ui-workspace同一client face；本仓同时检查Host同名SessionStore类型，不能当客户端目录用。
  const sessions=ctx.get('sessions') as unknown as ISessions
  const {openResource,openHistorySession}=createNativeNavigation(ctx)
+ const openReconstruction=(id:SessionId,files:File[])=>requestReconstruction(id,files,()=>ctx.sidebarRight.openTabIn(id,SCENE_TAB_KIND))
+ ctx.effect(()=>clearReconstructionRequests)
+ function ComposerEntry({sessionId,t}:PropsRuntime<"conversation.input.overlay">&PropsLocale<"lyapunov">){
+  return <ReconstructionDrop key={sessionId} sessionId={sessionId} tr={(zh,en)=>t("open")==="Scene workbench"?en:zh} open={files=>openReconstruction(sessionId as SessionId,files)}/>
+ }
+ ctx.effect(()=>ctx.slots.inject("conversation.input.overlay",()=>ctx.slots.register({
+  name:"conversation.input.overlay",id:"lyapunov-reconstruction",locale:"lyapunov",
+ },ComposerEntry)))
  const definition={id:SCENE_TAB_ID,kind:SCENE_TAB_KIND,title:()=>tr("sceneTab"),pinned:true,keepMounted:true}
  ctx.effect(()=>ctx.sidebarRightTabs.register(definition))
  function SceneTab({sessionId,t,renderSlot,useTabInfo}:SceneTabProps){
+  const downloadRegion=useDownloadRegion(ctx)
   const {tab,sidebar}=useTabInfo()
   // V10 窄窗 Scene 专注：只用公开 sidebarRight 的 fullscreen 动作；目标取被点击按钮所在的真实 dock 面板，
   // 不读私有 store、不写宽度偏好、也不伪造键盘。返回时仍走原生全屏控件。
@@ -121,7 +140,7 @@ export function registerNativeWorkspace(ctx:Context){
    if(applied)input.focus()
    return applied
   }
-  return <Workbench insertViewerReference={insertViewerReference} key={sessionId} sessionId={sessionId} t={t} renderSlot={renderSlot} visible={tab.visible} revealScene={()=>tab.actions.openTab(SCENE_TAB_KIND)} openFiles={()=>tab.actions.openTab("files")} openTerminal={()=>tab.actions.openTab("terminal")} openResource={(path,target)=>openResource(sessionId,path,target)} openHistorySession={openHistorySession} sceneFocus={sceneFocus} sceneFocusActive={sidebar.fullscreen}/>
+  return <Workbench downloadRegion={downloadRegion} insertViewerReference={insertViewerReference} key={sessionId} sessionId={sessionId} t={t} renderSlot={renderSlot} visible={tab.visible} revealScene={()=>tab.actions.openTab(SCENE_TAB_KIND)} openFiles={()=>tab.actions.openTab("files")} openTerminal={()=>tab.actions.openTab("terminal")} openResource={(path,target)=>openResource(sessionId,path,target)} openHistorySession={openHistorySession} sceneFocus={sceneFocus} sceneFocusActive={sidebar.fullscreen}/>
  }
  ctx.effect(()=>{
   // 宿主带 lya-wb：portal 过去的工具窗在 DOM 上脱离工作台，令牌（--lya-*）与按钮/输入皮肤
@@ -143,7 +162,7 @@ export function registerNativeWorkspace(ctx:Context){
   // 不用 `replaceTab`（它要的是 TabId，不是布尔；实测传 `true` 会把终端入口整个打没，见回执 ⑩）；这里只做"同 kind 已在前台就不动"。
   inject:()=>({
    openScene:()=>ctx.sidebarRight.openTab(SCENE_TAB_KIND),openFiles:()=>ctx.sidebarRight.openTab("files"),openTerminal:()=>{if(ctx.sidebarRight.active()?.kind==="terminal")return;ctx.sidebarRight.openTab("terminal")},
-   openMarket:(id:SessionId)=>ctx.sidebarRight.openTabIn(id,EXTENSION_MARKET_TAB_KIND),
+   openReconstruction,openGenerator:(id:SessionId)=>requestSand3D(id,()=>ctx.sidebarRight.openTabIn(id,SCENE_TAB_KIND)),openMarket:(id:SessionId)=>ctx.sidebarRight.openTabIn(id,EXTENSION_MARKET_TAB_KIND),
   }),
  },WorkspaceTools)))
 }

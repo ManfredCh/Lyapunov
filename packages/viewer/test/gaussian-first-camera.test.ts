@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import * as THREE from "three"
 import { SceneViewer } from "../src/index.ts"
-import { gaussianFirstCameraPose } from "../src/gaussian-first-camera.ts"
+import { gaussianFirstCameraPose, reconstructionCameraPose } from "../src/gaussian-first-camera.ts"
 import { interactiveSplatBudget, recognizedHighSplatVisual } from "../src/splat-runtime.ts"
 import { GAUSSIAN_CAMERA_FRAME_MARKERS, parseGaussianPlyFacts, type GaussianCameraFrame } from "../../lyapunov-contracts/src/gaussian-frame.ts"
 
@@ -10,6 +10,19 @@ type Loaded = { group: THREE.Group; signature: string; lodWarnings: string[]; pl
 
 const V2 = "first-camera-c2w-v2"
 const V3 = "first-camera-opengl-v3"
+
+test('重建机位按实际放置应用平移、轴变换和缩放，拒绝退化姿态',()=>{
+  const input={position:[1,2,3],forward:[0,0,1],up:[0,-1,0],fovYDeg:49}
+  const mat=new THREE.Matrix4().makeRotationX(Math.PI/2).scale(new THREE.Vector3(2,2,2)).setPosition(3,4,5)
+  const pose=reconstructionCameraPose(input,mat)!
+  expect(pose.position.distanceTo(new THREE.Vector3(5,-2,9))).toBeLessThan(1e-9)
+  expect(pose.forward.distanceTo(new THREE.Vector3(0,-1,0))).toBeLessThan(1e-9)
+  expect(pose.up.distanceTo(new THREE.Vector3(0,0,-1))).toBeLessThan(1e-9)
+  expect(pose.fovYDeg).toBe(49)
+  for(const bad of [{forward:[0,0,0]},{up:input.forward},{position:[NaN,0,0]},{fovYDeg:180}]){
+    expect(reconstructionCameraPose({...input,...bad},mat)).toBeUndefined()
+  }
+})
 
 /** 生产侧 `gaussian_ply_header` 的 14 个 float 属性（顺序即判据，与 `formats.parseAsset` 同一布局）。 */
 const PLY_PROPERTIES = ["x", "y", "z", "f_dc_0", "f_dc_1", "f_dc_2", "opacity", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"]
@@ -67,6 +80,21 @@ function harness(entries: Array<[string, Loaded]>) {
   viewer.frameAll = () => { calls.frameAll++ }
   return { viewer, calls }
 }
+
+test("从重建相机切回空场景后，框选场景恢复可拾取地面的起始视角",()=>{
+  const {viewer}=harness([])
+  viewer.worldUp=()=>new THREE.Vector3(0,0,1)
+  viewer.camera.position.set(0,0,200)
+  viewer.camera.up.set(1,0,0)
+  viewer.camera.lookAt(0,1,201)
+  SceneViewer.prototype.frameAll.call(viewer)
+  const ray=new THREE.Raycaster()
+  ray.setFromCamera(new THREE.Vector2(0,0),viewer.camera)
+  const point=ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,0,1),0),new THREE.Vector3())
+  expect(point?.length()).toBeLessThan(1e-8)
+  expect(viewer.camera.position.toArray()).toEqual([5,-6,4])
+  expect(viewer.camera.fov).toBe(50)
+})
 
 describe("首相机位姿：文件 frame + 真实 matrixWorld", () => {
   test("单位矩阵下 v2 朝 +Z/up −Y，v3 朝 −Z/up +Y", () => {

@@ -64,6 +64,16 @@ import {WorkbenchIcon} from "./vendor/tabler/icons.tsx"
 import {AssetLibraryPanel,AssetPlacementBar,assetPlacementInput,assetPlacementOf,DomainAssetList,inAssetDomain,type AssetDomain,type AssetPlacement} from "./asset-library-panel.tsx"
 import {SceneNodeLock,sceneNodeName,infiniteGround,lockCommit,SceneNodeVisibility,SceneRemovalConfirmation,assetSceneInstances,removeSceneNodeCommit,sceneSubtreeIds,visibilityCommit,type SceneRemovalTarget} from "./scene-node-controls.tsx"
 import {PackLibraryPanel} from "./pack-library-panel.tsx"
+import {ControlComposer,type LayerPage} from './control-composer.tsx'
+import type {Instance as CanvasInstance} from './control-canvas-runtime.ts'
+import {Sand3DPanel} from './sand3d-panel.tsx'
+import {useSand3D} from './use-sand3d.ts'
+import {ReconstructionPanel} from './reconstruction-panel.tsx'
+import {useReconstruction} from './use-reconstruction.ts'
+import {useReconstructionEntry} from './reconstruction-entry.tsx'
+import {DirectControlPanel} from './direct-control-panel.tsx'
+import {VlaLibraryPanel,type VisionSelection} from './vla-library-panel.tsx'
+import type {ControlIdentity,ControlTarget,DirectStatus} from '../../robot-workflows/src/direct-program.ts'
 import {PolicyLibraryPanel} from "./policy-library-panel.tsx"
 import {RobotAtomicActions,RobotInstanceList,RobotLibrarySection,robotPolicyCaption,type RobotLibraryTab} from "./robot-library-panel.tsx"
 import {AssemblyAttachPanel,type AssemblyAttachSelection,type AssemblyParkingPickController,type AssemblyReplaceRequest,type AssemblyReplaceSubmit} from "./assembly-attach-panel.tsx"
@@ -462,8 +472,9 @@ function useViewportWidth(){
 export function shouldAutoFocusScene(input:{visible:boolean;hasScene:boolean;focusAvailable:boolean;focusActive:boolean;width:number;attempted:boolean}):boolean{
  return input.visible&&input.hasScene&&input.focusAvailable&&!input.focusActive&&!input.attempted&&input.width>=768&&input.width<=1100
 }
-export function Workbench({sessionId,t,renderSlot,showToolRail=false,visible=true,revealScene,openFiles,openTerminal,openResource,openHistorySession,insertViewerReference,sceneFocus,sceneFocusActive=false,uploadGlb}:{
+export function Workbench({sessionId,downloadRegion,t,renderSlot,showToolRail=false,visible=true,revealScene,openFiles,openTerminal,openResource,openHistorySession,insertViewerReference,sceneFocus,sceneFocusActive=false,uploadGlb}:{
  sessionId?:string
+ downloadRegion?:'zh_CN'|'en_US'
  showToolRail?:boolean
  uploadGlb?:(file:File,signal:AbortSignal)=>Promise<string>
  insertViewerReference?:InsertViewerReference
@@ -591,7 +602,13 @@ export function Workbench({sessionId,t,renderSlot,showToolRail=false,visible=tru
  // 因为未提交草稿与它同一 owner，切走再回来必须还在）。
  useEffect(()=>{setObjectInspector(false);setObjectAdd(false);setObjectAddSelection(undefined);setTransformEditing(false);setEnvironmentView("list")},[sessionId,scene?.sceneId])
  useEffect(()=>{setRobotView('library');setRobotHomeTab('library');setRobotSection('root');setRobotLibraryPack(undefined)},[sessionId,scene?.sceneId])
- useEffect(()=>{setRobotSection('root')},[selected,sessionId,scene?.sceneId])
+ // 顶栏打开唯一实例的任务时，选中和翻页属于同一动作；普通选中仍回实例首页。
+ const missionSelection=useRef<string|undefined>(undefined)
+ useEffect(()=>{
+  const opening=selected!==undefined&&missionSelection.current===selected
+  missionSelection.current=undefined
+  if(!opening)setRobotSection('root')
+ },[selected,sessionId,scene?.sceneId])
  // 当前选择不再是机器人时，Robots 详情退回库清单（不把上次的实例身份留在详情里）。
  useEffect(()=>{const candidate=scene?.entities.find(item=>item.entityId===selected);if(!candidate||!robotEntity(candidate))setRobotView('library')},[selected,scene])
  useEffect(()=>{if(uiState.tool!=="environment")setEnvironmentView("list")},[uiState.tool])
@@ -622,7 +639,13 @@ export function Workbench({sessionId,t,renderSlot,showToolRail=false,visible=tru
  // R-004：Robots 的「库清单 ↔ 实例详情」纯展示子视图，不新建 owner。库条目来自既有 robot-library 投影。
  const [robotView,setRobotView]=useState<'library'|'detail'>('library')
  // V10：实例详情根页只留层级清单与原子控制；Policy/Joints/Configuration 是同栏独占二级页。
- const [robotSection,setRobotSection]=useState<'root'|'policy'|'joints'|'configuration'>('root')
+ const [robotSection,setRobotSection]=useState<'root'|'policy'|'vla'|'direct'|'joints'|'configuration'|LayerPage>('root')
+ const [assetPanel,setAssetPanel]=useState<'reconstruction'|'sand3d'>()
+ const reconstructionOpen=assetPanel==='reconstruction'
+ const [fromCanvas,setFromCanvas]=useState(false)
+ useEffect(()=>{setAssetPanel(undefined);setFromCanvas(false)},[sessionId])
+ const [policyLink,setPolicyLink]=useState<{key:string;identity:ControlIdentity}>()
+ const [visionLink,setVisionLink]=useState<{key:string;choice:VisionSelection}>()
  // R-012：Attach 是具名二级页面（默认只给紧凑入口）；表面拾取/保存点/检查是它的临时子状态。
  const [attachOpen,setAttachOpen]=useState(false)
  const [attachSourceId,setAttachSourceId]=useState<string|undefined>()
@@ -740,7 +763,7 @@ export function Workbench({sessionId,t,renderSlot,showToolRail=false,visible=tru
  const selectionSequence=useRef(0)
  /** 显式选场景的单调序号：只有**最后一次**显式选择自己的响应能落进视图（见 refreshState 的归属判据）。 */
  const sceneLoadSeq=useRef(0)
- const pendingFocus=useRef<{sceneId:string;entityId:string} | undefined>(undefined)
+ const pendingFocus=useRef<{sceneId:string;entityId:string;reconstruction?:unknown} | undefined>(undefined)
  const presentedScene=useRef<{viewer:SceneViewer;sceneId:string} | undefined>(undefined),assetRewiring=useRef<AssetLocatorRewiring | undefined>(undefined)
  const container=useRef<HTMLDivElement>(null),viewer=useRef<SceneViewer | undefined>(undefined),viewState=useRef<ViewerViewState | undefined>(undefined),hostId=useRef<string | undefined>(undefined),sceneRef=useRef(scene),worldRef=useRef(world),selectedRef=useRef(selected),descriptionsRef=useRef(descriptions),targetsRef=useRef(targets),apiRef=useRef(api),loadVersion=useRef(0),sceneIntent=useRef<string | undefined>(undefined)
  const mounted=useRef(true)
@@ -1156,7 +1179,7 @@ export function Workbench({sessionId,t,renderSlot,showToolRail=false,visible=tru
   let active=true
   const isCurrent=()=>active&&mounted.current&&version===loadVersion.current&&viewer.current===instance
   void loaded.then(()=>{ready.settled=true;if(isCurrent())setRenderLoading(false)},()=>{ready.failed=true;if(isCurrent())setRenderLoading(false)})
-  void loaded.then(()=>{if(!isCurrent())return;settleSceneCameraLoad(instance,sameScene,camera);if(worldRef.current?.sceneId===scene.sceneId)instance.setWorld(worldRef.current);if(selectedRef.current)instance.select(selectedRef.current);setCollisionStatus(instance.collisionStatus());const focus=pendingFocus.current;if(focus?.sceneId===scene.sceneId){instance.openDefaultView(focus.entityId);pendingFocus.current=undefined}}).catch(value=>{if(isCurrent())setError(String(value))})
+  void loaded.then(()=>{if(!isCurrent())return;settleSceneCameraLoad(instance,sameScene,camera);if(worldRef.current?.sceneId===scene.sceneId)instance.setWorld(worldRef.current);if(selectedRef.current)instance.select(selectedRef.current);setCollisionStatus(instance.collisionStatus());const focus=pendingFocus.current;if(focus?.sceneId===scene.sceneId){instance.openDefaultView(focus.entityId,focus.reconstruction);pendingFocus.current=undefined}}).catch(value=>{if(isCurrent())setError(String(value))})
  // 这一版 setScene 落定（含 HDRI 加载）之后再读一次环境读数：面板显示的是画面真正生效的那一份。
  void loaded.then(()=>{if(isCurrent())readEnvironmentStatus()}).catch(()=>undefined)
  return()=>{active=false}
@@ -1219,7 +1242,14 @@ export function Workbench({sessionId,t,renderSlot,showToolRail=false,visible=tru
   const read=()=>{const current=viewer.current?.collisionStatus();if(current)setCollisionStatus(previous=>JSON.stringify(previous)===JSON.stringify(current)?previous:current)}
   read();const timer=setInterval(read,250);return()=>clearInterval(timer)
  },[viewerVisible,selected,scene?.sceneId,scene?.revision,display.collision,frameWorldReady])
-  useEffect(()=>{viewer.current?.select(selected);if(viewer.current)setCollisionStatus(viewer.current.collisionStatus());const e=sceneRef.current?.entities.find(e=>e.entityId===selected);if(selected&&world&&e&&robotEntity(e))perform(()=>describe(selected))},[selected,world?.worldId,world?.worldGeneration,world?.appliedSceneRevision])
+  useEffect(()=>{
+   viewer.current?.select(selected)
+   if(viewer.current)setCollisionStatus(viewer.current.collisionStatus())
+   const e=sceneRef.current?.entities.find(e=>e.entityId===selected)
+   // 刚放入的机器人可能尚未同步，不能向旧物理世界查询新实体。
+   if(selected&&world&&e&&robotEntity(e)&&world.sceneId===sceneRef.current?.sceneId&&world.appliedSceneRevision===sceneRef.current?.revision)
+    perform(()=>describe(selected))
+  },[selected,scene?.sceneId,scene?.revision,world?.worldId,world?.worldGeneration,world?.appliedSceneRevision])
  useEffect(()=>{viewer.current?.setDisplaySettings(display);if(viewer.current)setCollisionStatus(viewer.current.collisionStatus())},[display]);useEffect(()=>{viewer.current?.setSceneLights(sceneLights)},[sceneLights]);useEffect(()=>{if(viewer.current)setAnimationSummary(applyAnimationDisplay(viewer.current,animationsPlaying))},[animationsPlaying]);useEffect(()=>{viewer.current?.setGizmoMode(gizmo)},[gizmo]);useEffect(()=>{viewer.current?.setTransformEditing(transformEditing)},[transformEditing]);useEffect(()=>{setTransformEditing(false)},[selected])
  // 同一 Viewer 的只读回执；异步载入/世界变化清授权后，控件不能仍假显示为播放中。
  useEffect(()=>{if(!viewerVisible){setAnimationSummary(undefined);return}
@@ -2105,9 +2135,9 @@ const takeCapture=async()=>{if(replayActive)throw new Error("RECORDED_REPLAY_IS_
   }
  }
  placePointRef.current=point=>{const asset=placingAssetRef.current;if(asset)void requestPlacementPreview(asset,point)}
- const mountAsset=(asset:AssetRecord)=>{
+ const mountAsset=(asset:AssetRecord,reconstruction?:unknown)=>{
   if(!sceneRef.current)return
-  const placement=assetPlacementOf(asset)
+  const placement={...assetPlacementOf(asset),reconstruction}
   placingTokenRef.current=`placement-${crypto.randomUUID()}`
   placingRequestRef.current+=1
   placingAssetRef.current=placement;placingPointRef.current=undefined;placingPreviewRef.current={status:'idle'}
@@ -2126,7 +2156,7 @@ viewer.current?.setPlacementMode(true)
    exitPlacement()
    const adoption=applySceneIfCurrent(sceneWritePort,current.sceneId,value.snapshot)
    if(adoption!=="applied"){setNotice(adoption==="superseded"?tr("加入操作已完成，场景随后又有更新；继续显示当前版本。","The asset was added, then the scene changed again. Keeping the current version."):tr(`素材已加入场景 ${current.sceneId}。`, `Asset added to scene ${current.sceneId}.`));return}
-   pendingFocus.current={sceneId:current.sceneId,entityId:value.entityId}
+   pendingFocus.current={sceneId:current.sceneId,entityId:value.entityId,reconstruction:asset.reconstruction}
    setSelected(value.entityId);ui.closeTool()
    setNotice(tr(`「${asset.name}」已加入当前场景。`,`${asset.name} added to this scene.`))
   }finally{placingBusyRef.current=false;setPlacingConfirming(false)}
@@ -2143,9 +2173,11 @@ viewer.current?.setPlacementMode(true)
   if(asset)mountAsset(asset)
   else setNotice(tr('该模型已登记，但当前资源记录还不可用；请刷新机器人库后重试。','The model is registered but its resource record is not available yet; refresh the robot library and retry.'))
  }
+ const chooseMissionInstance=tr('请选择要执行任务的机器人。','Choose the robot for this task.')
  const openRobotDetail=(id:string)=>{
   const current=sceneRef.current
   if(!current||!current.entities.some(item=>item.entityId===id))return
+  if(notice===chooseMissionInstance)setNotice('')
   nativeControlCancel.current?.();selectedRef.current=id;setSelected(id);setRobotView('detail');setRobotSection('root');ui.openTool('robot')
  }
  const backToRobotLibrary=()=>{setRobotView('library');setRobotHomeTab('library');setRobotSection('root')}
@@ -2300,12 +2332,14 @@ viewer.current?.setPlacementMode(true)
   }catch{if(target.checkId){target.requested=false;setNotice(tr("停止方向检查失败，请重试。","Could not stop orientation check; retry."))} /* 截图命令可能还未建检查；它返回后会按 requested 再执行停止。 */}
  }
  const fileDragOver=(event:DragEvent<HTMLDivElement>)=>{
+  if((event.target as HTMLElement).closest?.('.lya-recon-host,.lya-composer'))return
   if(!event.dataTransfer.types.includes("Files"))return
   event.preventDefault()
   const target=(event.target as HTMLElement).closest?.(".lya-library")?"library":"scene"
   setDropTarget(target);event.dataTransfer.dropEffect=localImportBusy.current?"none":"copy"
  }
  const fileDrop=(event:DragEvent<HTMLDivElement>)=>{
+  if((event.target as HTMLElement).closest?.('.lya-recon-host,.lya-composer')){setDropTarget(undefined);return}
   setDropTarget(undefined)
   const files=Array.from(event.dataTransfer.files)
   // 普通图片/文档在对话区仍是附件；模型文件在工作台直接进入确定性的导入链。
@@ -2547,6 +2581,13 @@ viewer.current?.setPlacementMode(true)
     : <div className="lya-panel-page" data-testid="object-inspector-page">{!entity&&<p className="lya-help">{!sessionId?tr("先在左侧选择工作区，再编辑对象。","Choose a workspace on the left to edit objects."):readOnly?tr("当前世界是只读投影，不能编辑。","The current world is a read-only projection."):tr("先选择一个对象：在场景层级里点它的名字，或在画布上点它。","Select an object first: click its name in the scene tree or click it on the canvas.")}</p>}</div>
 
  const robotSelected=Boolean(entity&&robotEntity(entity))
+ const controlKey=(worldId?:string,generation?:number,revision?:number)=>JSON.stringify([sessionId,worldHostEpoch,scene?.sceneId,selected,worldId,generation,revision])
+ const linkedKey=controlKey(world?.worldId,world?.worldGeneration,scene?.revision)
+ const directTarget:ControlTarget|undefined=world&&scene&&entity&&robotSelected&&ready&&world.status!=='paused'?{
+   sceneId:scene.sceneId,expectedRevision:scene.revision,entityId:entity.entityId,worldId:world.worldId,expectedGeneration:world.worldGeneration,
+ }:undefined
+ const activePolicy=policyLink?.key===linkedKey?policyLink.identity:undefined
+ const activeVision=visionLink?.key===linkedKey?visionLink.choice:undefined
  // R-004 目标级按钮的真实可用性/短原因：Start 需要完整已配置目标或最后有效 recipe；Freeze 需要已同步世界；
  // Restore 只在当前有本次 Freeze 时可用。都只读当前 world/实例身份，不新增全局控制状态。
  const atomicEntityId=entity?.entityId
@@ -2647,6 +2688,30 @@ viewer.current?.setPlacementMode(true)
  const robotController=entity?.components.controller as {policyAdapter?:unknown;type?:unknown}|undefined
  const robotPolicyName=robotPolicyCaption(robotController,tr)
  const robotPartCount=(entity?viewer.current?.listParts(entity.entityId)?.length:0)||0
+ const canvasRobots:CanvasInstance[]=robotInstances.map(row=>{
+  const c=row.components.controller as {robot?:string;policyAdapter?:string}|undefined
+  const policy=(row.components.policyBinding as {identity?:ControlIdentity}|undefined)?.identity
+  return {entityId:row.entityId,name:sceneNodeName(row,tr),robot:c?.robot,adapterId:c?.policyAdapter,policy:row.entityId===selected?(activePolicy??policy):policy,vision:row.entityId===selected?activeVision:undefined}
+ })
+ const missionRobot=robotSelected?entity:robotInstances.length===1?robotInstances[0]:undefined
+ const openRobotMission=()=>{
+  setAssetPanel(undefined);setRobotLibraryPack(undefined);setFromCanvas(false)
+  if(!missionRobot){
+   setRobotView('library');setRobotSection('root')
+   setRobotHomeTab(robotInstances.length?'instances':'library')
+   setNotice(robotInstances.length
+    ?chooseMissionInstance
+    :tr('先将机器人加入场景，再打开任务对话。','Add a robot to the scene before opening a task.'))
+  }else{
+   if(notice===chooseMissionInstance)setNotice('')
+   if(missionRobot.entityId!==selected){
+    missionSelection.current=missionRobot.entityId
+    chooseSceneEntity(missionRobot.entityId)
+   }
+   setRobotView('detail');setRobotSection('mission')
+  }
+  ui.openTool('robot')
+ }
  const robotDetailRoot=entity?<div className="lya-robot-detail-root" data-testid="robot-detail-root">
   <div data-testid="robot-detail-header" className="lya-robot-detail-head">
    <button type="button" className="lya-back" data-testid="robot-back" onClick={backToRobotLibrary}>{tr('‹ 机器人库','‹ Robot Library')}</button>
@@ -2658,7 +2723,15 @@ viewer.current?.setPlacementMode(true)
   {['failed','blocked'].includes(worldLifecycle.phase)&&<div className="lya-robot-failure" role="alert" data-testid="robot-failure"><strong>{tr('物理世界未就绪','Physics world is not ready')}</strong><span>{tr('当前实例的控制与装配未生效。先检查原因，再重试或修正配置。','Controls and assembly for this instance are not active. Check the cause, then retry or correct the configuration.')}</span><div className="lya-row"><button type="button" onClick={()=>setRobotSection('configuration')}>{tr('打开配置','Open configuration')}</button><button type="button" onClick={()=>perform(startWorld)}>{tr('重试准备','Retry setup')}</button></div><details><summary>{tr('诊断详情','Diagnostic details')}</summary><span>{worldLifecycle.detail??worldLifecycle.code??tr('没有更多详情。','No further details.')}</span></details></div>}
   <div className="lya-list" data-testid="robot-detail-rows">
    <ListRow icon="object" title={tr('关节控制','Joint controls')} hint={tr('原生关节、夹爪与已配置动作。','Native joints, gripper and configured actions.')} onClick={()=>setRobotSection('joints')} testId="open-robot-joints"/>
-   <ListRow icon="robot" title={tr('Policy / VLA','Policy / VLA')} hint={tr('为此实例选择或检查策略','Select or inspect a policy for this instance')} side={<span title={robotPolicyName}>{robotPolicyName.length>18?robotPolicyName.slice(0,18)+'…':robotPolicyName}</span>} onClick={()=>setRobotSection('policy')} testId="open-robot-policy"/>
+   <ListRow icon="robot" title={tr('策略 · Policy','Policy')} hint={tr('为此实例选择或检查策略','Select or inspect a policy for this instance')} side={<span title={robotPolicyName} style={{display:"block",maxWidth:92,overflow:"hidden",whiteSpace:"nowrap",textOverflow:"ellipsis"}}>{robotPolicyName.startsWith('unitree-g1-')?'G1 · '+robotPolicyName.split('-')[2]:robotPolicyName}</span>} onClick={()=>setRobotSection('policy')} testId="open-robot-policy"/>
+   <ListRow icon="camera" title={tr('视觉语言动作 · VLA','Vision-language-action · VLA')} hint={tr('加载视觉动作模型并检查机位','Load a visual action model and verify camera input')} onClick={()=>setRobotSection('vla')} testId="open-robot-vla"/>
+   <ListRow icon="environment" title={tr('世界动作模型 · WAM','World action model · WAM')} hint={tr('短期运动预测与动作约束','Motion prediction and limits')} onClick={()=>setRobotSection('wam')} testId="open-robot-wam"/>
+   <ListRow icon="engine" title={tr('决策层 · S2','Planner · S2')} hint={tr('内置、会话模型、Git 方案或自编反馈规则','Built-in, session model, Git or custom feedback')} onClick={()=>setRobotSection('s2')} testId="open-robot-s2"/>
+   <ListRow icon="deliverable" title={tr('技能编排 · S1','Skill sequence · S1')} hint={tr('串联站稳、前行、转身与自定义动作','Sequence holds, walking, turns and custom skills')} onClick={()=>setRobotSection('s1')} testId="open-robot-s1"/>
+   <ListRow icon="terminal" title={tr('连续控制 · S0','Continuous control · S0')} hint={tr('速度段与自编动作程序','Command windows and programs')} onClick={()=>setRobotSection('s0')} testId="open-robot-s0"/>
+   <ListRow icon="deliverable" title={tr('控制画布','Control canvas')} side={tr('5 套模板','5 templates')} hint={tr('拖入机器人并连接决策与控制节点','Compose robots, decision nodes and actions')} onClick={()=>{setFromCanvas(false);setRobotSection('canvas')}} testId="open-robot-canvas"/>
+   <ListRow icon="robot" title={tr('任务对话','Robot mission')} hint={tr('发送任务、调整指令并查看执行过程','Send a task, adjust instructions and review progress')} onClick={openRobotMission} testId="open-robot-mission"/>
+   <ListRow icon="terminal" title={tr('SkyDive 直控','SkyDive control')} side="S2 / S0" hint={tr('人类指令优先，控制程序按实测反馈执行','Human-first steering with measured feedback')} onClick={()=>setRobotSection('direct')} testId="open-robot-direct"/>
    <ListRow icon="object" title={tr('部件','Components')} hint={tr('查看部件树与炸开显示；不改装配。','Inspect parts and exploded display; assembly is unchanged.')} side={robotPartCount} onClick={()=>entity&&openComponents(entity.entityId)} testId="open-components" disabled={!viewerVisible}/>
    <ListRow icon="camera" title={tr('挂载机位','Mounted cameras')} hint={tr('查看此机器人的挂载相机','View cameras mounted on this robot')} onClick={()=>ui.openTool('camera')} testId="open-robot-camera"/>
    <ListRow icon="environment" title={tr('配置','Configuration')} hint={tr('底座、TCP与装配设置','Base, TCP and assembly settings')} onClick={()=>setRobotSection('configuration')} testId="open-robot-configuration"/>
@@ -2667,11 +2740,29 @@ viewer.current?.setPlacementMode(true)
   {attachmentsSectionFor(entity!)}
   <RobotAtomicActions tr={tr} entityName={sceneNodeName(entity!,tr)} canStart={atomicStartAvailable} startUnavailableReason={atomicStartReason} canStop={Boolean(world)} onStop={()=>perform(()=>stop(false))} canFreeze={atomicFreezeAvailable} onFreeze={()=>perform(()=>atomicFreeze())} canRestore={atomicRestoreAvailable} onRestore={()=>perform(()=>atomicRestore())} onStart={()=>perform(()=>atomicStart())} busy={worldLifecycle.phase==='initializing'} {...(atomicFreezeDetail?{freezeDetail:atomicFreezeDetail}:{})}/>
  </div>:null
+ const acceptCanvasBinding=(result:any)=>{if(sceneRef.current?.sceneId!==result.snapshot.sceneId)return;setPolicyLink({key:controlKey(result.world.worldId,result.world.worldGeneration,result.snapshot.revision),identity:result.identity});applySceneIfCurrent(sceneWritePort,result.snapshot.sceneId,result.snapshot);setWorld(result.world);worldRef.current=result.world;setFrame(undefined);setDescriptions({});descriptionsRef.current={};setTargets({});targetsRef.current={};persist(result.snapshot,result.world);setNotice(tr('所选实例已应用策略映射并建立固定步长世界；实际行走还需执行与回执。','Policy mapping applied and a fixed-step world created; walking still needs an execution receipt.'))}
  const robotPolicyPage=entity?<div className="lya-panel-seat" data-testid="robot-policy-page" hidden={componentsView||robotSection!=='policy'} aria-hidden={componentsView||robotSection!=='policy'} style={componentsView||robotSection!=='policy'?{display:'none'}:undefined}>
-  <PanelPage title={tr('Policy / VLA','Policy / VLA')} eyebrow={sceneNodeName(entity!,tr)} back={tr('‹ 实例','‹ Instance')} onBack={()=>setRobotSection('root')}>
-   <PolicyLibraryPanel key={`${worldHostEpoch}:${scene?.sceneId}:${selected}`} available={Boolean(sessionId)} canLoad={!readOnly&&robotSelected} canRegister={!readOnly&&!replayActive} canLoadAsset={!readOnly&&Boolean(scene?.sceneId)} targetLabel={sceneNodeName(entity!,tr)} onAssetLoaded={(modelPath,downloadModelId,provenance)=>loadPackModel(modelPath,downloadModelId,provenance)} importReceipt={localPolicyImport&&localPolicyImport.sessionId===sessionId?localPolicyImport.receipt:undefined} sceneId={scene?.sceneId} expectedRevision={scene?.revision} entityId={robotSelected?entity?.entityId:undefined} worldId={world?.worldId} worldStatus={world?.status} expectedGeneration={world?.worldGeneration} command={(name,input)=>api.command<any>(name,input)} onActivated={result=>{if(sceneRef.current?.sceneId!==result.snapshot.sceneId)return;applySceneIfCurrent(sceneWritePort,result.snapshot.sceneId,result.snapshot);setWorld(result.world);worldRef.current=result.world;setFrame(undefined);setDescriptions({});descriptionsRef.current={};setTargets({});targetsRef.current={};persist(result.snapshot,result.world);setNotice(tr('所选实例已应用策略映射并建立固定步长世界；实际行走还需执行与回执。','Policy mapping applied and a fixed-step world created; walking still needs an execution receipt.'))}} chooseFile={window.lyapunovDesktop?async()=>{const files=await window.lyapunovDesktop!.selectFiles();return files[0]}:undefined} onOpenControls={()=>setRobotSection('root')} tr={tr}/>
+  <PanelPage title={tr('策略 · Policy','Policy')} eyebrow={sceneNodeName(entity!,tr)} back={fromCanvas?tr('‹ 画布','‹ Canvas'):tr('‹ 实例','‹ Instance')} onBack={()=>{setRobotSection(fromCanvas?'canvas':'root');setFromCanvas(false)}}>
+   <PolicyLibraryPanel key={`${worldHostEpoch}:${scene?.sceneId}:${selected}`} available={Boolean(sessionId)} canLoad={!readOnly&&!replayActive&&robotSelected} canRegister={!readOnly&&!replayActive} canLoadAsset={!readOnly&&Boolean(scene?.sceneId)} targetLabel={sceneNodeName(entity!,tr)} onAssetLoaded={(modelPath,downloadModelId,provenance)=>loadPackModel(modelPath,downloadModelId,provenance)} importReceipt={localPolicyImport&&localPolicyImport.sessionId===sessionId?localPolicyImport.receipt:undefined} sceneId={scene?.sceneId} expectedRevision={scene?.revision} entityId={robotSelected?entity?.entityId:undefined} worldId={world?.worldId} worldStatus={world?.status} expectedGeneration={world?.worldGeneration} command={(name,input)=>api.command<any>(name,input)} onActivated={acceptCanvasBinding} chooseFile={window.lyapunovDesktop?async()=>{const files=await window.lyapunovDesktop!.selectFiles();return files[0]}:undefined} onOpenControls={()=>{setRobotSection(fromCanvas?'canvas':'direct');setFromCanvas(false)}} tr={tr}/>
   </PanelPage>
  </div>:null
+ const robotControlPages=entity?(['vla','direct'] as const).map(section=>{
+  const active=!componentsView&&robotSection===section
+  const label=section==='vla'?tr('加载 VLA','Load VLA'):tr('SkyDive 直控','SkyDive control')
+  const command=(name:string,input:Record<string,unknown>)=>api.command<any>(name,input,{sceneId:scene?.sceneId,worldId:world?.worldId})
+  return <div className="lya-panel-seat" data-testid={'robot-'+section+'-page'} key={JSON.stringify([section,sessionId,worldHostEpoch,scene?.sceneId,selected])}
+    hidden={!active} aria-hidden={!active} style={active?undefined:{display:'none'}}>
+   <PanelPage title={label} eyebrow={sceneNodeName(entity,tr)} back={fromCanvas?tr('‹ 画布','‹ Canvas'):tr('‹ 实例','‹ Instance')} onBack={()=>{setRobotSection(fromCanvas?'canvas':'root');setFromCanvas(false)}}>
+    {section==='vla'
+     ?<VlaLibraryPanel tr={tr} command={command} active={active} writable={!!sessionId&&!readOnly&&!replayActive} target={directTarget}
+       chooseFile={window.lyapunovDesktop?async()=>(await window.lyapunovDesktop!.selectFiles())[0]:undefined}
+       onSelect={choice=>{setVisionLink({key:linkedKey,choice});setRobotSection(fromCanvas?'canvas':'direct');setFromCanvas(false)}}/>
+     :<DirectControlPanel tr={tr} command={command} visible={active} writable={!!sessionId&&!readOnly&&!replayActive} target={directTarget}
+       open={setRobotSection} policy={activePolicy} vision={activeVision}
+       read={target=>api.request<{control:DirectStatus|null}>('robot-direct-status?'+new URLSearchParams(Object.entries(target).map(([k,v])=>[k,String(v)])))}/>}
+   </PanelPage>
+  </div>
+ }):null
  const robotJointsPage=entity?<div className="lya-panel-seat" data-testid="robot-joints-page" hidden={componentsView||robotSection!=='joints'} aria-hidden={componentsView||robotSection!=='joints'} style={componentsView||robotSection!=='joints'?{display:'none'}:undefined}>
   <PanelPage title={tr('关节控制','Joint controls')} eyebrow={sceneNodeName(entity!,tr)} back={tr('‹ 实例','‹ Instance')} onBack={()=>setRobotSection('root')}>
    <div data-testid="robot-native-control">
@@ -2698,6 +2789,7 @@ viewer.current?.setPlacementMode(true)
     <div className="lya-panel-seat" hidden={componentsView} aria-hidden={componentsView} style={componentsView?{display:'none'}:undefined}>
      <div className="lya-panel-seat" hidden={robotSection!=='root'} aria-hidden={robotSection!=='root'} style={robotSection!=='root'?{display:'none'}:undefined}>{robotDetailRoot}</div>
      {robotPolicyPage}
+     {robotControlPages}
      {robotJointsPage}
      {robotConfigurationPage}
     </div>
@@ -2710,6 +2802,7 @@ viewer.current?.setPlacementMode(true)
       <button role="tab" aria-selected={robotHomeTab==='library'} onClick={()=>setRobotHomeTab('library')}>{tr("机器人库","Library")}</button>
       <button role="tab" aria-selected={robotHomeTab==='instances'} onClick={()=>setRobotHomeTab('instances')}>{tr("场景内","In scene")} {robotInstances.length}</button>
      </div>
+     <button type="button" className="lya-row" data-testid="open-control-library" onClick={()=>{setFromCanvas(false);setRobotSection('canvas')}}>{tr('控制画布 · G1 模板','Control canvas · G1 templates')}</button>
      {robotHomeTab==='library'
       ? <RobotLibrarySection tr={tr} rows={robotLibraryRows} rowsBusy={robotLibraryBusy} rowsError={robotLibraryError} query={robotLibraryQuery} setQuery={setRobotLibraryQuery} tab={robotLibraryTab} setTab={setRobotLibraryTab} imported={importedRobotAssets} canMount={canMountAsset} available={Boolean(sessionId)} selectedPackId={robotLibraryPack} onSelectPack={setRobotLibraryPack} onAdd={row=>void mountLibraryRow(row)} onMount={mountAsset} onImport={openDomainImport} onRefresh={()=>void refreshRobotLibrary(true)} sessionId={sessionId} previewRequest={api.modelPreview} previewBytesURL={api.modelPreviewURL} previewHost={resourcePreviewHost} previewScope={`${sessionId??''}:${scene?.sceneId??''}`}/>
       : <RobotInstanceList tr={tr} instances={robotInstances} selectedId={selected} worldBoundFor={()=>robotWorldBound} onOpen={openRobotDetail}/>}
@@ -3034,7 +3127,43 @@ viewer.current?.setPlacementMode(true)
  // 这里只缩真实 Viewer 容器（padding-right 作用于 `.lya-wb-canvas` 内容盒，`.lya-canvas` width:100%
  // 随之变窄），坐标/拾取/ContextMenu/Notes 锚点/resize 仍从实际 canvas 尺寸读；无 Inspector/Notes/
  // 文件/终端标签/窄到放不下时返回 0，不占一分空白，也不引入横向滚动。
- const reservedViewerWidth=viewerReservedWidth({active:visible,tool:uiState.tool,panelSuppressed:Boolean(placingAsset)||attachPick||parkingPickActive,fullWidth:availableWidth})
+ // 3DGS 与控制画布均在原生 Workbench 内，切页不重建 Viewer 或更换当前场景。
+ const reconstruction=useReconstruction({api,sessionId,tr,readOnly:readOnly||replayActive,onImported:async (record)=>{
+  if(!currentAPI())return
+  const items=await refreshAssets("")
+  if(!currentAPI())return
+  const ref=record?.ref??record?.resource?.ref??record
+  const asset=items.find(item=>item.ref.resourceId===ref.resourceId&&item.ref.version===ref.version)
+  setNotice(tr('高斯模型已进入素材库。场景尺度尚未标定。','Splat added to assets. Scale is uncalibrated.'))
+  if(asset&&sceneRef.current&&!readOnlyRef.current&&!placingAssetRef.current){
+   setAssetPanel(undefined);openWorldSettings();mountAsset(asset,ref.preview)
+  }
+ }})
+ const sand=useSand3D({api,sessionId,tr,readOnly:readOnly||replayActive,onImported:async ref=>{
+  if(!currentAPI())return
+  const items=await refreshAssets("")
+  if(!currentAPI())return
+  const asset=items.find(item=>item.ref.resourceId===ref.resourceId&&item.ref.version===ref.version)
+  setNotice(tr('生成的模型已存入素材库。请核对尺寸与碰撞属性。','Model saved to assets. Check dimensions and collisions.'))
+  if(asset&&sceneRef.current&&!readOnlyRef.current&&!placingAssetRef.current){
+   setAssetPanel(undefined);ui.openTool('object');mountAsset(asset)
+  }
+ }})
+ const openGenerator=()=>{setRobotSection('root');ui.closeTool();setAssetPanel('sand3d')}
+ const openReconstruction=(files:File[])=>{
+  setAssetPanel('reconstruction');setRobotSection('root');ui.closeTool()
+  if(files.length)reconstruction.addFiles(files)
+  else void reconstruction.refresh()
+ }
+ useReconstructionEntry(sessionId,openReconstruction,visible,openGenerator)
+ useEffect(()=>{if(uiState.tool)setAssetPanel(undefined)},[uiState.tool])
+ const composing=visible&&!assetPanel&&uiState.tool==='robot'&&!componentsView&&!placingAsset&&!attachPick&&!parkingPickActive&&['canvas','s2','s1','s0','wam','mission'].includes(robotSection)
+ const canvasMode=composing?robotSection as LayerPage:undefined
+ const primaryTarget=directTarget??(world&&scene&&ready&&world.status!=='paused'&&robotInstances[0]?{
+  sceneId:scene.sceneId,expectedRevision:scene.revision,entityId:robotInstances[0].entityId,worldId:world.worldId,expectedGeneration:world.worldGeneration,
+ }:undefined)
+ const suppressed=Boolean(placingAsset)||attachPick||parkingPickActive||composing||Boolean(assetPanel)
+ const reservedViewerWidth=viewerReservedWidth({active:visible,tool:uiState.tool,panelSuppressed:suppressed,fullWidth:availableWidth})
  // V10：Controls 与 Frame/Scene focus 合成同一行自然 flex；不再各自绝对定位到左上角。
  // 只在实时场景显示，回放/放置确认期间不叠在回放宿主或确认条上。
  const canvasToolbar=scene&&!replayActive?<div className="lya-frame-actions" role="group" aria-label={tr('画布取景','Canvas framing')}>
@@ -3044,6 +3173,11 @@ viewer.current?.setPlacementMode(true)
    <button type="button" data-testid="frame-scene" aria-label={tr('框选场景','Frame scene')} title={tr('把整个场景框进视图（不改变模型与物理）','Frame the whole scene without changing models or physics')} disabled={!viewerVisible} onClick={()=>viewer.current?.frameAll()}>
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" focusable="false" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3"/><path d="M16 4h3a1 1 0 0 1 1 1v3"/><path d="M20 16v3a1 1 0 0 1-1 1h-3"/><path d="M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="2.5"/></svg>
    </button>
+   {!composing&&!placingAsset&&!componentsView&&!attachPick&&!parkingPickActive&&
+    <button type="button" data-testid="open-scene-mission" className="lya-scene-mission" onClick={openRobotMission}
+      title={missionRobot?tr('任务对话 · ','Robot mission · ')+sceneNodeName(missionRobot,tr):tr('选择机器人并打开任务对话','Choose a robot and open a task')}>
+      {tr('任务对话','Robot mission')}
+    </button>}
    {placingAsset&&<button type="button" data-testid="frame-placement" aria-label={tr('框选放置预览','Frame placement preview')} title={tr('只把已加载的真实放置 ghost 框进视图；不改 Scene、物理或落点','Frame only the loaded placement ghost; Scene, physics and the drop point are unchanged')} disabled={!viewerVisible||placingPreview.status!=='ready'} onClick={()=>viewer.current?.framePlacementPreview()}>
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" focusable="false" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3"/><path d="M16 4h3a1 1 0 0 1 1 1v3"/><path d="M20 16v3a1 1 0 0 1-1 1h-3"/><path d="M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 16l8-8"/><path d="M13 8h3v3"/></svg>
    </button>}
@@ -3070,14 +3204,33 @@ viewer.current?.setPlacementMode(true)
   {/* V8-21：Camera 三通道对照的浮层宿主；只呈现，不改 Viewer/Scene/相机 scope。 */}
   <div ref={compareOverlayHost} className="lya-compare-overlay-host" data-active={uiState.tool==="camera"||undefined} style={{right:reservedViewerWidth||0}}/>
   {uiState.tool==="annotation"&&annotationBar}
+  <ControlComposer downloadRegion={downloadRegion} scope={JSON.stringify([sessionId,worldHostEpoch,scene?.sceneId,selected])}
+    mode={canvasMode} selected={selected} robots={canvasRobots} tr={tr} target={primaryTarget} manual={world?.clock==='manual'}
+    readOnly={!sessionId||readOnly||replayActive||reconnecting} onActivated={acceptCanvasBinding}
+    onView={entityId=>viewer.current?.focus(entityId)}
+    onOpen={page=>{
+     setFromCanvas(page==='vla'||page==='policy');setRobotSection(page)
+     if(page!=='root'){setAssetPanel(undefined);ui.openTool('robot')}
+     else if(robotSection==='mission')ui.closeTool()
+    }}
+    command={(name,input)=>api.command<any>(name,input,{sceneId:scene?.sceneId,worldId:world?.worldId})}
+    read={target=>api.request<{control:DirectStatus|null}>('robot-direct-status?'+new URLSearchParams(Object.entries(target).map(([k,v])=>[k,String(v)])))}/>
+  {assetPanel&&<aside className="lya-recon-host" data-lyapunov-shortcuts="ignore" data-testid={reconstructionOpen?"gs-workspace":"sand3d-workspace"}
+     style={{position:'absolute',top:0,right:0,bottom:0,width:'min(360px,100%)',display:'flex',flexDirection:'column',zIndex:20,overflow:'hidden',background:'var(--lya-bg)',borderLeft:'1px solid var(--lya-line-2)',boxShadow:'-6px 0 20px #0001'}}>
+     <div className="lya-row" style={{padding:'10px 12px',justifyContent:'space-between'}}><strong>{reconstructionOpen?tr('3DGS 重建','3DGS reconstruction'):tr('资产生成器 · sand3d','Asset generator · sand3d')}</strong>
+       <button type="button" data-testid={reconstructionOpen?"gs-close":"sand3d-close"} aria-label={reconstructionOpen?tr("关闭重建面板","Close reconstruction panel"):tr("关闭资产生成器","Close asset generator")} onClick={()=>setAssetPanel(undefined)}>×</button></div>
+     {reconstructionOpen?<ReconstructionPanel key={sessionId} {...reconstruction.props}/>:<Sand3DPanel key={sessionId} {...sand.props}/>}
+  </aside>}
+  {showToolRail&&!assetPanel&&!composing&&!placingAsset&&<button type="button" className="lya-rail-item" data-testid="open-reconstruction" style={{position:'absolute',right:'8px',top:'60px',zIndex:6,background:'var(--lya-bg)',padding:'5px 7px',width:'auto',fontSize:11}} title={tr('照片或视频重建 3DGS','3DGS from photos or video')} onClick={()=>openReconstruction([])}>3DGS</button>}
+  {showToolRail&&!assetPanel&&!composing&&!placingAsset&&<button type="button" className="lya-rail-item" data-testid="open-sand3d" style={{position:'absolute',right:'8px',top:'100px',zIndex:6,background:'var(--lya-bg)',padding:'5px 7px',width:'auto',fontSize:11}} title={tr('资产生成器 · sand3d','Asset generator · sand3d')} onClick={openGenerator}>sand3d</button>}
  </div>
 
- return <div ref={frameRoot} onDragEnterCapture={event=>{if(event.dataTransfer.types.includes("Files")){event.stopPropagation();fileDragOver(event)}}} onDragOverCapture={fileDragOver} onDropCapture={fileDrop} onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setDropTarget(undefined)}} className="lya-wb" aria-label={t("open")}>
+ return <div ref={frameRoot} onDragEnterCapture={event=>{if((event.target as HTMLElement).closest?.(".lya-recon-host,.lya-composer"))return;if(event.dataTransfer.types.includes("Files")){event.stopPropagation();fileDragOver(event)}}} onDragOverCapture={fileDragOver} onDropCapture={fileDrop} onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setDropTarget(undefined)}} className="lya-wb" aria-label={t("open")}>
   <style>{workbenchStyle}</style>
   {dropTarget&&<div className="lya-file-drop-hint" role="status">{dropTarget==="library"?"松开以导入素材库":"松开以导入并加入场景"}</div>}
   {administrator&&<div className="lya-help lya-wb-admin" aria-label={tr("超级管理员模型调用","Super administrator model billing")}>{administrator.username} · {tr("超级管理员 · 自有 Key 直连，不扣平台积分","Super administrator · own key, no platform points")}</div>}
   <div className="lya-wb-body">
-   <WorkSurface revealScene={revealScene} openTerminal={openTerminal} active={visible} panelSuppressed={Boolean(placingAsset)||attachPick||parkingPickActive} sessionId={sessionId} tr={tr} renderSlot={renderSlot} centre={canvas} panel={uiState.tool?panels[uiState.tool]:null} retainedPanel={(objectInspector||objectAdd)&&objectEditor?{tool:'object',hidden:!objectInspector||componentsView,children:<div className="lya-panel-seat" hidden={componentsView} style={componentsView?{display:'none'}:undefined}>{objectEditor}</div>}:undefined} deliverables={deliverables}/>
+   <WorkSurface revealScene={revealScene} openTerminal={openTerminal} active={visible} panelSuppressed={suppressed} sessionId={sessionId} tr={tr} renderSlot={renderSlot} centre={canvas} panel={uiState.tool?panels[uiState.tool]:null} retainedPanel={(objectInspector||objectAdd)&&objectEditor?{tool:'object',hidden:!objectInspector||componentsView,children:<div className="lya-panel-seat" hidden={componentsView} style={componentsView?{display:'none'}:undefined}>{objectEditor}</div>}:undefined} deliverables={deliverables}/>
    {showToolRail&&<ToolRail tr={tr} nativeSceneActive={true} revealScene={revealScene} openFiles={openFiles} openTerminal={openTerminal} engine={engineState.engine??undefined} preference={engineState.preference??undefined} onSwitchEngine={switchEngine}/>}
   </div>
   {importTextureWarnings.length>0&&<div className="lya-wb-status" role="status" aria-label={tr("现有材质导入损失","Available material import losses")}><WorkbenchMessage kind="warning" summary={importTextureWarnings.length===1?importTextureWarnings[0]:tr(`${importTextureWarnings.length} 个文件已导入，部分材质依赖缺失。`,`${importTextureWarnings.length} files imported with missing material dependencies.`)} message={(importTextureDetails.length?importTextureDetails:importTextureWarnings).join('\n')} tr={tr} onDismiss={()=>{setImportTextureWarnings([]);setImportTextureDetails([])}}/></div>}

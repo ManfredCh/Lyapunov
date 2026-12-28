@@ -33,6 +33,10 @@
         python: !!js process.env.LYAPUNOV_ALGORITHM_PYTHON || process.env.LYAPUNOV_MUJOCO_PYTHON || dshHomePath('lyapunov', 'mujoco', 'bin', 'python')
     - id: lyapunov-human-crowd
       name: '@lyapunov/dsh-plugin/human-crowd'
+    - id: lyapunov-live-cua
+      name: '@lyapunov/dsh-plugin/live-cua'
+      config:
+        linuxBinaryPath: !!js process.env.COMPUTER_USE_LINUX_BIN || dshHomePath('lyapunov', 'computer-use-linux', 'official', 'computer-use-linux')
     - id: lyapunov-teleop-capture
       name: '@lyapunov/dsh-plugin/teleop-capture'
       config:

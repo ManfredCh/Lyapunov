@@ -454,6 +454,81 @@ function sanitizeOutboundNode(value: unknown, roots: ProductPathRoots | undefine
 }
 
 /**
+ * 直控命令和机器人状态轮询使用同一出站合同。事件是执行摘要，不包含原始模型块、
+ * 观察附件、异常详情或其他会话标识。只向机器面提供这些字段，人类摘要仍限阶段和步数。
+ */
+function directUiFields(source: Record<string, unknown>, roots?: ProductPathRoots) {
+  const publicText = (v: string) => {
+    if (/<\s*\/?\s*(?:think|thinking|analysis|reasoning|private)(?:\s|>)|<\|channel\|>analysis/i.test(v) ||
+        /(?:authorization|bearer|api[_-]?key|password|(?:access[_-]?)?token|secret|analysis|thinking|reasoning(?:[_-]?content)?|private[_-]?reasoning|chain[_-]?of[_-]?thought)["']?\s*[:=]|\bBearer\s+\S|https?:\/\/\S+/i.test(v))
+      return REDACTED
+    return v
+  }
+  const strings = (row: Record<string, unknown>, fields: string[]) => Object.fromEntries(
+    Object.keys(row).filter(k => fields.includes(k) && typeof row[k] === "string").map(k => [k, publicText(row[k] as string)]))
+  const numbers = (row: Record<string, unknown>, fields: string[]) => Object.fromEntries(
+    fields.filter(k => Number.isFinite(row[k])).map(k => [k, row[k]]))
+  const vector = (v: unknown) => Array.isArray(v) && v.every(Number.isFinite) ? v : undefined
+  const out: Record<string, unknown> = {
+    ...strings(source, ["controlId","sceneId","entityId","worldId","phase","owner","focus","current",
+      "jobId","lastPolicyRun","route","lastProgram","pendingCall"]),
+    ...numbers(source, ["expectedGeneration","expectedRevision","intent","step","decisions","redirectMs"]),
+    goal: vector(source.goal), home: vector(source.home),
+  }
+  // 异常可能带有供应商的原始响应。保留受控代码，禁止附带异常正文或未识别的停止消息。
+  if (typeof source.lastError === "string")
+    out.lastError = /^(?:DIRECT|CONTROL|POLICY|S1|WAM)_[A-Z0-9_]{1,80}(?=[:：\s]|$)/.exec(source.lastError)?.[0] ?? "DIRECT_CONTROL_FAILED"
+  if (typeof source.stopReason === "string")
+    out.stopReason = /^(?:USER_STOP|EXTERNAL_SIM_STOP|JOB_CANCELLED|PLUGIN_DISPOSED|SESSION_CLOSED|INVALID_OVERRIDE|REDIRECT_FAILED|DIRECT_MISSION_[A-Z_]{1,40}|DIRECT_MODEL_REQUESTED_STOP|DIRECT_TIME_LIMIT)$/.test(source.stopReason)
+      ? source.stopReason : "STOP"
+  if (source.intentSource === "local-gait" || source.intentSource === "model") out.intentSource = source.intentSource
+  if (typeof source.gripper === "boolean") out.gripper = source.gripper
+  if (Array.isArray(source.history)) out.history = source.history.filter((s): s is string => typeof s === "string").map(publicText)
+  if (Array.isArray(source.joints)) out.joints = source.joints.filter(isPlainObject).map(j => ({
+    ...strings(j, ["name","unit"]), range: vector(j.range),
+  }))
+  const feedback = source.feedback
+  if (isPlainObject(feedback)) out.feedback = {
+    ...strings(feedback, ["frameId"]), ...numbers(feedback, ["stepIndex","simTime","contacts"]),
+    positions: vector(feedback.positions), velocities: vector(feedback.velocities),
+    basePose: isPlainObject(feedback.basePose) ? numbers(feedback.basePose, ["x","y","yaw"]) : undefined,
+  }
+  const result = source.sourceResult
+  const profile = isPlainObject(source.profile) ? source.profile : undefined
+  if (isPlainObject(result)) out.sourceResult = {
+    ...strings(result, ["runId","termination"]),
+    ...numbers(result, ["segments","minHeightM","maxTiltRad","controls"]),
+    ...(profile?.wam ? numbers(result, ["predictions"]) : {}),
+    ...(profile?.live ? numbers(result, ["visualSamples","visualHolds","visualArrivals"]) : {}),
+  }
+  if (profile) {
+    // 保留输入键的顺序，原生直控页按配置的序列化结果判断用户是否修改了绑定。
+    const binding: Record<string, unknown> = {}
+    for (const [key, val] of Object.entries(profile)) {
+      if ((key === "planner" || key === "program") && typeof val === "string") binding[key] = publicText(val)
+      if (!isPlainObject(val)) continue
+      if (key === "policy" || key === "vla") binding[key] = strings(val, ["provider","modelId","revision"])
+      if (key === "vision") binding[key] = strings(val, ["camera"])
+      if (key === "live") binding[key] = { ...strings(val, ["camera","color","query"]), ...numbers(val, ["targetArea","interval"]) }
+      if (key === "supervisor" || key === "wam") binding[key] = strings(val, ["source","preset","settings","focus"])
+      if (key === "mission") binding[key] = numbers(val, ["maxRounds","maxSeconds"])
+    }
+    out.profile = binding
+  }
+  if (isPlainObject(source.missionProgress)) out.missionProgress = numbers(source.missionProgress,
+    ["completed","firstStep","lastStep","stalled","lastMotionM","lastYawRad"])
+  if (Array.isArray(source.events)) out.events = source.events.filter(isPlainObject).flatMap(row => {
+    const { seq, at, round, intent, layer, kind, text } = row
+    if (![seq, round, intent].every(n => typeof n === "number" && Number.isSafeInteger(n) && n >= 0) ||
+        typeof at !== "number" || !Number.isFinite(at) || at < 0 || typeof text !== "string" ||
+        typeof layer !== "string" || !["S2","S1","S0","VLA","WAM","human"].includes(layer) ||
+        typeof kind !== "string" || !["goal","observe","plan","act","feedback","stop","error"].includes(kind)) return []
+    return [{ seq, at, round, intent, layer, kind, text: publicText(text) }]
+  })
+  return projectOut(out, roots) as Record<string, unknown>
+}
+
+/**
  * 机器 UI 的逐命令白名单：只留面板续链**真正读过**的字段。
  * 绝不兜底穿透 `result`；未登记的字段一律不下发。路径键改写为产品引用／资源标记，
  * 命令路由与媒体路由在派发前解析回来（浏览器从不持有开发机路径）。
@@ -494,7 +569,7 @@ export function uiCommandFields(name: string, value: unknown, roots?: ProductPat
   const localPolicyEntry = (value: unknown): unknown => {
     if (!isPlainObject(value)) return undefined
     const entry:Record<string,unknown>={}
-    for(const key of ['id','label','registeredAt','available','sourceBytesVerified','adapterId'])if(value[key]!==undefined)entry[key]=key==='label'?displayPath(value[key]):value[key]
+    for(const key of ['id','label','registeredAt','available','kinds','sourceBytesVerified','adapterId'])if(value[key]!==undefined)entry[key]=key==='label'?displayPath(value[key]):value[key]
     if(value.identity!==undefined)entry.identity=policyIdentity(value.identity)
     entry.licenseUnchecked=value.licenseUnchecked===true||Array.isArray(value.missingLicense)&&value.missingLicense.length>0
     return projectOut(entry,roots)
@@ -521,7 +596,7 @@ export function uiCommandFields(name: string, value: unknown, roots?: ProductPat
       }
       return out
     case "policy_download_sources":
-      pick("status", "models")
+      pick("status", "models","vlaModels")
       if(Array.isArray(source.localEntries))out.localEntries=source.localEntries.map(localPolicyEntry).filter(Boolean)
       return out
     case "policy_load_state":
@@ -547,7 +622,12 @@ export function uiCommandFields(name: string, value: unknown, roots?: ProductPat
       if (isPlainObject(source.components)) put("components", source.components)
       { const route = packRoute(source.route); if (route !== undefined) out.route = route }
       return out
-    case "policy_metadata": case "policy_verify": case "policy_match": case "policy_execute": case "policy_stop":
+    case "policy_match":
+      pick("status", "valid", "reason", "sceneRevision", "worldGeneration")
+      if(isPlainObject(source.vlaAdapter))out.vlaAdapter=true
+      if(Array.isArray(source.differences))out.differences=source.differences.filter(isPlainObject).map(d=>({reason:d.reason}))
+      return out
+    case "policy_metadata": case "policy_verify": case "policy_execute": case "policy_stop":
       pick("status", "valid", "reason", "stopped", "stepIndex", "actionId", "taskAchieved", "execution")
       return out
     case "scene_create": case "scene_prepare_workspace": case "scene_prepare_world": case "scene_configure_physics": case "scene_edit": case "scene_inspect": case "scene_list": case "scene_history":
@@ -681,6 +761,8 @@ export function uiCommandFields(name: string, value: unknown, roots?: ProductPat
     case "sim_reset":
       pick("status", "snapshot", "world", "frame", "affectedEntityIds")
       return out
+    case "robot_direct":
+      return directUiFields(source, roots)
     case "robot_flight":
       pick("status", "taskAchieved", "reason", "operation", "worldId", "generation", "sceneRevision", "target", "actions", "maxTiltRad", "source", "stopped", "controllerStatus", "jobId", "world", "after", "stop")
       return out
@@ -830,6 +912,10 @@ export function publicCommandShape(name: string, value: unknown, roots?: Product
       ...(scene ? { sceneId: scene.sceneId, revision: scene.revision, entityCount: scene.entityCount } : {}),
       quality: "public-ssog-derived",
     }
+  }
+  if(name==='robot_direct'){
+    const phase=typeof value.phase==='string'&&['loaded','running','stopping','stopped','completed','failed'].includes(value.phase)?value.phase:undefined
+    return {...phase?{phase}:{},...typeof value.step==='number'?{step:value.step}:{}}
   }
   const out: Record<string, unknown> = {}
   const scalar = (key: string, target = key): void => {
