@@ -1,8 +1,8 @@
 # Lyapunov DSH 插件（`@lyapunov/dsh-plugin`）
 
-`@lyapunov/dsh-plugin`（`0.4.0-alpha`）将 Lyapunov 完整三维场景与机器人能力封装为官方 DeepSeek Harness（DSH `0.4.0-rc.1`）标准 Bundle 插件，可直接安装到未修改的官方 DSH Web Profile 中（macOS/Windows 同时原生复用 DSH 内置 Computer Use `ui-cua`）。
+`@lyapunov/dsh-plugin`（`0.4.0-alpha.1`）将 Lyapunov 完整三维场景与机器人能力封装为官方 DeepSeek Harness（DSH `0.4.0-rc.1`）标准 Bundle 插件，可直接安装到未修改的官方 DSH Web Profile 中（macOS/Windows 同时原生复用 DSH 内置 Computer Use `ui-cua`）。
 
-**0.4.0 Alpha 请谨慎升级。** 建议在单独的 Web Profile 中验证任务对话、策略绑定和场景导入。详见[本版更新](../../docs/releases/0.4.0-alpha.md)。
+**0.4.0 Alpha 1 请谨慎升级。** 建议在单独的 Web Profile 中验证任务对话、策略绑定和场景导入。详见[本版更新](../../docs/releases/0.4.0-alpha.1.md)。
 
 ## 核心能力
 
@@ -29,7 +29,7 @@ bun run build:dsh-plugin /tmp/opencode/lyapunov-dsh-plugin-out
 
 ```bash
 dsh --profile my-lyapunov --from-default-profile web --dump-default-config
-dsh plugin --profile my-lyapunov add /path/to/lyapunov-dsh-plugin-0.4.0-alpha.tgz
+dsh plugin --profile my-lyapunov add /path/to/lyapunov-dsh-plugin-0.4.0-alpha.1.tgz
 dsh --profile my-lyapunov web
 ```
 
@@ -45,7 +45,7 @@ dsh --profile my-lyapunov web
 ```bash
 node distribution/dsh-plugin/smoke.mjs --graph \
   /path/to/dsh/apps/cli/lib/bin.js \
-  /path/to/lyapunov-dsh-plugin-0.4.0-alpha.tgz \
+  /path/to/lyapunov-dsh-plugin-0.4.0-alpha.1.tgz \
   /path/to/mujoco/bin/python \
   /tmp/opencode/dsh-plugin-smoke \
   packages/sim-mujoco/fixtures/arm.xml

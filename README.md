@@ -1,17 +1,17 @@
 <p align="center"><img src="packages/desktop/icons/lyapunov.png" width="76" alt="Lyapunov" /></p>
 
-# Lyapunov · 0.4.0 Alpha
+# Lyapunov · 0.4.0 Alpha 1
 
-**English** · [简体中文](README.zh-CN.md)　｜　[Release notes](docs/releases/0.4.0-alpha.md) · [Robot control](docs/ROBOT_DIRECT_CONTROL.md) · [3DGS reconstruction](docs/RECONSTRUCTION_3DGS.md) · [Development](development/README.md)
+**English** · [简体中文](README.zh-CN.md)　｜　[Release notes](docs/releases/0.4.0-alpha.1.md) · [Robot control](docs/ROBOT_DIRECT_CONTROL.md) · [3DGS reconstruction](docs/RECONSTRUCTION_3DGS.md) · [Development](development/README.md)
 
 **Give a robot a task, watch it move in a 3D scene, and check the result against camera frames and physics feedback.** Lyapunov brings agent conversations, robot simulation, policy design, and 3D authoring into one desktop workspace.
 
 > [!WARNING]
-> **Upgrade with care.** Version 0.4.0 Alpha is a prerelease with major changes to robot control. Back up your workspace, control graphs, policy settings, and custom model configuration. Keep your current installation and try standing, walking, and redirecting a G1 in a copy of your workspace before migrating active projects.
+> **Upgrade with care.** Version 0.4.0 Alpha 1 introduces major changes to robot control. Back up your workspace, control graphs, policy settings, and custom model configuration. Keep your current installation and try standing, walking, and redirecting a G1 in a copy of your workspace before migrating active projects.
 
-[Get the Alpha source](https://github.com/ManfredCh/Lyapunov/releases/tag/v0.4.0-alpha) · [Stable downloads and platform setup](https://vorynel.com/lyapunov/) · [Manual](https://vorynel.com/lyapunov/manual.html) · [Report an issue](https://github.com/ManfredCh/Lyapunov/issues)
+[Get the Alpha source](https://github.com/ManfredCh/Lyapunov/releases/tag/v0.4.0-alpha.1) · [Stable downloads and platform setup](https://vorynel.com/lyapunov/) · [Manual](https://vorynel.com/lyapunov/manual.html) · [Report an issue](https://github.com/ManfredCh/Lyapunov/issues)
 
-## What's new in 0.4.0 Alpha
+## What's new in 0.4.0 Alpha 1
 
 Open **Robot mission** from the scene toolbar. The main conversation keeps the project context. In the mission panel, a multiline editor and two live views let you revise a goal and follow the robot's actions while it runs.
 
@@ -86,7 +86,7 @@ Ask the **sand3d asset generator** for “a brown table, 1.2 m wide, 60 cm deep 
 Prepare Git, Node.js 24, Bun, and pnpm. The development and public repositories share the same source layout. To check out the public Alpha tag, run the following commands.
 
 ```sh
-git clone --branch v0.4.0-alpha --single-branch https://github.com/ManfredCh/Lyapunov.git
+git clone --branch v0.4.0-alpha.1 --single-branch https://github.com/ManfredCh/Lyapunov.git
 cd Lyapunov
 export HF_ENDPOINT=https://hf-mirror.com
 node script/bootstrap.mjs

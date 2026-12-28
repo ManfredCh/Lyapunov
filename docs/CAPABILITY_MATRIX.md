@@ -1,8 +1,8 @@
 # Lyapunov 能力总表
 
-## 0.4.0 Alpha 更新
+## 0.4.0 Alpha 1 更新
 
-2026-12-29 · [版本说明](releases/0.4.0-alpha.md) · [控制指南](ROBOT_DIRECT_CONTROL.md) · [重建指南](RECONSTRUCTION_3DGS.md)
+2026-12-29 · [版本说明](releases/0.4.0-alpha.1.md) · [控制指南](ROBOT_DIRECT_CONTROL.md) · [重建指南](RECONSTRUCTION_3DGS.md)
 
 | 入口 | 新增能力 | 使用条件 |
 | --- | --- | --- |

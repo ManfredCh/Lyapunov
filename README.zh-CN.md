@@ -1,15 +1,15 @@
 <p align="center"><img src="packages/desktop/icons/lyapunov.png" width="76" alt="Lyapunov" /></p>
 
-# Lyapunov · 0.4.0 Alpha
+# Lyapunov · 0.4.0 Alpha 1
 
-[English](README.md) · **简体中文**　｜　[本版更新](docs/releases/0.4.0-alpha.md) · [机器人控制指南](docs/ROBOT_DIRECT_CONTROL.md) · [3DGS 重建](docs/RECONSTRUCTION_3DGS.md) · [开发指南](development/README.md)
+[English](README.md) · **简体中文**　｜　[本版更新](docs/releases/0.4.0-alpha.1.md) · [机器人控制指南](docs/ROBOT_DIRECT_CONTROL.md) · [3DGS 重建](docs/RECONSTRUCTION_3DGS.md) · [开发指南](development/README.md)
 
 **在同一张三维场景里，让机器人听懂任务、执行动作，再用相机和物理回执检查结果。** Lyapunov 将 Agent 会话、机器人仿真、策略编排和三维创作放在同一个桌面工作台。
 
 > [!WARNING]
-> **0.4.0 Alpha 是重大升级的预发布版，请谨慎升级。** 升级前请备份工作区、控制画布、策略配置和自定义模型设置。建议保留现有安装，先用工作区副本跑一次「原地站稳 → 短距前行 → 中途改令」，确认机器人绑定、相机与停止操作符合预期后，再迁移常用项目。
+> **0.4.0 Alpha 1 是重大升级，请谨慎升级。** 升级前请备份工作区、控制画布、策略配置和自定义模型设置。建议保留现有安装，先用工作区副本跑一次「原地站稳 → 短距前行 → 中途改令」，确认机器人绑定、相机与停止操作符合预期后，再迁移常用项目。
 
-[获取 Alpha 源码](https://github.com/ManfredCh/Lyapunov/releases/tag/v0.4.0-alpha) · [稳定版与平台安装](https://vorynel.com/lyapunov/) · [操作手册](https://vorynel.com/lyapunov/manual.html) · [问题反馈](https://github.com/ManfredCh/Lyapunov/issues)
+[获取 Alpha 源码](https://github.com/ManfredCh/Lyapunov/releases/tag/v0.4.0-alpha.1) · [稳定版与平台安装](https://vorynel.com/lyapunov/) · [操作手册](https://vorynel.com/lyapunov/manual.html) · [问题反馈](https://github.com/ManfredCh/Lyapunov/issues)
 
 ## 这次升级，从机器人任务开始
 
@@ -86,7 +86,7 @@ WAM ──→ S2 ──→ S1 站稳 ──→ S1 前进 ──→ S0 ──→ 
 准备 Git、Node.js 24、Bun 和 pnpm。两个仓库使用相同的源码布局。以下示例检出公开 Alpha 标签。
 
 ```sh
-git clone --branch v0.4.0-alpha --single-branch https://github.com/ManfredCh/Lyapunov.git
+git clone --branch v0.4.0-alpha.1 --single-branch https://github.com/ManfredCh/Lyapunov.git
 cd Lyapunov
 export HF_ENDPOINT=https://hf-mirror.com
 node script/bootstrap.mjs

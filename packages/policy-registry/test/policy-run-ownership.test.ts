@@ -30,7 +30,10 @@ mock.module('../src/source.ts', () => ({
     return gate.promise
   },
 }))
+// 沿用执行层的真实导出，只替换本组需要控制完成时机的策略执行函数。
+const realExecution = await import('../src/execution.ts')
 mock.module('../src/execution.ts', () => ({
+  ...realExecution,
   executePolicy: async (_config: unknown, _input: unknown, _scene: unknown, _sim: unknown, signal: AbortSignal) => {
     const run = Promise.withResolvers<string>()
     executeRuns.push({ signal, resolve: run.resolve })
