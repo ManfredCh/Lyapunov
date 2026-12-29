@@ -9,13 +9,13 @@
 > [!WARNING]
 > **0.4.0 Alpha 1 是重大升级，请谨慎升级。** 升级前请备份工作区、控制画布、策略配置和自定义模型设置。建议保留现有安装，先用工作区副本跑一次「原地站稳 → 短距前行 → 中途改令」，确认机器人绑定、相机与停止操作符合预期后，再迁移常用项目。
 
-[获取 Alpha 源码](https://github.com/ManfredCh/Lyapunov/releases/tag/v0.4.0-alpha.1) · [稳定版与平台安装](https://vorynel.com/lyapunov/) · [操作手册](https://vorynel.com/lyapunov/manual.html) · [问题反馈](https://github.com/ManfredCh/Lyapunov/issues)
+[下载 0.4.0 Alpha 1](https://github.com/ManfredCh/Lyapunov/releases/tag/v0.4.0-alpha.1) · [Linux 与 macOS 安装](https://vorynel.com/lyapunov/) · [操作手册](https://vorynel.com/lyapunov/manual.html) · [问题反馈](https://github.com/ManfredCh/Lyapunov/issues)
 
 ## 这次升级，从机器人任务开始
 
 在场景顶栏打开 **任务对话**。左侧主会话保留任务背景，右侧并排显示目标对话和执行记录。你可以边看机器人运行，边在多行输入框修改目标。
 
-![Lyapunov 任务对话实拍。左侧是主会话，右侧是 G1 的巡视目标和逐轮执行记录。](docs/images/robot-mission-0.4.0-alpha.png)
+![深色工作台中，主会话旁的 MuJoCo 场景显示 Unitree G1。](docs/images/g1-workbench-dark-en.png)
 
 | 你想做什么 | 从这里开始 | 这一版可以做什么 |
 | --- | --- | --- |
@@ -40,6 +40,8 @@
 自动循环支持 **1–256 轮、1–1,800 秒**。先到的预算决定停止时刻，人工改令沿用剩余预算。相机授权和 S1 本机视觉服务分别配置。使用外部会话模型时，所选服务会接收授权的输入并可能计费。
 
 ## 自由画布与连续控制
+
+![控制画布中，S2 决策与策略连接至 S0 控制器，驱动 Unitree G1。](docs/images/g1-canvas-dark-en.png)
 
 从空白画布或五个 G1 模板开始。**原地站稳、短距前行、前进后退、左转校向、侧移回正**覆盖站立、直行、换向和横移。拖动节点调整布局，连线决定执行顺序。可以从目标生成 S1 技能、重新编排，或直接编辑 S0 动作程序。
 

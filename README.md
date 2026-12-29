@@ -9,13 +9,13 @@
 > [!WARNING]
 > **Upgrade with care.** Version 0.4.0 Alpha 1 introduces major changes to robot control. Back up your workspace, control graphs, policy settings, and custom model configuration. Keep your current installation and try standing, walking, and redirecting a G1 in a copy of your workspace before migrating active projects.
 
-[Get the Alpha source](https://github.com/ManfredCh/Lyapunov/releases/tag/v0.4.0-alpha.1) · [Stable downloads and platform setup](https://vorynel.com/lyapunov/) · [Manual](https://vorynel.com/lyapunov/manual.html) · [Report an issue](https://github.com/ManfredCh/Lyapunov/issues)
+[Download 0.4.0 Alpha 1](https://github.com/ManfredCh/Lyapunov/releases/tag/v0.4.0-alpha.1) · [Linux and macOS installation](https://vorynel.com/lyapunov/) · [Manual](https://vorynel.com/lyapunov/manual.html) · [Report an issue](https://github.com/ManfredCh/Lyapunov/issues)
 
 ## What's new in 0.4.0 Alpha 1
 
 Open **Robot mission** from the scene toolbar. The main conversation keeps the project context. In the mission panel, a multiline editor and two live views let you revise a goal and follow the robot's actions while it runs.
 
-![A G1 patrol in the desktop app. The main conversation sits beside the mission and the execution log.](docs/images/robot-mission-0.4.0-alpha.png)
+![Unitree G1 in the MuJoCo scene beside the main conversation.](docs/images/g1-workbench-dark-en.png)
 
 | Task | Start here | What you can do |
 | --- | --- | --- |
@@ -40,6 +40,8 @@ Open **Robot mission** from the scene toolbar. The main conversation keeps the p
 Auto loop supports **1–256 rounds and 1–1,800 seconds of wall time**. The first limit reached ends the run. Redirecting keeps the remaining budget. Camera sharing and the S1 local vision service have separate controls. A remote session model receives the inputs you authorize and may incur charges.
 
 ## Compose a controller
+
+![The control canvas connects S2 decisions and a policy to the S0 controller and Unitree G1.](docs/images/g1-canvas-dark-en.png)
 
 Start with an empty canvas or one of five G1 templates. **Stand still**, **Walk forward**, **Walk forward and back**, **Turn left**, and **Sidestep and return** cover the most common transitions. Drag nodes to arrange the graph. Connections determine the order of execution. Generate S1 skills from a goal, replan the sequence, or edit the S0 program directly.
 
