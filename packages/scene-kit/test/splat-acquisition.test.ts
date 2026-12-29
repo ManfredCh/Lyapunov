@@ -347,4 +347,14 @@ describe('SPZ 包围盒：流式读取（不整份 readFile/gunzipSync）', () =
     await writeFile(truncated, spz.subarray(0, 16 + 9 * 3))
     expect(await splatBounds(truncated, '.spz')).toBeUndefined()
   })
+
+  it('截断的 gzip 成员同样返回 undefined，不把 zlib 错误抛给调用方', async () => {
+    // 只下载了一半的 gzip 资产：deflate 流不完整，gunzip 会 emit 'error'（unexpected end of file），
+    // 异步迭代随之 reject；契约要求与裸流截断一样给 undefined，让调用方退回无 aabb 行为。
+    const points: Array<[number, number, number]> = Array.from({ length: 20_000 }, (_, i) => [i % 100 - 50, Math.floor(i / 100) % 40 - 20, i % 7 - 3])
+    const full = gzipSync(spzWithPoints(points))
+    const path = join(workspace, 'bounds-gzip-truncated.spz')
+    await writeFile(path, full.subarray(0, Math.floor(full.length / 2)))
+    expect(await splatBounds(path, '.spz')).toBeUndefined()
+  })
 })
